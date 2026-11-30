@@ -6,10 +6,11 @@
 // column best-first, and can be edited later from the card modal.
 // Interview times come from Calendly (hiring-interview-sync, backend).
 // ═══════════════════════════════════════════════════════════
-import { render } from './render.js?v=20261130131059';
-import { esc, escAttr, jsArg, safeUrl } from './utils.js?v=20261130131059';
-import { findCandidate, applyMove, saveFields } from './hiring.js?v=20261130131059';
-import { addHiringActivity } from './hiring-activity.js?v=20261130131059';
+import { render } from './render.js?v=20261130072006';
+import { esc, escAttr, jsArg, safeUrl } from './utils.js?v=20261130072006';
+import { findCandidate, applyMove, saveFields } from './hiring.js?v=20261130072006';
+import { openEmailBox } from './hiring-email-box.js?v=20261130072006';
+import { addHiringActivity } from './hiring-activity.js?v=20261130072006';
 
 export const INTERVIEWED_STAGE = 'Interviewed';
 export const BOOKED_STAGE = 'Interview Booked';
@@ -34,6 +35,16 @@ export function openScorecard(id, moveTo = null) {
 }
 
 // Interviewed column: best overall score first, unscored last.
+// Tiers by overall score (Aidan, 2026-11-30): 3 → Backup Pool (stored, off the
+// board, no email); below 3 → Not a Fit (opens the rejection email box).
+// 4–5 stay put for Aidan to move to Ready to Hire.
+const BACKUP_STAGE = 'Backup';
+const REJECT_STAGE = 'Not a Fit';
+function routeByScore(c, overall) {
+  if (overall === 3 && c.stage !== BACKUP_STAGE) return applyMove(c, BACKUP_STAGE);
+  if (overall && overall < 3 && c.stage !== REJECT_STAGE) return openEmailBox([c.id], REJECT_STAGE);
+}
+
 export const byScore = (a, b) => (b.scorecard?.overall || 0) - (a.scorecard?.overall || 0);
 
 function summaryLine(sc) {
@@ -51,6 +62,7 @@ async function saveBox() {
   if (box.moveTo && c.stage !== box.moveTo) await applyMove(c, box.moveTo);
   if (await saveFields(c, { scorecard: card })) {
     await addHiringActivity(c.id, { type: 'note', body: `Interview scorecard: ${summaryLine(card)}${card.notes ? `\n\n${card.notes}` : ''}` });
+    await routeByScore(c, card.overall);
   }
   render();
 }
@@ -81,6 +93,7 @@ export function renderScorecardBox() {
         <button class="modal-close" onclick="hiringScoreCancel()">×</button></div>
       <div class="modal-body" style="font-size:13px">
         ${row('Overall', 'overall', true)}
+        <div style="color:var(--text-muted);font-size:11px;margin:-4px 0 4px;text-align:right">3 → Backup Pool · 1–2 → Not a Fit (on save)</div>
         <div style="border-top:1px solid var(--border);margin:10px 0 10px"></div>
         ${RATINGS.map(r => row(r, r, false)).join('')}
         <div style="font-weight:700;margin:12px 0 6px">Verdict</div>
@@ -117,7 +130,7 @@ export function scoreTagHtml(c) {
   return `<span class="deal-tag" style="background:${s.bg};color:${s.fg};font-weight:700">${sc.overall ? `${sc.overall}/5` : ''}${sc.overall && sc.verdict ? ' · ' : ''}${esc(sc.verdict || '')}</span>`;
 }
 
-const SCORED_STAGES = [INTERVIEWED_STAGE, 'Ready to Hire', 'Reached Out', 'Contract Sent', 'Hired', 'Not a Fit'];
+const SCORED_STAGES = [INTERVIEWED_STAGE, 'Ready to Hire', 'Reached Out', 'Contract Sent', 'Hired', 'Backup', 'Not a Fit'];
 
 // The Fathom recording of the interview (share link, anyone can view).
 export const recordingTagHtml = (c) => c.fathom_url

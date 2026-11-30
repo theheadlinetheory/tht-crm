@@ -18,21 +18,21 @@
 // red count on the Hiring tab (hiring-unread.js). The detail modal, timeline
 // and follow-ups live in hiring-modal.js / hiring-activity.js.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261130131059';
-import { render } from './render.js?v=20261130131059';
-import { supabase } from './supabase-client.js?v=20261130131059';
-import { showToast } from './api.js?v=20261130131059';
-import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261130131059';
-import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261130131059';
-import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261130131059';
-import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261130131059';
-import { onHiringChange } from './hiring-unread.js?v=20261130131059';
-import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261130131059';
-import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261130131059';
-import { genderMarkHtml } from './hiring-gender.js?v=20261130131059';
-import { videoButtonHtml } from './hiring-video.js?v=20261130131059';
-import { renderHiringList } from './hiring-list.js?v=20261130131059';
-import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261130131059';
+import { state } from './app.js?v=20261130072006';
+import { render } from './render.js?v=20261130072006';
+import { supabase } from './supabase-client.js?v=20261130072006';
+import { showToast } from './api.js?v=20261130072006';
+import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261130072006';
+import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261130072006';
+import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261130072006';
+import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261130072006';
+import { onHiringChange } from './hiring-unread.js?v=20261130072006';
+import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261130072006';
+import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261130072006';
+import { genderMarkHtml } from './hiring-gender.js?v=20261130072006';
+import { videoButtonHtml } from './hiring-video.js?v=20261130072006';
+import { renderHiringList } from './hiring-list.js?v=20261130072006';
+import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261130072006';
 
 // Applicants want a job with us; partners are companies that hire (recruiting
 // partners who could send us candidates). Each gets its own board.
@@ -48,6 +48,7 @@ export const STAGES = {
     { id: 'Reached Out', color: '#0d9488' },
     { id: 'Contract Sent', color: '#d97706' },
     { id: 'Hired', color: '#059669' },
+    { id: 'Backup', label: 'Backup Pool', color: '#a8a29e' },
     { id: 'Not a Fit', color: '#9ca3af' },
   ],
   partner: [
@@ -60,8 +61,10 @@ export const STAGES = {
 // The last column of each board is the archive (Aidan, 2026-11-16): people
 // there are hidden from the board and list, still found by search, and listed
 // under "View archived". Nothing is deleted.
-export const ARCHIVE_STAGE = { applicant: 'Not a Fit', partner: 'Passed' };
-const isArchived = (c) => c.stage === ARCHIVE_STAGE[c.kind];
+// Backup Pool (Aidan, 2026-11-30): okay-but-not-great interviewees (~3/5),
+// kept as a second tier behind Ready to Hire but off the board. No email.
+const ARCHIVES = { applicant: ['Backup', 'Not a Fit'], partner: ['Passed'] };
+const isArchived = (c) => ARCHIVES[c.kind].includes(c.stage);
 const KIND_LABELS = { applicant: 'Applicants', partner: 'Recruiting Partners' };
 // Partner replies are either companies that could send us candidates or
 // individuals who want the job themselves (contact_type; null = not sorted yet).
@@ -107,7 +110,7 @@ export const waitingDays = (c) => c.stage === 'Applied' && c.applied_at ? Math.f
 
 // Archived people show only under "View archived", or when a search finds them.
 function archiveFilter(c, q) {
-  if (state.hiringShowArchived) return isArchived(c);
+  if (state.hiringShowArchived) return c.stage === state.hiringShowArchived;
   return !!q || !isArchived(c);
 }
 
@@ -230,7 +233,7 @@ function toolbarHtml(total) {
     ${kindToggleHtml()}
     <span style="width:1px;height:18px;background:var(--border)"></span>
     ${viewToggleHtml()}
-    ${state.hiringShowArchived ? '' : `<button class="btn btn-ghost" style="font-size:12px;padding:5px 10px" onclick="hiringArchived(true)">🗄 Archived (${archivedCount()})</button>`}
+    ${state.hiringShowArchived ? '' : ARCHIVES[state.hiringKind].map(archiveButtonHtml).join('')}
     <span>${total} ${total === 1 ? 'person' : 'people'} · ${state.hiringView === 'list' ? 'change Stage in the row' : 'drag a card to move it'} · ${hint}</span>
     ${_status === 'error' ? '<span style="color:#b91c1c">Could not load the board.</span>' : ''}
     <span style="flex:1"></span>
@@ -261,18 +264,23 @@ function watchChanges() {
   });
 }
 
-const archivedCount = () => _candidates.filter(c => c.kind === state.hiringKind && isArchived(c)).length;
+const archivedCount = (stage) => _candidates.filter(c => c.kind === state.hiringKind && c.stage === stage).length;
+const archiveLabel = (stage) => stageLabel(STAGES[state.hiringKind].find(s => s.id === stage));
 
-// The archive column is a drop target with a count; it shows cards only when a search finds archived people.
-function archiveDropHtml() {
-  return `<div class="col-empty" style="line-height:1.6">Drop here to archive<br>
-    <b>${archivedCount()} archived</b> · <a href="#" onclick="event.preventDefault();hiringArchived(true)" style="color:var(--purple)">View</a></div>`;
+function archiveButtonHtml(stage) {
+  return `<button class="btn btn-ghost" style="font-size:12px;padding:5px 10px" onclick="hiringArchived(${jsArg(stage)})">🗄 ${esc(archiveLabel(stage))} (${archivedCount(stage)})</button>`;
+}
+
+// An archive column is a drop target with a count; it shows cards only when a search finds archived people.
+function archiveDropHtml(stage) {
+  return `<div class="col-empty" style="line-height:1.6">Drop here to store<br>
+    <b>${archivedCount(stage)} stored</b> · <a href="#" onclick="event.preventDefault();hiringArchived(${jsArg(stage)})" style="color:var(--purple)">View</a></div>`;
 }
 
 function archiveBannerHtml() {
   if (!state.hiringShowArchived) return '';
   return `<div style="margin:0 20px 8px;padding:8px 12px;display:flex;gap:10px;align-items:center;font-size:13px;background:#f3f4f6;border-radius:8px">
-    <b>Archived · ${esc(ARCHIVE_STAGE[state.hiringKind])}</b>
+    <b>🗄 ${esc(archiveLabel(state.hiringShowArchived))}</b>
     <span style="color:var(--text-muted)">Change a Stage to bring someone back.</span>
     <span style="flex:1"></span>
     <button class="btn btn-ghost" style="font-size:12px" onclick="hiringArchived(false)">← Back</button>
@@ -293,15 +301,15 @@ export function renderHiring() {
   let html = top + '<div class="board">';
   for (const stage of STAGES[state.hiringKind]) {
     const sc = list.filter(c => c.stage === stage.id);
-    if (stage.id === INTERVIEWED_STAGE || stage.id === 'Ready to Hire') sc.sort(byScore);
+    if (stage.id === INTERVIEWED_STAGE || stage.id === 'Ready to Hire' || stage.id === 'Backup') sc.sort(byScore);
     const key = encodeURIComponent(stage.id);
-    const archive = stage.id === ARCHIVE_STAGE[state.hiringKind];
+    const archive = ARCHIVES[state.hiringKind].includes(stage.id);
     html += `<div class="column" ondragover="event.preventDefault();doDragOver(this)" ondragleave="doDragLeave(event,this)" ondrop="hiringDrop('${key}')">
       <div class="col-header" style="border-top-color:${stage.color}"><div>
         <div class="col-title">${esc(stageLabel(stage))}</div>
         <div class="col-meta">${archive && !sc.length ? 'archive' : sc.length}</div>
       </div></div>
-      <div class="col-body">${archive && !sc.length ? archiveDropHtml() : sc.length ? sc.map(cardHtml).join('') : '<div class="col-empty">Nobody here</div>'}</div>
+      <div class="col-body">${archive && !sc.length ? archiveDropHtml(stage.id) : sc.length ? sc.map(cardHtml).join('') : '<div class="col-empty">Nobody here</div>'}</div>
     </div>`;
   }
   return html + '</div>' + overlays;
@@ -340,7 +348,7 @@ window.hiringDrop = (key) => {
 export function toggleStar(id) { const c = findCandidate(id); if (c) saveFields(c, { starred: !c.starred }); }
 window.hiringOpen = (id) => openHiringCard(id);
 window.hiringKind = (kind) => { state.hiringKind = kind; state.hiringShowArchived = false; render(); };
-window.hiringArchived = (on) => { state.hiringShowArchived = on; render(); };
+window.hiringArchived = (stage) => { state.hiringShowArchived = stage || false; render(); };
 window.hiringContactType = (v) => { state.hiringContactType = v === 'all' ? null : v; render(); };
 window.hiringChannel = (v) => { state.hiringChannel = v === 'all' ? null : v; render(); };
 window.hiringSearch = (v) => { state.hiringSearch = v; render(); };
