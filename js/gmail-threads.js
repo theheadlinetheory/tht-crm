@@ -13,19 +13,23 @@
 // whole problem: you scrolled past signatures and quoted chains looking for the
 // one line that mattered.
 
-import { state } from './app.js?v=20261130072628';
-import { esc, str, brandIcon, jsArg } from './utils.js?v=20261130072628';
-import { isAdmin, currentUser } from './auth.js?v=20261130072628';
-import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261130072628';
+import { state } from './app.js?v=20261130072927';
+import { esc, str, brandIcon, jsArg } from './utils.js?v=20261130072927';
+import { isAdmin, currentUser } from './auth.js?v=20261130072927';
+import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261130072927';
 // Always refreshModal(TRUE): the no-argument form takes a targeted path that
 // only replaces #activities-container, so this section — which lives
 // elsewhere in the modal — would never repaint after loading.
-import { refreshModal } from './render.js?v=20261130072628';
-import { sbUpdateDeal } from './api.js?v=20261130072628';
-import { trimBody, formatThreadDate, gmailThreadUrl } from './gmail-body.js?v=20261130072628';
+import { refreshModal } from './render.js?v=20261130072927';
+import { sbUpdateDeal } from './api.js?v=20261130072927';
+import { trimBody, formatThreadDate, gmailThreadUrl } from './gmail-body.js?v=20261130072927';
 
 const _cache = {};   // `${dealId}|${mailbox}` -> { threads, participants }
 const _state = {};   // dealId -> { mailbox, loading, error }
+// Who owns each id: a deal, or a hiring card (Aidan, 2026-11-30). Set on
+// render, so a load knows which row the server should read and what to repaint.
+const _owners = {};  // id -> { req: {dealId} | {candidateId}, repaint }
+const repaint = (id) => (_owners[id]?.repaint || (() => refreshModal(true)))();
 
 const key = (dealId, mailbox) => `${dealId}|${mailbox || ''}`;
 
@@ -45,13 +49,13 @@ export async function loadGmailThreads(dealId, mailbox) {
   const want = mailbox || _state[dealId]?.mailbox || '';
   if (want && _cache[key(dealId, want)]) {
     _state[dealId] = { mailbox: want, loading: false, error: null };
-    refreshModal(true);
+    repaint(dealId);
     return;
   }
   _state[dealId] = { mailbox: want, loading: true, error: null };
-  refreshModal(true);
+  repaint(dealId);
   try {
-    const resp = await invokeEdgeFunctionAsUser('gmail-threads', { dealId, mailbox });
+    const resp = await invokeEdgeFunctionAsUser('gmail-threads', { ...(_owners[dealId]?.req || { dealId }), mailbox });
     const resolved = resp.mailbox || want || '';
     _cache[key(dealId, resolved)] = { threads: resp.threads || [], participants: resp.participants || [] };
     _state[dealId] = { mailbox: resolved, loading: false, error: null };
@@ -65,7 +69,7 @@ export async function loadGmailThreads(dealId, mailbox) {
         : (e.message || 'Could not load email history'),
     };
   }
-  refreshModal(true);
+  repaint(dealId);
 }
 
 // ─── Rendering ───
@@ -131,38 +135,51 @@ function threadRowHtml(thread, mailbox, dealId, isOpen) {
 
 export function renderGmailSection(deal) {
   if (!dealHasEmail(deal)) return '';
-  const st = _state[deal.id] || {};
-  const cached = _cache[key(deal.id, st.mailbox)];
+  _owners[deal.id] = { req: { dealId: deal.id }, repaint: () => refreshModal(true) };
+  return sectionHtml(deal.id, deal, "this deal's addresses");
+}
+
+// A hiring card: the applicant's one address, repainted by the main render.
+export function renderCandidateGmail(c, repaintFn) {
+  if (!str(c?.email).trim()) return '';
+  _owners[c.id] = { req: { candidateId: c.id }, repaint: repaintFn };
+  return sectionHtml(c.id, null, str(c.email));
+}
+
+// deal is null for a hiring card: no participant suggestions (one address slot).
+function sectionHtml(id, deal, searchedFor) {
+  const st = _state[id] || {};
+  const cached = _cache[key(id, st.mailbox)];
 
   let inner;
   if (st.loading) {
     inner = `<div style="font-size:12px;color:#94a3b8;padding:8px 0">Loading email history…</div>`;
   } else if (st.error) {
     inner = `<div style="font-size:12px;color:#b91c1c;padding:6px 0">${esc(st.error)}</div>
-      <button class="btn btn-ghost" style="font-size:10px" onclick="gmailLoad(${jsArg(deal.id)})">Retry</button>`;
+      <button class="btn btn-ghost" style="font-size:10px" onclick="gmailLoad(${jsArg(id)})">Retry</button>`;
   } else if (!cached) {
     return `<div style="margin-bottom:12px">
-      <button class="sl-thread-btn" onclick="gmailLoad(${jsArg(deal.id)})">
+      <button class="sl-thread-btn" onclick="gmailLoad(${jsArg(id)})">
         ${brandIcon('gmail', 15)} View Gmail History
       </button>
     </div>`;
   } else if (!cached.threads.length) {
-    inner = `<div style="font-size:12px;color:#94a3b8;padding:6px 0">No email history in ${esc(st.mailbox || 'this mailbox')} for this deal's addresses.</div>`;
+    inner = `<div style="font-size:12px;color:#94a3b8;padding:6px 0">No email history in ${esc(st.mailbox || 'this mailbox')} for ${esc(searchedFor)}.</div>`;
   } else {
-    inner = `<div class="gm-list">${cached.threads.map(t => threadRowHtml(t, st.mailbox, deal.id, !!st.openThread && str(t.threadId) === str(st.openThread))).join('')}</div>`;
+    inner = `<div class="gm-list">${cached.threads.map(t => threadRowHtml(t, st.mailbox, id, !!st.openThread && str(t.threadId) === str(st.openThread))).join('')}</div>`;
     // People on the thread the deal doesn't know about. Suggestions only — the
     // deal has four email slots and auto-filling would overwrite real contacts.
-    const slot = ['email2', 'email3', 'email4'].find(f => !str(deal[f]).trim());
+    const slot = deal && ['email2', 'email3', 'email4'].find(f => !str(deal[f]).trim());
     if (cached.participants.length && slot) {
       inner += `<div style="margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0">
         <div style="font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Also on these threads</div>
-        ${cached.participants.map(a => `<button onclick="gmailAddParticipant(${jsArg(deal.id)},${jsArg(a)})"
+        ${cached.participants.map(a => `<button onclick="gmailAddParticipant(${jsArg(id)},${jsArg(a)})"
           style="font-size:11px;margin:0 4px 4px 0;padding:3px 8px;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;border-radius:12px;cursor:pointer">+ ${esc(a)}</button>`).join('')}
       </div>`;
     }
   }
 
-  const mailboxPicker = isAdmin() ? `<select onchange="gmailLoad(${jsArg(deal.id)},this.value)"
+  const mailboxPicker = isAdmin() ? `<select onchange="gmailLoad(${jsArg(id)},this.value)"
       style="font-size:10px;padding:1px 4px;border:1px solid var(--border);border-radius:4px;background:var(--card)">
       ${staffMailboxes().map(m => `<option value="${esc(m)}" ${m === st.mailbox ? 'selected' : ''}>${esc(m.split('@')[0])}</option>`).join('')}
     </select>` : '';
@@ -200,7 +217,7 @@ window.gmailToggleThread = (dealId, threadId) => {
   const st = _state[dealId];
   if (!st) return;
   st.openThread = str(st.openThread) === str(threadId) ? null : threadId;
-  refreshModal(true);
+  repaint(dealId);
 };
 
 window.gmailToggleOlder = (tid, btn) => {

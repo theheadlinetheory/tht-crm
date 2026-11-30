@@ -6,19 +6,20 @@
 // Every text field is state-backed (state.hiringDraft) because render()
 // rebuilds #app. Clicking outside, ✕ and Close all save pending edits.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261130072628';
-import { render } from './render.js?v=20261130072628';
-import { showToast } from './api.js?v=20261130072628';
-import { esc, str, svgIcon, fmtTimestamp, getToday, jsArg } from './utils.js?v=20261130072628';
-import { STAGES, CONTACT_TYPES, stageLabel, replyText, findCandidate, saveFields, moveCandidate, toggleStar } from './hiring.js?v=20261130072628';
-import { activitiesFor, loadActivities, addHiringActivity, updateHiringActivity, deleteHiringActivity, findActivity } from './hiring-activity.js?v=20261130072628';
-import { genderSelectHtml } from './hiring-gender.js?v=20261130072628';
-import { candidateChannel, channelSelectHtml } from './hiring-channel.js?v=20261130072628';
-import { refreshHiringUnread } from './hiring-unread.js?v=20261130072628';
-import { emailStatusHtml } from './hiring-email-box.js?v=20261130072628';
-import { videoButtonHtml } from './hiring-video.js?v=20261130072628';
-import { whatsappUrl } from './hiring-list.js?v=20261130072628';
-import { scorecardSectionHtml } from './hiring-scorecard.js?v=20261130072628';
+import { state } from './app.js?v=20261130072927';
+import { render } from './render.js?v=20261130072927';
+import { showToast } from './api.js?v=20261130072927';
+import { esc, str, svgIcon, fmtTimestamp, getToday, jsArg } from './utils.js?v=20261130072927';
+import { STAGES, CONTACT_TYPES, stageLabel, replyText, findCandidate, saveFields, moveCandidate, toggleStar } from './hiring.js?v=20261130072927';
+import { activitiesFor, loadActivities, addHiringActivity, updateHiringActivity, deleteHiringActivity, findActivity } from './hiring-activity.js?v=20261130072927';
+import { genderSelectHtml } from './hiring-gender.js?v=20261130072927';
+import { candidateChannel, channelSelectHtml } from './hiring-channel.js?v=20261130072927';
+import { refreshHiringUnread } from './hiring-unread.js?v=20261130072927';
+import { emailStatusHtml } from './hiring-email-box.js?v=20261130072927';
+import { videoButtonHtml } from './hiring-video.js?v=20261130072927';
+import { whatsappUrl } from './hiring-list.js?v=20261130072927';
+import { scorecardSectionHtml } from './hiring-scorecard.js?v=20261130072927';
+import { renderCandidateGmail } from './gmail-threads.js?v=20261130072927';
 
 const LINK_STYLE = 'color:var(--purple);word-break:break-all';
 const INPUT_STYLE = 'padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)';
@@ -239,6 +240,7 @@ export function renderHiringModal() {
         ${fieldsHtml(c, d)}
         ${controlsHtml(c)}
         ${scorecardSectionHtml(c)}
+        ${renderCandidateGmail(c, render)}
         ${rows ? followUpsHtml(c, d, rows) + timelineHtml(c, d, rows) : `<div style="${SECTION_STYLE};color:var(--text-muted)">Loading timeline…</div>`}
         ${answersHtml(c)}
         <textarea id="hiring-notes" placeholder="Notes" oninput="hiringDraftField('notes', this.value)"
