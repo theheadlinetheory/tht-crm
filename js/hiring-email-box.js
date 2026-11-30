@@ -6,12 +6,12 @@
 // name or anything else can be fixed in place. Confirm moves them and sends each their copy via
 // the stage's edge function. Never twice: invite_sent_at / rejection_sent_at.
 // ═══════════════════════════════════════════════════════════
-import { render } from './render.js?v=20261130074244';
-import { supabase } from './supabase-client.js?v=20261130074244';
-import { showToast } from './api.js?v=20261130074244';
-import { esc, escAttr, jsArg } from './utils.js?v=20261130074244';
-import { findCandidate, applyMove } from './hiring.js?v=20261130074244';
-import { addHiringActivity } from './hiring-activity.js?v=20261130074244';
+import { render } from './render.js?v=20261130074505';
+import { supabase } from './supabase-client.js?v=20261130074505';
+import { showToast } from './api.js?v=20261130074505';
+import { esc, escAttr, jsArg } from './utils.js?v=20261130074505';
+import { findCandidate, applyMove } from './hiring.js?v=20261130074505';
+import { addHiringActivity } from './hiring-activity.js?v=20261130074505';
 
 export const REJECT_STAGE = 'Not a Fit';
 const TOKEN = '{first_name}';

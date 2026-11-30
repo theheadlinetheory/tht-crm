@@ -18,21 +18,21 @@
 // red count on the Hiring tab (hiring-unread.js). The detail modal, timeline
 // and follow-ups live in hiring-modal.js / hiring-activity.js.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261130074244';
-import { render } from './render.js?v=20261130074244';
-import { supabase } from './supabase-client.js?v=20261130074244';
-import { showToast } from './api.js?v=20261130074244';
-import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261130074244';
-import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261130074244';
-import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261130074244';
-import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261130074244';
-import { onHiringChange } from './hiring-unread.js?v=20261130074244';
-import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261130074244';
-import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261130074244';
-import { genderMarkHtml } from './hiring-gender.js?v=20261130074244';
-import { videoButtonHtml } from './hiring-video.js?v=20261130074244';
-import { renderHiringList } from './hiring-list.js?v=20261130074244';
-import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261130074244';
+import { state } from './app.js?v=20261130074505';
+import { render } from './render.js?v=20261130074505';
+import { supabase } from './supabase-client.js?v=20261130074505';
+import { showToast } from './api.js?v=20261130074505';
+import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261130074505';
+import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261130074505';
+import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261130074505';
+import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261130074505';
+import { onHiringChange } from './hiring-unread.js?v=20261130074505';
+import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261130074505';
+import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261130074505';
+import { genderMarkHtml } from './hiring-gender.js?v=20261130074505';
+import { videoButtonHtml } from './hiring-video.js?v=20261130074505';
+import { renderHiringList } from './hiring-list.js?v=20261130074505';
+import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261130074505';
 
 // Applicants want a job with us; partners are companies that hire (recruiting
 // partners who could send us candidates). Each gets its own board.
@@ -105,7 +105,8 @@ async function loadCandidates() {
     console.warn('[hiring] load failed:', e?.message || e);
   }
   _loadedAt = Date.now();
-  render();
+  // Mid-drag, a redraw would destroy the card being held; the drop renders anyway.
+  if (!state.hiringDragId) render();
 }
 
 export const shortDate = (iso) => iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
@@ -193,7 +194,7 @@ function cardHtml(c) {
   const isNew = c.has_new_activity;
   return `<div class="deal-card${isNew ? ' has-reply' : ''}" draggable="true"
       ondragstart="event.dataTransfer.effectAllowed='move';hiringDragStart(${jsArg(c.id)})"
-      ondragend="clearAllDragOver()"
+      ondragend="clearAllDragOver();hiringDragEnd()"
       ondragover="event.preventDefault();doDragOver(this.closest('.column'))"
       onclick="hiringOpen(${jsArg(c.id)})">
     <div class="deal-card-top">
@@ -343,6 +344,7 @@ export async function applyMove(c, stage) {
 }
 
 window.hiringDragStart = (id) => { state.hiringDragId = id; };
+window.hiringDragEnd = () => { state.hiringDragId = null; };
 window.hiringDrop = (key) => {
   clearAllDragOver();
   const id = state.hiringDragId;
