@@ -6,11 +6,11 @@
 // column best-first, and can be edited later from the card modal.
 // Interview times come from Calendly (hiring-interview-sync, backend).
 // ═══════════════════════════════════════════════════════════
-import { render } from './render.js?v=20261130074505';
-import { esc, escAttr, jsArg, safeUrl } from './utils.js?v=20261130074505';
-import { findCandidate, applyMove, saveFields } from './hiring.js?v=20261130074505';
-import { openEmailBox } from './hiring-email-box.js?v=20261130074505';
-import { addHiringActivity } from './hiring-activity.js?v=20261130074505';
+import { render } from './render.js?v=20261130075310';
+import { esc, escAttr, jsArg, safeUrl } from './utils.js?v=20261130075310';
+import { findCandidate, applyMove, saveFields, NO_SHOW_STAGE } from './hiring.js?v=20261130075310';
+import { openEmailBox } from './hiring-email-box.js?v=20261130075310';
+import { addHiringActivity } from './hiring-activity.js?v=20261130075310';
 
 export const INTERVIEWED_STAGE = 'Interviewed';
 export const BOOKED_STAGE = 'Interview Booked';
@@ -120,8 +120,13 @@ const fmtWhen = (iso) => new Date(iso).toLocaleString('en-US', { weekday: 'short
 export function interviewTagHtml(c) {
   if (c.stage !== BOOKED_STAGE || !c.interview_at) return '';
   if (new Date(c.interview_at) > new Date()) return `<span class="deal-tag" style="background:#ecfeff;color:#0e7490">📅 ${esc(fmtWhen(c.interview_at))}</span>`;
-  return `<span class="deal-tag" style="background:#fff7ed;color:#c2410c;font-weight:700" title="${esc(fmtWhen(c.interview_at))}">Interview done? Move to Interviewed</span>`;
+  return `<span class="deal-tag" style="background:#fff7ed;color:#c2410c;font-weight:700" title="${esc(fmtWhen(c.interview_at))}">Interview done? Move to Interviewed</span>
+    <button class="deal-tag" onclick="event.stopPropagation();hiringNoShow(${jsArg(c.id)})" style="background:#fef2f2;color:#b91c1c;font-weight:700;border:1px solid #fecaca;cursor:pointer">✗ No-show</button>`;
 }
+
+// Missed interviews stay on the card for good, even after a rebooking.
+export const noShowTagHtml = (c) => c.no_shows
+  ? `<span class="deal-tag" style="background:#fef2f2;color:#b91c1c;font-weight:700">No-show${c.no_shows > 1 ? ` ×${c.no_shows}` : ''}</span>` : '';
 
 export function scoreTagHtml(c) {
   const sc = c.scorecard;
@@ -166,4 +171,5 @@ window.hiringScoreSave = () => saveBox();
 window.hiringScoreSkip = () => skipBox();
 window.hiringScoreCancel = () => { _box = null; render(); };
 window.hiringScoreOpen = (id) => openScorecard(id);
+window.hiringNoShow = (id) => { const c = findCandidate(id); if (c) applyMove(c, NO_SHOW_STAGE); };
 window.hiringSetFathom = (id, v) => { const c = findCandidate(id); const url = v.trim() || null; if (c && url !== (c.fathom_url || null)) saveFields(c, { fathom_url: url }); };

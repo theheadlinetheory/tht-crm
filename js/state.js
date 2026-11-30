@@ -4,7 +4,7 @@
 // All mutations go through store.* methods to prevent direct
 // state tampering and ensure consistent re-renders.
 
-import { render, refreshModal } from './render.js?v=20261130074505';
+import { render, refreshModal } from './render.js?v=20261130075310';
 
 // ─── Raw State (private — modules should use store.*) ───
 export const state = {
@@ -94,7 +94,7 @@ export const state = {
   hiringDragId: null,
   hiringSearch: '',
   hiringStarredOnly: false,
-  hiringShowArchived: false, // Hiring: the archive stage being listed (Declined / Backup / No Response / Not a Fit / Passed) instead of the board, or false
+  hiringShowArchived: false, // Hiring: the archive stage being listed (Declined / Backup / No Show / No Response / Not a Fit / Passed) instead of the board, or false
   hiringView: (() => { try { return localStorage.getItem('hiringView') || 'board'; } catch { return 'board'; } })(), // board | list (hiring-list.js)
   trackerView: 'entries',
   trendsClients: [],           // Trends: clients picked in the filter (empty = all)

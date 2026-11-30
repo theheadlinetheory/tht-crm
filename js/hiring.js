@@ -18,21 +18,21 @@
 // red count on the Hiring tab (hiring-unread.js). The detail modal, timeline
 // and follow-ups live in hiring-modal.js / hiring-activity.js.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261130074505';
-import { render } from './render.js?v=20261130074505';
-import { supabase } from './supabase-client.js?v=20261130074505';
-import { showToast } from './api.js?v=20261130074505';
-import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261130074505';
-import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261130074505';
-import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261130074505';
-import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261130074505';
-import { onHiringChange } from './hiring-unread.js?v=20261130074505';
-import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261130074505';
-import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261130074505';
-import { genderMarkHtml } from './hiring-gender.js?v=20261130074505';
-import { videoButtonHtml } from './hiring-video.js?v=20261130074505';
-import { renderHiringList } from './hiring-list.js?v=20261130074505';
-import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261130074505';
+import { state } from './app.js?v=20261130075310';
+import { render } from './render.js?v=20261130075310';
+import { supabase } from './supabase-client.js?v=20261130075310';
+import { showToast } from './api.js?v=20261130075310';
+import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261130075310';
+import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261130075310';
+import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261130075310';
+import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261130075310';
+import { onHiringChange } from './hiring-unread.js?v=20261130075310';
+import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261130075310';
+import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261130075310';
+import { genderMarkHtml } from './hiring-gender.js?v=20261130075310';
+import { videoButtonHtml } from './hiring-video.js?v=20261130075310';
+import { renderHiringList } from './hiring-list.js?v=20261130075310';
+import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, noShowTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261130075310';
 
 // Applicants want a job with us; partners are companies that hire (recruiting
 // partners who could send us candidates). Each gets its own board.
@@ -50,6 +50,7 @@ export const STAGES = {
     { id: 'Hired', color: '#059669' },
     { id: 'Declined', label: 'Declined Offer', color: '#f59e0b' },
     { id: 'Backup', label: 'Backup Pool', color: '#a8a29e' },
+    { id: 'No Show', color: '#f87171' },
     { id: 'No Response', color: '#cbd5e1' },
     { id: 'Not a Fit', color: '#9ca3af' },
   ],
@@ -66,9 +67,11 @@ export const STAGES = {
 // Backup Pool (Aidan, 2026-11-30): okay-but-not-great interviewees (~3/5),
 // kept as a second tier behind Ready to Hire but off the board. No email.
 // Declined Offer: good people who turned down an offer; worth a re-ask later.
+// No Show: missed a booked interview; each move here bumps no_shows, and a
+// rebooking moves them back to Interview Booked with the count kept.
 // No Response: invited but never replied or booked; a late Calendly booking
 // moves them back to Interview Booked (hiring-interview-sync).
-const ARCHIVES = { applicant: ['Declined', 'Backup', 'No Response', 'Not a Fit'], partner: ['Passed'] };
+const ARCHIVES = { applicant: ['Declined', 'Backup', 'No Show', 'No Response', 'Not a Fit'], partner: ['Passed'] };
 const isArchived = (c) => ARCHIVES[c.kind].includes(c.stage);
 const KIND_LABELS = { applicant: 'Applicants', partner: 'Recruiting Partners' };
 // Partner replies are either companies that could send us candidates or
@@ -189,6 +192,7 @@ function cardHtml(c) {
     c.invite_sent_at && c.stage === 'Invited' ? '<span class="deal-tag" style="background:#eff6ff;color:#1d4ed8">Invite sent</span>' : '',
     interviewTagHtml(c),
     scoreTagHtml(c),
+    noShowTagHtml(c),
     recordingTagHtml(c),
   ].join('');
   const isNew = c.has_new_activity;
@@ -338,8 +342,10 @@ export async function moveCandidate(id, stage) {
   await applyMove(c, stage);
 }
 
+export const NO_SHOW_STAGE = 'No Show';
+
 export async function applyMove(c, stage) {
-  const ok = await saveFields(c, { stage });
+  const ok = await saveFields(c, { stage, ...(stage === NO_SHOW_STAGE && { no_shows: (c.no_shows || 0) + 1 }) });
   if (ok) addHiringActivity(c.id, { type: 'stage', body: stage }).then(() => render());
 }
 
