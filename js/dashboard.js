@@ -1,16 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // DASHBOARD — Dashboard rendering (client fulfillment + acquisition)
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261130121624';
-import { dealsVersion } from './state.js?v=20261130121624';
-import { ACQUISITION_STAGES, NURTURE_STAGES, RENEWAL_STAGES, DEFAULT_CLIENT_STAGES, ALL_PIPELINES } from './config.js?v=20261130121624';
-import { render } from './render.js?v=20261130121624';
-import { esc, fmt$ } from './utils.js?v=20261130121624';
-import { isAdmin, isEmployee } from './auth.js?v=20261130121624';
-import { getOverdueActivities } from './activities.js?v=20261130121624';
-import { renderSetterStats } from './setter-stats.js?v=20261130121624';
-import { renderSdrScorecard } from './sdr-scorecard.js?v=20261130121624';
-import { retentionLevel } from './dashboard-funnel.js?v=20261130121624';
+import { state } from './app.js?v=20261130123134';
+import { dealsVersion } from './state.js?v=20261130123134';
+import { ACQUISITION_STAGES, NURTURE_STAGES, RENEWAL_STAGES, DEFAULT_CLIENT_STAGES, ALL_PIPELINES } from './config.js?v=20261130123134';
+import { render } from './render.js?v=20261130123134';
+import { esc, fmt$ } from './utils.js?v=20261130123134';
+import { isAdmin, isEmployee } from './auth.js?v=20261130123134';
+import { getOverdueActivities } from './activities.js?v=20261130123134';
+import { renderSetterStats } from './setter-stats.js?v=20261130123134';
+import { renderSdrScorecard } from './sdr-scorecard.js?v=20261130123134';
+import { retentionLevel } from './dashboard-funnel.js?v=20261130123134';
 
 function dateAddedToDate(dateAdded) {
   if (!dateAdded) return null;

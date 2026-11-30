@@ -40,17 +40,54 @@
 //   or a hand-picked set of clients. An SDR's Call Queue, callbacks and Pipeline columns show only their clients.
 //   The cap and the "every client has hit the cap" unlock stay global: a client is one client whoever calls it.
 
-import { state } from './app.js?v=20261130121624';
-import { render } from './render.js?v=20261130121624';
-import { supabase } from './supabase-client.js?v=20261130121624';
-import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261130121624';
-import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261130121624';
-import { registerActions } from './delegate.js?v=20261130121624';
-import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261130121624';
-import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261130121624';
-import { renderMyPay, resetMyPay } from './my-pay.js?v=20261130121624';
+import { state } from './app.js?v=20261130123134';
+import { render } from './render.js?v=20261130123134';
+import { supabase } from './supabase-client.js?v=20261130123134';
+import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261130123134';
+import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261130123134';
+import { registerActions } from './delegate.js?v=20261130123134';
+import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261130123134';
+import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261130123134';
+import { renderMyPay, resetMyPay } from './my-pay.js?v=20261130123134';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
+
+// ─── Card colour + parking (Tim, 2026-11-30) ───────────────────────────────
+// A cold-call card is one of three things and the colour says which, because once follow-ups file themselves
+// into the client's column the column no longer tells you: pastel green = appointment booked, pastel yellow =
+// follow-up, pastel blue = under contract that has come due. Under-contract cards are PARKED (hidden) until
+// their reminder falls due — cold-call-sync sets that to one month before the renewal — so a year of
+// "call me in July" never sits in the rep's face. Parked ones are one click away from the column header.
+const UNDER_CONTRACT_SUBJECT = /^Call back\s*[\u2014-]\s*under contract/i;
+const FOLLOWUP_SUBJECT = /^Follow up/i;
+const TINT = { booked: '#dcfce7', followup: '#fef9c3', contract: '#dbeafe' };
+
+function openActs(dealId) {
+  return (state.activities || []).filter(a => a.dealId === dealId && !a.done && String(a.done) !== 'TRUE');
+}
+function contractAct(deal) {
+  return openActs(deal.id).find(a => UNDER_CONTRACT_SUBJECT.test(str(a.subject))) || null;
+}
+/** Under contract and not yet due = parked out of the working column. Undated ones stay parked too. */
+export function isParkedUnderContract(deal) {
+  const a = contractAct(deal);
+  if (!a) return false;
+  const due = str(a.dueDate).slice(0, 10);
+  return !due || due > getToday();
+}
+/** {bg, label} for a cold-call card, or null to leave it white. */
+export function coldCallCardTag(deal) {
+  if (!deal || deal.pipeline !== 'Client') return null;
+  if (contractAct(deal)) return { bg: TINT.contract, label: 'Contract expiring in 1 month' };
+  if (openActs(deal.id).some(a => FOLLOWUP_SUBJECT.test(str(a.subject)))) return { bg: TINT.followup, label: 'Follow up' };
+  if (deal.stage !== CALLBACK_STAGE) return { bg: TINT.booked, label: 'Appointment booked' };
+  return null;
+}
+/** How many of a stage's cards are parked under contract (for the column header chip). */
+export function parkedCount(stageId) {
+  return state.deals.filter(d => d.pipeline === 'Client' && d.stage === stageId && isParkedUnderContract(d)).length;
+}
+window.ccToggleParked = () => { state.ccShowParked = !state.ccShowParked; render(); };
 const NO_CONNECTION = new Set(['no_answer', 'voicemail', 'bad_number', 'desk_dq']);
 const OUTCOME_LABEL = {
   booked: 'Appointment booked', not_interested: 'Not interested', under_contract: 'Under contract', follow_up: 'Follow up',
@@ -331,7 +368,8 @@ export function coldCallDeals() {
   const names = new Set(coldCallStages().map(s => s.id));
   const allLeads = !isSdr() && state.ccAllLeads;
   const deals = state.deals.filter(d => d.pipeline === 'Client' && names.has(d.stage) &&
-    (d.stage === CALLBACK_STAGE || allLeads || d.leadSource === 'cold_call') && visibleOnColdCallBoard(d));
+    (d.stage === CALLBACK_STAGE || allLeads || d.leadSource === 'cold_call') && visibleOnColdCallBoard(d) &&
+    (state.ccShowParked || !isParkedUnderContract(d)));
   // Callbacks: the due ones (green / red badge) on top.
   return deals.sort((a, b) => a.stage === CALLBACK_STAGE && b.stage === CALLBACK_STAGE
     ? callbackDue(a.id).localeCompare(callbackDue(b.id)) : 0);
@@ -343,9 +381,11 @@ export function coldCallColumnMeta(stageId) {
     const due = coldCallDeals().filter(d => d.stage === CALLBACK_STAGE && callbackDue(d.id) <= today()).length;
     return due ? ` · <span style="font-size:10px;font-weight:700;color:#15803d;background:#dcfce7;padding:1px 6px;border-radius:8px">${due} due</span>` : '';
   }
+  const parked = parkedCount(stageId);
+  const parkedChip = parked ? ` · <span onclick="event.stopPropagation();ccToggleParked()" title="Under contract — hidden until a month before the renewal. Click to show or hide them." style="font-size:10px;font-weight:600;color:#1d4ed8;background:#dbeafe;padding:1px 6px;border-radius:8px;cursor:pointer">${parked} under contract${state.ccShowParked ? ' ▲' : ' ▼'}</span>` : '';
   const r = rankedClients().find(x => x.name === stageId);
-  if (!r) return '';
-  if (r.unlocked) return ` · <b style="color:#0f172a">${r.bookedWeek}</b> this week ${UNLIMITED_BADGE}`;
+  if (!r) return parkedChip;
+  if (r.unlocked) return ` · <b style="color:#0f172a">${r.bookedWeek}</b> this week ${UNLIMITED_BADGE}${parkedChip}`;
   const badge = r.capped
     ? `<span title="${r.unlimited ? `Unlimited client: reopens once every client has ${r.cap} meetings this week.` : 'Weekly cap reached. Do not call for this client until Monday.'}" style="font-size:9px;font-weight:800;color:#fff;background:#6b7280;padding:1px 6px;border-radius:8px;letter-spacing:.3px">CAPPED</span>`
     : `<span style="font-size:9px;font-weight:700;color:${r.retainer ? '#1d4ed8' : '#047857'};background:${r.retainer ? '#dbeafe' : '#d1fae5'};padding:1px 6px;border-radius:8px">${r.retainer ? 'RETAINER' : 'PPM'}</span>`;
@@ -1199,7 +1239,7 @@ async function callbackNotInterested(dealId) {
   if (said === null) return;
   const who = (currentUser && currentUser.email) || 'CRM';
   const [{ sbCreateInteraction }, { deleteDeal }] = await Promise.all([
-    import('./api.js?v=20261130121624'), import('./deals.js?v=20261130121624')]);
+    import('./api.js?v=20261130123134'), import('./deals.js?v=20261130123134')]);
   // Close its open call-back reminders so nothing nags for a lead that said no; they stay on the Timeline as done.
   const { error: actErr } = await supabase.from('activities')
     .update({ done: true, completed_at: new Date().toISOString() }).eq('deal_id', dealId).eq('type', 'Call').eq('done', false);
@@ -1271,7 +1311,7 @@ function passedHtml() {
 async function bringBack(id) {
   const r = Array.isArray(cc.passed) && cc.passed.find(x => x.id === id);
   if (!r) return;
-  const { bringBackDeal } = await import('./passed-off.js?v=20261130121624');
+  const { bringBackDeal } = await import('./passed-off.js?v=20261130123134');
   if (!(await bringBackDeal({ ...r, coldCall: true }))) return;
   cc.passed = cc.passed.filter(x => x.id !== id);
   cc.tracker = null;
@@ -1309,7 +1349,7 @@ async function removeBooking(dealId) {
   if (error) { alert('Could not update the meeting count, nothing was removed: ' + error.message); return; }
   for (const r of cc.calls || []) if (r.deal_id === dealId) r.not_counted = 'Removed: ' + reason;
   const [{ sbCreateInteraction }, { deleteDeal }] = await Promise.all([
-    import('./api.js?v=20261130121624'), import('./deals.js?v=20261130121624')]);
+    import('./api.js?v=20261130123134'), import('./deals.js?v=20261130123134')]);
   try { await sbCreateInteraction({ deal_id: dealId, type: 'Note', content: `Removed — cold-call appointment: ${reason} · ${(rows || []).length} dial(s) no longer counted · marked in the CRM` }); }
   catch (e) { console.warn('[removeBooking] note not saved', e && e.message); }
   await deleteDeal(dealId, 'Removed — ' + reason);
@@ -1383,7 +1423,7 @@ registerActions({
   async ccSync() {
     cc.syncing = true; cc.syncNote = ''; render();
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261130121624');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261130123134');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', {});
       // One sync at a time (audit A3 #4, 2026-11-13): a Refresh during the 2-minute cron's run is skipped.
       if (out.skipped) {
@@ -1402,7 +1442,7 @@ registerActions({
   ccOpenDeal(el) {
     const id = el.dataset.id;
     if (!state.deals.some(d => String(d.id) === String(id))) { alert('That card is no longer on the board (delivered or archived).'); return; }
-    import('./deal-modal.js?v=20261130121624').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261130123134').then(m => m.openDeal(id));
   },
   ccTrackerScope(el) { cc.trackerScope = el.dataset.scope; render(); },
   ccQueueAs(el, e) { if (e.type !== 'change') return; cc.queueAs = el.value; render(); },
@@ -1490,7 +1530,7 @@ registerActions({
   async ccTranscribe(el) {
     el.disabled = true; el.textContent = 'Transcribing…';
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261130121624');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261130123134');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', { action: 'transcribe', call_id: Number(el.dataset.id) });
       const box = document.createElement('div');
       box.style.cssText = 'white-space:pre-wrap;font-size:11px;max-height:260px;overflow:auto;background:#fff;border-radius:6px;padding:8px;margin-top:4px';
