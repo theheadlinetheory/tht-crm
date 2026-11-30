@@ -11,12 +11,12 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20261130130609';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261130130609';
-import { supabase } from './supabase-client.js?v=20261130130609';
-import { registerActions } from './delegate.js?v=20261130130609';
-import { lookupClientInfo } from './client-info.js?v=20261130130609';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261130130609';
+import { state } from './app.js?v=20261130131059';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261130131059';
+import { supabase } from './supabase-client.js?v=20261130131059';
+import { registerActions } from './delegate.js?v=20261130131059';
+import { lookupClientInfo } from './client-info.js?v=20261130131059';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261130131059';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
@@ -65,6 +65,7 @@ const TABS = [
   { id: 'appointments', label: 'Appointments' },
   { id: 'calendar', label: 'Calendar' },
   { id: 'cold', label: 'Cold calling' },
+  { id: 'contract', label: 'Under contract' },
 ];
 let _tab = 'map';          // remembered between opens, so the caller lands where they left off
 let _onShow = {};          // pane id → run once the first time it shows (the map needs a visible box)
@@ -125,7 +126,8 @@ export function callCardHtml(cl, parts) {
     appointments: `<div id="cp-appts"><div style="font-size:12px;color:#94a3b8">Loading appointments…</div></div>`,
     // Ioannis, 2026-11-12: the open calendar gets its own tab, with nothing else in it.
     calendar: calendarHtml(cl),
-    cold: parts.stats + (parts.underContract || '') + parts.coldCalls,
+    cold: parts.stats + parts.coldCalls,
+    contract: parts.underContract || '',
   };
   if (!TABS.some(t => t.id === _tab)) _tab = 'map';
   // A red dot on the tab when the client has notes, so a caller sees there is something to read before dialing.
@@ -325,6 +327,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20261130130609').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261130131059').then(m => m.openDeal(id));
   },
 });
