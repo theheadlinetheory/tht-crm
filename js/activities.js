@@ -1,14 +1,14 @@
 // ═══════════════════════════════════════════════════════════
 // ACTIVITIES — Activity CRUD, SOP sequences, overdue tracking
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites, completedActivityIds, deletedActivityIds, inFlightActivityIds } from './app.js?v=20261130072927';
-import { SOP_DAYS, CLIENT_SOP_DAYS, PRE_CALL_SEQUENCE, NO_SHOW_SEQUENCE, REACTIVATION_DAYS } from './config.js?v=20261130072927';
-import { render, refreshModal } from './render.js?v=20261130072927';
-import { sbCreateActivity, sbUpdateActivity, sbDeleteActivity, camelToSnake } from './api.js?v=20261130072927';
-import { uid, getToday, isValidDate, fmtTime12, esc, jsArg } from './utils.js?v=20261130072927';
-import { findClientForDeal } from './client-info.js?v=20261130072927';
-import { isDay1EmailTask, askEmailTemplate } from './email-template-pick.js?v=20261130072927';
-import { upcomingClientAppointments } from './deal-appointment.js?v=20261130072927';
+import { state, store, pendingWrites, completedActivityIds, deletedActivityIds, inFlightActivityIds } from './app.js?v=20261130073804';
+import { SOP_DAYS, CLIENT_SOP_DAYS, PRE_CALL_SEQUENCE, NO_SHOW_SEQUENCE, REACTIVATION_DAYS } from './config.js?v=20261130073804';
+import { render, refreshModal } from './render.js?v=20261130073804';
+import { sbCreateActivity, sbUpdateActivity, sbDeleteActivity, camelToSnake } from './api.js?v=20261130073804';
+import { uid, getToday, isValidDate, fmtTime12, esc, jsArg } from './utils.js?v=20261130073804';
+import { findClientForDeal } from './client-info.js?v=20261130073804';
+import { isDay1EmailTask, askEmailTemplate } from './email-template-pick.js?v=20261130073804';
+import { upcomingClientAppointments } from './deal-appointment.js?v=20261130073804';
 
 async function retryActivityWrite(fn, label, maxRetries=3){
   pendingWrites.value++;

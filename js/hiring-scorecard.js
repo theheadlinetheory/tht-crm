@@ -6,11 +6,11 @@
 // column best-first, and can be edited later from the card modal.
 // Interview times come from Calendly (hiring-interview-sync, backend).
 // ═══════════════════════════════════════════════════════════
-import { render } from './render.js?v=20261130072927';
-import { esc, escAttr, jsArg, safeUrl } from './utils.js?v=20261130072927';
-import { findCandidate, applyMove, saveFields } from './hiring.js?v=20261130072927';
-import { openEmailBox } from './hiring-email-box.js?v=20261130072927';
-import { addHiringActivity } from './hiring-activity.js?v=20261130072927';
+import { render } from './render.js?v=20261130073804';
+import { esc, escAttr, jsArg, safeUrl } from './utils.js?v=20261130073804';
+import { findCandidate, applyMove, saveFields } from './hiring.js?v=20261130073804';
+import { openEmailBox } from './hiring-email-box.js?v=20261130073804';
+import { addHiringActivity } from './hiring-activity.js?v=20261130073804';
 
 export const INTERVIEWED_STAGE = 'Interviewed';
 export const BOOKED_STAGE = 'Interview Booked';
@@ -130,7 +130,7 @@ export function scoreTagHtml(c) {
   return `<span class="deal-tag" style="background:${s.bg};color:${s.fg};font-weight:700">${sc.overall ? `${sc.overall}/5` : ''}${sc.overall && sc.verdict ? ' · ' : ''}${esc(sc.verdict || '')}</span>`;
 }
 
-const SCORED_STAGES = [INTERVIEWED_STAGE, 'Ready to Hire', 'Reached Out', 'Contract Sent', 'Hired', 'Backup', 'Not a Fit'];
+const SCORED_STAGES = [INTERVIEWED_STAGE, 'Ready to Hire', 'Reached Out', 'Contract Sent', 'Hired', 'Declined', 'Backup', 'Not a Fit'];
 
 // The Fathom recording of the interview (share link, anyone can view).
 export const recordingTagHtml = (c) => c.fathom_url
