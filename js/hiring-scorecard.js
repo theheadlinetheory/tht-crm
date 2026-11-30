@@ -6,11 +6,11 @@
 // column best-first, and can be edited later from the card modal.
 // Interview times come from Calendly (hiring-interview-sync, backend).
 // ═══════════════════════════════════════════════════════════
-import { render } from './render.js?v=20261130075310';
-import { esc, escAttr, jsArg, safeUrl } from './utils.js?v=20261130075310';
-import { findCandidate, applyMove, saveFields, NO_SHOW_STAGE } from './hiring.js?v=20261130075310';
-import { openEmailBox } from './hiring-email-box.js?v=20261130075310';
-import { addHiringActivity } from './hiring-activity.js?v=20261130075310';
+import { render } from './render.js?v=20261130094642';
+import { esc, escAttr, jsArg, safeUrl } from './utils.js?v=20261130094642';
+import { findCandidate, applyMove, saveFields, NO_SHOW_STAGE } from './hiring.js?v=20261130094642';
+import { openEmailBox } from './hiring-email-box.js?v=20261130094642';
+import { addHiringActivity } from './hiring-activity.js?v=20261130094642';
 
 export const INTERVIEWED_STAGE = 'Interviewed';
 export const BOOKED_STAGE = 'Interview Booked';
@@ -36,12 +36,13 @@ export function openScorecard(id, moveTo = null) {
 
 // Interviewed column: best overall score first, unscored last.
 // Tiers by overall score (Aidan, 2026-11-30): 3 → Backup Pool (stored, off the
-// board, no email); below 3 → Not a Fit (opens the rejection email box).
+// board; opens the "we'll keep you in mind" email box); below 3 → Not a Fit
+// (opens the rejection email box).
 // 4–5 stay put for Aidan to move to Ready to Hire.
 const BACKUP_STAGE = 'Backup';
 const REJECT_STAGE = 'Not a Fit';
 function routeByScore(c, overall) {
-  if (overall === 3 && c.stage !== BACKUP_STAGE) return applyMove(c, BACKUP_STAGE);
+  if (overall === 3 && c.stage !== BACKUP_STAGE) return openEmailBox([c.id], BACKUP_STAGE);
   if (overall && overall < 3 && c.stage !== REJECT_STAGE) return openEmailBox([c.id], REJECT_STAGE);
 }
 

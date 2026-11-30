@@ -11,10 +11,10 @@
 //     Lars, plus a Claude summary that flags disputes.
 //   - CRM state already in memory: renewal, contacts, pass-offs, meetings.
 
-import { supabase } from './supabase-client.js?v=20261130075310';
-import { str } from './utils.js?v=20261130075310';
-import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261130075310';
-import { normName, resolveClientName, mdyToIso, localDay } from './weekly-context.js?v=20261130075310';
+import { supabase } from './supabase-client.js?v=20261130094642';
+import { str } from './utils.js?v=20261130094642';
+import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261130094642';
+import { normName, resolveClientName, mdyToIso, localDay } from './weekly-context.js?v=20261130094642';
 
 const BRIEF_FN_URL = 'https://zrmobsgcfcloufajemxj.supabase.co/functions/v1/checkin-call-brief';
 export const CALL_DAYS = 7;

@@ -12,13 +12,13 @@
 //   CCs are ALSO editable here, on the idle checklist and on review rows.
 //   Lars's signature appended. The Client Info sheet is NOT used.
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261130075310';
-import { state } from './app.js?v=20261130075310';
-import { render } from './render.js?v=20261130075310';
-import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=20261130075310';
-import { esc, str, svgIcon, jsArg } from './utils.js?v=20261130075310';
-import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20261130075310';
-import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, weeklyGreeting } from './weekly-template.js?v=20261130075310';
+import { supabase } from './supabase-client.js?v=20261130094642';
+import { state } from './app.js?v=20261130094642';
+import { render } from './render.js?v=20261130094642';
+import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=20261130094642';
+import { esc, str, svgIcon, jsArg } from './utils.js?v=20261130094642';
+import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20261130094642';
+import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, weeklyGreeting } from './weekly-template.js?v=20261130094642';
 
 // Both live on the fulfillment-dashboard Supabase project (verify_jwt=false)
 const STATS_PROXY_URL = 'https://zrmobsgcfcloufajemxj.supabase.co/functions/v1/smartlead-proxy';
