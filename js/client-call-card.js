@@ -11,12 +11,12 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20261130124815';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261130124815';
-import { supabase } from './supabase-client.js?v=20261130124815';
-import { registerActions } from './delegate.js?v=20261130124815';
-import { lookupClientInfo } from './client-info.js?v=20261130124815';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261130124815';
+import { state } from './app.js?v=20261130130203';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261130130203';
+import { supabase } from './supabase-client.js?v=20261130130203';
+import { registerActions } from './delegate.js?v=20261130130203';
+import { lookupClientInfo } from './client-info.js?v=20261130130203';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261130130203';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
@@ -125,7 +125,7 @@ export function callCardHtml(cl, parts) {
     appointments: `<div id="cp-appts"><div style="font-size:12px;color:#94a3b8">Loading appointments…</div></div>`,
     // Ioannis, 2026-11-12: the open calendar gets its own tab, with nothing else in it.
     calendar: calendarHtml(cl),
-    cold: parts.stats + parts.coldCalls,
+    cold: parts.stats + (parts.underContract || '') + parts.coldCalls,
   };
   if (!TABS.some(t => t.id === _tab)) _tab = 'map';
   // A red dot on the tab when the client has notes, so a caller sees there is something to read before dialing.
@@ -325,6 +325,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20261130124815').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261130130203').then(m => m.openDeal(id));
   },
 });

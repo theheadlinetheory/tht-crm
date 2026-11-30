@@ -40,15 +40,15 @@
 //   or a hand-picked set of clients. An SDR's Call Queue, callbacks and Pipeline columns show only their clients.
 //   The cap and the "every client has hit the cap" unlock stay global: a client is one client whoever calls it.
 
-import { state } from './app.js?v=20261130124815';
-import { render } from './render.js?v=20261130124815';
-import { supabase } from './supabase-client.js?v=20261130124815';
-import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261130124815';
-import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261130124815';
-import { registerActions } from './delegate.js?v=20261130124815';
-import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261130124815';
-import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261130124815';
-import { renderMyPay, resetMyPay } from './my-pay.js?v=20261130124815';
+import { state } from './app.js?v=20261130130203';
+import { render } from './render.js?v=20261130130203';
+import { supabase } from './supabase-client.js?v=20261130130203';
+import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261130130203';
+import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261130130203';
+import { registerActions } from './delegate.js?v=20261130130203';
+import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261130130203';
+import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261130130203';
+import { renderMyPay, resetMyPay } from './my-pay.js?v=20261130130203';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
 
@@ -83,11 +83,37 @@ export function coldCallCardTag(deal) {
   if (deal.stage !== CALLBACK_STAGE) return { bg: TINT.booked, label: 'Appointment booked' };
   return null;
 }
-/** How many of a stage's cards are parked under contract (for the column header chip). */
-export function parkedCount(stageId) {
-  return state.deals.filter(d => d.pipeline === 'Client' && d.stage === stageId && isParkedUnderContract(d)).length;
+/**
+ * Client card -> Cold calling: that client's under-contract leads, with the renewal date editable in place.
+ * They are hidden from the board until a month before the renewal, so this is the one screen that lists them,
+ * and the one place to clear the ones whose call note never named a date (Tim, 2026-11-30).
+ */
+export function clientUnderContractHtml(clientName) {
+  const rows = (state.deals || [])
+    .filter(d => d.pipeline === 'Client' && d.stage === clientName && contractAct(d))
+    .map(d => ({ deal: d, act: contractAct(d) }))
+    .sort((a, b) => (str(a.act.dueDate) || '9999').localeCompare(str(b.act.dueDate) || '9999'));
+  const wrap = body => `<div style="margin-bottom:16px;padding:12px;background:#eff6ff;border-radius:8px;border:1px solid #bfdbfe">
+    <div style="font-size:11px;font-weight:700;color:#1d4ed8;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Under contract (${rows.length})</div>${body}</div>`;
+  if (!rows.length) return wrap('<div style="font-size:12px;color:#60a5fa">Nobody for this client is under contract with someone else.</div>');
+  const needs = rows.filter(r => !str(r.act.dueDate).trim()).length;
+  const today = getToday();
+  const note = needs
+    ? `<div style="font-size:11px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:6px 8px;margin-bottom:8px"><b>${needs}</b> need a renewal date. Set one and the lead comes back on its own a month before.</div>`
+    : '<div style="font-size:11px;color:#60a5fa;margin-bottom:8px">Each one returns to the board a month before its renewal.</div>';
+  const body = rows.map(({ deal, act }) => {
+    const d = str(act.dueDate).slice(0, 10);
+    const state_ = !d ? ['Needs a date', '#b45309', '#fef3c7'] : d <= today ? ['Due now', '#1d4ed8', '#dbeafe'] : [`Parked until ${d}`, '#64748b', '#f1f5f9'];
+    return `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #dbeafe">
+      <span onclick="openDeal('${esc(deal.id)}')" title="Open the lead" style="flex:1;font-size:12px;font-weight:600;color:#0f172a;cursor:pointer;text-decoration:underline">${esc(deal.company || deal.contact || 'Lead')}</span>
+      <span style="font-size:9px;font-weight:700;color:${state_[1]};background:${state_[2]};padding:1px 6px;border-radius:8px;white-space:nowrap">${esc(state_[0])}</span>
+      <input type="date" value="${esc(d)}" title="When does their contract end? The 1st of the month is fine."
+        onchange="updateActivityDate('${esc(act.id)}',this.value)"
+        style="font-size:11px;padding:2px 4px;border:1px solid #bfdbfe;border-radius:4px;font-family:var(--font);color:#334155">
+    </div>`;
+  }).join('');
+  return wrap(note + body);
 }
-window.ccToggleParked = () => { state.ccShowParked = !state.ccShowParked; render(); };
 const NO_CONNECTION = new Set(['no_answer', 'voicemail', 'bad_number', 'desk_dq']);
 const OUTCOME_LABEL = {
   booked: 'Appointment booked', not_interested: 'Not interested', under_contract: 'Under contract', follow_up: 'Follow up',
@@ -369,7 +395,7 @@ export function coldCallDeals() {
   const allLeads = !isSdr() && state.ccAllLeads;
   const deals = state.deals.filter(d => d.pipeline === 'Client' && names.has(d.stage) &&
     (d.stage === CALLBACK_STAGE || allLeads || d.leadSource === 'cold_call') && visibleOnColdCallBoard(d) &&
-    (state.ccShowParked || !isParkedUnderContract(d)));
+    !isParkedUnderContract(d));
   // Callbacks: the due ones (green / red badge) on top.
   return deals.sort((a, b) => a.stage === CALLBACK_STAGE && b.stage === CALLBACK_STAGE
     ? callbackDue(a.id).localeCompare(callbackDue(b.id)) : 0);
@@ -381,11 +407,9 @@ export function coldCallColumnMeta(stageId) {
     const due = coldCallDeals().filter(d => d.stage === CALLBACK_STAGE && callbackDue(d.id) <= today()).length;
     return due ? ` · <span style="font-size:10px;font-weight:700;color:#15803d;background:#dcfce7;padding:1px 6px;border-radius:8px">${due} due</span>` : '';
   }
-  const parked = parkedCount(stageId);
-  const parkedChip = parked ? ` · <span onclick="event.stopPropagation();ccToggleParked()" title="Under contract — hidden until a month before the renewal. Click to show or hide them." style="font-size:10px;font-weight:600;color:#1d4ed8;background:#dbeafe;padding:1px 6px;border-radius:8px;cursor:pointer">${parked} under contract${state.ccShowParked ? ' ▲' : ' ▼'}</span>` : '';
   const r = rankedClients().find(x => x.name === stageId);
-  if (!r) return parkedChip;
-  if (r.unlocked) return ` · <b style="color:#0f172a">${r.bookedWeek}</b> this week ${UNLIMITED_BADGE}${parkedChip}`;
+  if (!r) return '';
+  if (r.unlocked) return ` · <b style="color:#0f172a">${r.bookedWeek}</b> this week ${UNLIMITED_BADGE}`;
   const badge = r.capped
     ? `<span title="${r.unlimited ? `Unlimited client: reopens once every client has ${r.cap} meetings this week.` : 'Weekly cap reached. Do not call for this client until Monday.'}" style="font-size:9px;font-weight:800;color:#fff;background:#6b7280;padding:1px 6px;border-radius:8px;letter-spacing:.3px">CAPPED</span>`
     : `<span style="font-size:9px;font-weight:700;color:${r.retainer ? '#1d4ed8' : '#047857'};background:${r.retainer ? '#dbeafe' : '#d1fae5'};padding:1px 6px;border-radius:8px">${r.retainer ? 'RETAINER' : 'PPM'}</span>`;
@@ -1239,7 +1263,7 @@ async function callbackNotInterested(dealId) {
   if (said === null) return;
   const who = (currentUser && currentUser.email) || 'CRM';
   const [{ sbCreateInteraction }, { deleteDeal }] = await Promise.all([
-    import('./api.js?v=20261130124815'), import('./deals.js?v=20261130124815')]);
+    import('./api.js?v=20261130130203'), import('./deals.js?v=20261130130203')]);
   // Close its open call-back reminders so nothing nags for a lead that said no; they stay on the Timeline as done.
   const { error: actErr } = await supabase.from('activities')
     .update({ done: true, completed_at: new Date().toISOString() }).eq('deal_id', dealId).eq('type', 'Call').eq('done', false);
@@ -1311,7 +1335,7 @@ function passedHtml() {
 async function bringBack(id) {
   const r = Array.isArray(cc.passed) && cc.passed.find(x => x.id === id);
   if (!r) return;
-  const { bringBackDeal } = await import('./passed-off.js?v=20261130124815');
+  const { bringBackDeal } = await import('./passed-off.js?v=20261130130203');
   if (!(await bringBackDeal({ ...r, coldCall: true }))) return;
   cc.passed = cc.passed.filter(x => x.id !== id);
   cc.tracker = null;
@@ -1349,7 +1373,7 @@ async function removeBooking(dealId) {
   if (error) { alert('Could not update the meeting count, nothing was removed: ' + error.message); return; }
   for (const r of cc.calls || []) if (r.deal_id === dealId) r.not_counted = 'Removed: ' + reason;
   const [{ sbCreateInteraction }, { deleteDeal }] = await Promise.all([
-    import('./api.js?v=20261130124815'), import('./deals.js?v=20261130124815')]);
+    import('./api.js?v=20261130130203'), import('./deals.js?v=20261130130203')]);
   try { await sbCreateInteraction({ deal_id: dealId, type: 'Note', content: `Removed — cold-call appointment: ${reason} · ${(rows || []).length} dial(s) no longer counted · marked in the CRM` }); }
   catch (e) { console.warn('[removeBooking] note not saved', e && e.message); }
   await deleteDeal(dealId, 'Removed — ' + reason);
@@ -1423,7 +1447,7 @@ registerActions({
   async ccSync() {
     cc.syncing = true; cc.syncNote = ''; render();
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261130124815');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261130130203');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', {});
       // One sync at a time (audit A3 #4, 2026-11-13): a Refresh during the 2-minute cron's run is skipped.
       if (out.skipped) {
@@ -1442,7 +1466,7 @@ registerActions({
   ccOpenDeal(el) {
     const id = el.dataset.id;
     if (!state.deals.some(d => String(d.id) === String(id))) { alert('That card is no longer on the board (delivered or archived).'); return; }
-    import('./deal-modal.js?v=20261130124815').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261130130203').then(m => m.openDeal(id));
   },
   ccTrackerScope(el) { cc.trackerScope = el.dataset.scope; render(); },
   ccQueueAs(el, e) { if (e.type !== 'change') return; cc.queueAs = el.value; render(); },
@@ -1530,7 +1554,7 @@ registerActions({
   async ccTranscribe(el) {
     el.disabled = true; el.textContent = 'Transcribing…';
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261130124815');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261130130203');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', { action: 'transcribe', call_id: Number(el.dataset.id) });
       const box = document.createElement('div');
       box.style.cssText = 'white-space:pre-wrap;font-size:11px;max-height:260px;overflow:auto;background:#fff;border-radius:6px;padding:8px;margin-top:4px';
