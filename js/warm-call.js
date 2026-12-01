@@ -5,12 +5,13 @@
 // Full warm call overlay with maps, Calendly inline, property view,
 // schedule prompt, and warm call Q&A.
 
-import { state, pendingWrites } from './app.js?v=20261202041134';
-import { render, refreshModal } from './render.js?v=20261202041134';
-import { invokeEdgeFunction } from './api.js?v=20261202041134';
-import { esc, escAttr, safeUrl, jsArg, str, svgIcon, getToday, isValidDate, fmtDate, fmtTime12, uid } from './utils.js?v=20261202041134';
-import { findClientForDeal, lookupClientInfo, getWarmCallQA } from './client-info.js?v=20261202041134';
-import { isAdmin, isEmployee } from './auth.js?v=20261202041134';
+import { state, pendingWrites } from './app.js?v=20261201144348';
+import { render, refreshModal } from './render.js?v=20261201144348';
+import { invokeEdgeFunction } from './api.js?v=20261201144348';
+import { esc, escAttr, safeUrl, jsArg, str, svgIcon, getToday, isValidDate, fmtDate, fmtTime12, uid } from './utils.js?v=20261201144348';
+import { findClientForDeal, lookupClientInfo, getWarmCallQA } from './client-info.js?v=20261201144348';
+import { isAdmin, isEmployee } from './auth.js?v=20261201144348';
+import { calendarClientNames } from './shared-calendar.js?v=20261201144348';
 
 export function openWarmCallSheet(dealId){
   try{
@@ -42,9 +43,12 @@ export function openWarmCallSheet(dealId){
     return (dt && !isNaN(dt.getTime())) ? dt : null;
   }
 
+  // Clients on the same calendar as this one (shared-calendar.js): their meetings show too, named.
+  const calMates=calendarClientNames(state.clients, mc.name).slice(1);
+  const sharedFrom=name=>calMates.includes(name)?name:'';
   function fuzzyClientMatch(name){
     const n=String(name||'').toLowerCase();
-    return n===clientNameLower || clientNameLower.includes(n) || n.includes(clientNameLower);
+    return n===clientNameLower || clientNameLower.includes(n) || n.includes(clientNameLower) || calMates.includes(name);
   }
 
   const dealMeetings=state.deals.filter(d=>{
@@ -56,7 +60,8 @@ export function openWarmCallSheet(dealId){
     date: d.bookedDate,
     time: d.bookedTime||'',
     parsed: parseBookedDate(d.bookedDate, d.bookedTime),
-    dealId: d.id
+    dealId: d.id,
+    sharedFrom: sharedFrom(d.stage)
   }));
 
   const apptMeetings=(state.appointments||[]).filter(a=>{
@@ -68,7 +73,8 @@ export function openWarmCallSheet(dealId){
     date: a.apptDate,
     time: a.apptTime||'',
     parsed: parseBookedDate(a.apptDate, a.apptTime),
-    dealId: null
+    dealId: null,
+    sharedFrom: sharedFrom(a.clientName)
   }));
 
   const seenKeys=new Set();
@@ -168,7 +174,7 @@ export function openWarmCallSheet(dealId){
                   const isToday=m.date===TODAY();
                   const isThisDeal=m.dealId===deal.id;
                   return `<div style="font-size:13px;color:#374151;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;border-radius:6px;${isToday?'background:#fef3c7;':''}${isThisDeal?'background:#dbeafe;':''}">
-                    <span style="font-weight:500">${esc(m.name)}${isThisDeal?' <span style="font-size:10px;color:#3b82f6;font-weight:700">(this lead)</span>':''}</span>
+                    <span style="font-weight:500">${esc(m.name)}${m.sharedFrom?' · <strong>'+esc(m.sharedFrom)+'</strong>':''}${isThisDeal?' <span style="font-size:10px;color:#3b82f6;font-weight:700">(this lead)</span>':''}</span>
                     <span style="font-weight:700;color:#b45309;white-space:nowrap">${dateStr} @ ${timeStr||'TBD'}</span>
                   </div>`;
                 }).join('')}
@@ -404,7 +410,7 @@ let _wcCalRefreshTimer=null;
 export function initWcCalendlyInline(baseUrl, clientName, dealId){
   const container=document.getElementById('wc-calendly-inline');
   if(!container||typeof Calendly==='undefined') return;
-  import('./calendly.js?v=20261202041134').then(mod=>mod.setCalendlyBookingDealId(dealId, container));
+  import('./calendly.js?v=20261201144348').then(mod=>mod.setCalendlyBookingDealId(dealId, container));
   const nameEl=document.getElementById('wc-cal-prefill-name');
   const emailEl=document.getElementById('wc-cal-prefill-email');
   const notesEl=document.getElementById('wc-cal-prefill-notes');
@@ -451,7 +457,7 @@ export async function pushToLeadTracker(dealId){
     // Same routing as the Won drop: PPM → Lead Tracker, retainer → Pass Off
     const client=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
     const clientName=client?client.name:deal.stage;
-    const { deliverBookedLead } = await import('./booked-lead-routing.js?v=20261202041134');
+    const { deliverBookedLead } = await import('./booked-lead-routing.js?v=20261201144348');
     await deliverBookedLead(deal, clientName);
     // A retainer lead only opened the Pass Off preview — the card is still here if it's cancelled
     if(btn&&btn.isConnected){btn.disabled=false;btn.innerHTML='Push to Lead Tracker';}
@@ -483,7 +489,7 @@ export function deriveTimezone(location){
 export async function pushToClientInfo(dealId){
   const deal=state.deals.find(d=>d.id===dealId);
   if(!deal) return;
-  const { CLIENT_INFO_SHEET_ID } = await import('./config.js?v=20261202041134');
+  const { CLIENT_INFO_SHEET_ID } = await import('./config.js?v=20261201144348');
   const tz=deriveTimezone(deal.location||deal.address||'');
 
   // Map deal fields to Client Tracker columns
@@ -528,11 +534,14 @@ function showSchedulePrompt(dealId, onDone){
   if(!deal) return;
   const clientName=deal.stage||'';
   const todayStr=getToday();
+  // This client plus any client on the same calendar (shared-calendar.js); theirs are named in the lists below.
+  const calNames=calendarClientNames(state.clients, clientName);
+  const mate=d=>d.stage!==clientName?' · '+esc(d.stage):'';
   const clientAppts=state.deals.filter(d=>{
     if(d.id===dealId) return false;
     if(!isValidDate(d.bookedDate)) return false;
     if(d.bookedDate<todayStr) return false;
-    return d.stage===clientName;
+    return calNames.includes(d.stage);
   }).sort((a,b)=>{
     return (a.bookedDate+(a.bookedTime||'00:00')).localeCompare(b.bookedDate+(b.bookedTime||'00:00'));
   });
@@ -545,7 +554,7 @@ function showSchedulePrompt(dealId, onDone){
         const dateStr=dt.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
         const timeStr=d.bookedTime?dt.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'';
         return `<div style="font-size:12px;color:#78350f;padding:2px 0;display:flex;justify-content:space-between">
-          <span>${esc(d.company||d.contact||'Unknown')}</span>
+          <span>${esc(d.company||d.contact||'Unknown')}${d.stage!==clientName?'<strong>'+mate(d)+'</strong>':''}</span>
           <span style="font-weight:600">${dateStr}${timeStr?' @ '+timeStr:''}</span>
         </div>`;
       }).join('')}
@@ -588,7 +597,7 @@ function showSchedulePrompt(dealId, onDone){
     if(sameDay.length){
       const names=sameDay.map(a=>{
         const tm=a.bookedTime?new Date('2000-01-01T'+a.bookedTime).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'';
-        return esc(a.company||a.contact||'Unknown')+(tm?' @ '+tm:'');
+        return esc(a.company||a.contact||'Unknown')+(tm?' @ '+tm:'')+mate(a);
       }).join(', ');
       warn.style.display='block';
       warn.innerHTML='\u26A0 '+esc(clientName)+' already has '+sameDay.length+' appointment'+(sameDay.length>1?'s':'')+' on this day: '+names;
@@ -604,7 +613,7 @@ function showSchedulePrompt(dealId, onDone){
 export async function doCopyLeadInfo(dealId){
   const deal=state.deals.find(d=>d.id===dealId);
   if(!deal) return;
-  const { buildLeadMessage } = await import('./email.js?v=20261202041134');
+  const { buildLeadMessage } = await import('./email.js?v=20261201144348');
   const client=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
   const msg=buildLeadMessage(deal, client?client.name:'');
   if(msg){
@@ -666,7 +675,7 @@ function initStreetView() {
     return;
   }
 
-  import('./config.js?v=20261202041134').then(({ GOOGLE_MAPS_API_KEY }) => {
+  import('./config.js?v=20261201144348').then(({ GOOGLE_MAPS_API_KEY }) => {
     if (!GOOGLE_MAPS_API_KEY) {
       container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#9ca3af;font-size:13px">Google Maps API key not configured</div>';
       return;

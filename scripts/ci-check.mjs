@@ -99,6 +99,16 @@ const REQUIRED_FEATURES = [
   // The update's TO line is its own field, not the lead-delivery address
   // (Denair delivers leads to an attribution inbox nobody reads).
   { file: 'settings.js',       needle: "'weeklyUpdateEmails',this.value",    feature: 'Settings → Clients: Weekly Update Emails (weekly-update TO) field' },
+  // Clients on one calendar (clients.calendar_group — Timesavers Tampa + Orlando, one owner) must see each
+  // other's upcoming meetings wherever a rep books, or the owner gets double-booked. The rule is in the
+  // import-light shared-calendar.js (scripts/test-shared-calendar.mjs).
+  { file: 'shared-calendar.js', needle: 'export function calendarAppointments',  feature: 'Shared calendar: one function for "meetings on this client\'s calendar"' },
+  { file: 'activities.js',      needle: 'calendarAppointments(state.appointments, state.deals, state.clients, clientName', feature: 'Shared calendar: deal card Upcoming Appointments' },
+  { file: 'client-panel.js',    needle: 'calendarAppointments(state.appointments, state.deals, state.clients, clientName', feature: 'Shared calendar: client card Scheduled Meetings' },
+  { file: 'client-call-card.js', needle: "rpc('client_calendar_appointments'",   feature: 'Shared calendar: client card Appointments + Calendar tabs' },
+  { file: 'client-call-card.js', needle: "rpc('client_appointments'",            feature: 'Shared calendar: old RPC fallback while the new one is missing' },
+  { file: 'warm-call.js',       needle: 'calNames.includes(d.stage)',            feature: 'Shared calendar: schedule prompt same-day warning' },
+  { file: 'settings.js',        needle: '${renderCalendarShareField(c)}',        feature: 'Settings → Clients: Shares calendar with' },
   // Top-level tabs
   { file: 'render.js',         needle: "state.pipeline==='dashboard'",  feature: 'Dashboard tab' },
   { file: 'render.js',         needle: "state.pipeline==='acquisition'", feature: 'Acquisition tab' },

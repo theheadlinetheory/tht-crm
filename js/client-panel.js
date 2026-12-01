@@ -25,20 +25,20 @@
 // mid-edit. Edits save straight to Supabase (debounced) and patch the affected
 // DOM nodes in place — the panel is never wholesale re-rendered while open.
 
-import { state } from './app.js?v=20261202041134';
-import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261202041134';
-import { isAdmin, isEmployee } from './auth.js?v=20261202041134';
-import { lookupClientInfo } from './client-info.js?v=20261202041134';
-import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261202041134';
-import { registerActions } from './delegate.js?v=20261202041134';
-import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261202041134';
-import { parseProperties, areaOf } from './client-properties.js?v=20261202041134';
-import { renderCallSheetLink } from './call-sheet.js?v=20261202041134';
-import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261202041134';
-import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261202041134';
-import { clientColdCallStatsHtml, clientUnderContractHtml } from './cold-calling-tab.js?v=20261202041134';
-import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261202041134';
-import { upcomingClientAppointments } from './deal-appointment.js?v=20261202041134';
+import { state } from './app.js?v=20261201144348';
+import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261201144348';
+import { isAdmin, isEmployee } from './auth.js?v=20261201144348';
+import { lookupClientInfo } from './client-info.js?v=20261201144348';
+import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261201144348';
+import { registerActions } from './delegate.js?v=20261201144348';
+import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261201144348';
+import { parseProperties, areaOf } from './client-properties.js?v=20261201144348';
+import { renderCallSheetLink } from './call-sheet.js?v=20261201144348';
+import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261201144348';
+import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261201144348';
+import { clientColdCallStatsHtml, clientUnderContractHtml } from './cold-calling-tab.js?v=20261201144348';
+import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261201144348';
+import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261201144348';
 
 const OVERLAY_ID = 'client-info-overlay';
 const MAP_KEY = 'client-panel'; // activeMapInstances key for the panel's map (no deal behind it)
@@ -293,7 +293,8 @@ export function openClientInfoPanel(clientName, mode = 'client_leads') {
     if (!isValidDate(d.bookedDate) || d.stage !== clientName || d.bookedDate >= todayStr) return false;
     return new Date(d.bookedDate + 'T' + (d.bookedTime || '23:59')) > oneWeekAgo;
   }).sort((a, b) => new Date(a.bookedDate + 'T' + (a.bookedTime || '00:00')) - new Date(b.bookedDate + 'T' + (b.bookedTime || '00:00')));
-  const appts = upcomingClientAppointments(state.appointments, state.deals, clientName, todayStr, state.trackerEntries);
+  // Plus the meetings of clients on the same calendar (shared-calendar.js), named after their client.
+  const appts = calendarAppointments(state.appointments, state.deals, state.clients, clientName, todayStr, state.trackerEntries);
 
   // NOTE: the card deliberately has NO onclick="event.stopPropagation()". The old
   // panel used inline handlers so it never mattered, but delegate.js listens on
@@ -411,7 +412,7 @@ export function openClientInfoPanel(clientName, mode = 'client_leads') {
       const dateStr = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
       const timeStr = a.apptTime ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
       h += `<div style="font-size:12px;color:#78350f;padding:3px 0;display:flex;justify-content:space-between">
-        <span>${esc(a.leadName || 'Unknown')}</span>
+        <span>${esc(a.leadName || 'Unknown')}${a.sharedFrom ? `<strong>${esc(sharedSuffix(a))}</strong>` : ''}</span>
         <span style="font-weight:600">${dateStr}${timeStr ? ' @ ' + timeStr : ''}</span>
       </div>`;
     }

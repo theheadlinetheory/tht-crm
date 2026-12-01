@@ -11,12 +11,13 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20261202041134';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261202041134';
-import { supabase } from './supabase-client.js?v=20261202041134';
-import { registerActions } from './delegate.js?v=20261202041134';
-import { lookupClientInfo } from './client-info.js?v=20261202041134';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261202041134';
+import { state } from './app.js?v=20261201144348';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261201144348';
+import { supabase } from './supabase-client.js?v=20261201144348';
+import { registerActions } from './delegate.js?v=20261201144348';
+import { lookupClientInfo } from './client-info.js?v=20261201144348';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261201144348';
+import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261201144348';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
@@ -209,16 +210,28 @@ function timeMins(t) {
 
 // Read through the client_appointments RPC, not the tables: an SDR's row access stops at cold-call deals, but a
 // caller has to see every meeting booked for the client (email ones too) so a property is never booked twice.
+// client_calendar_appointments = the same rows plus those of every client on the same calendar (clients.calendar_group),
+// each with its client_name; the database checks the caller against clientName and only crosses inside that group.
+// Until that migration is live the old RPC answers, which is this client alone.
+async function calendarRows(clientName) {
+  const shared = await supabase.rpc('client_calendar_appointments', { p_client: clientName });
+  if (!shared.error) return shared.data || [];
+  if (!isMissingRpc(shared.error)) throw shared.error;
+  const own = await supabase.rpc('client_appointments', { p_client: clientName });
+  if (own.error) throw own.error;
+  return own.data || [];
+}
+
 async function loadAppointments(clientName) {
   try {
-    const { data, error } = await supabase.rpc('client_appointments', { p_client: clientName });
-    if (error) throw error;
+    // Another client's meetings: upcoming ones only, tagged sharedFrom.
+    const data = splitCalendarRows(await calendarRows(clientName), clientName, getToday(), r => isoDate(r.appt_date));
     const rows = [];
     const seen = new Map();
-    const key = r => str(r.lead).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) + '|' + r.appt;
+    const key = r => str(r.lead).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) + '|' + r.appt + '|' + (r.sharedFrom || '');
     // Deal-linked rows first, so a CRM mirror row ("Booked in CRM", no deal id) only shows when nothing else does.
     for (const r of (data || []).sort((a, b) => (a.deal_id ? 0 : 1) - (b.deal_id ? 0 : 1))) {
-      const row = { lead: r.lead, booked: isoDate(r.booked), appt: isoDate(r.appt_date), time: fmtTime(r.appt_time), source: r.source, dealId: r.deal_id };
+      const row = { lead: r.lead, booked: isoDate(r.booked), appt: isoDate(r.appt_date), time: fmtTime(r.appt_time), source: r.source, dealId: r.deal_id, sharedFrom: r.sharedFrom };
       const k = key(row);
       // The tracker sometimes holds only the day ("Thursday, October 15"): take the time from the same meeting's other row.
       if (row.appt && seen.has(k)) { const first = seen.get(k); if (!first.time && row.time) first.time = row.time; continue; }
@@ -309,7 +322,7 @@ function fillAppointments(clientName, rows) {
   const when = r => r.appt ? new Date(r.appt + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + (r.time ? ' · ' + esc(r.time) : '') : '<span style="color:#94a3b8">no date</span>';
   const table = list => `<table style="width:100%;border-collapse:collapse"><thead><tr><th style="${th}">Meeting</th><th style="${th}">Lead</th><th style="${th}">Booked</th><th style="${th}">From</th></tr></thead><tbody>
     ${list.map(r => `<tr ${r.dealId && state.deals.some(d => String(d.id) === String(r.dealId)) ? `style="cursor:pointer" data-action="cpOpenDeal" data-id="${esc(r.dealId)}"` : ''}>
-      <td style="${td};white-space:nowrap;font-weight:600">${when(r)}</td><td style="${td}">${esc(r.lead || '')}</td>
+      <td style="${td};white-space:nowrap;font-weight:600">${when(r)}</td><td style="${td}">${esc(r.lead || '')}${r.sharedFrom ? `<strong>${esc(sharedSuffix(r))}</strong>` : ''}</td>
       <td style="${td};white-space:nowrap;color:#64748b">${esc(r.booked || '')}</td><td style="${td};color:#64748b">${esc(r.source)}</td></tr>`).join('')}
     </tbody></table>`;
   const upcomingCard = scroll => box(heading(`${svgIcon('calendar', 12)} Upcoming (${upcoming.length})`, '#92400e')
@@ -327,6 +340,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20261202041134').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261201144348').then(m => m.openDeal(id));
   },
 });

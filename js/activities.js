@@ -1,14 +1,14 @@
 // ═══════════════════════════════════════════════════════════
 // ACTIVITIES — Activity CRUD, SOP sequences, overdue tracking
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites, completedActivityIds, deletedActivityIds, inFlightActivityIds } from './app.js?v=20261202041134';
-import { SOP_DAYS, CLIENT_SOP_DAYS, PRE_CALL_SEQUENCE, NO_SHOW_SEQUENCE, REACTIVATION_DAYS } from './config.js?v=20261202041134';
-import { render, refreshModal } from './render.js?v=20261202041134';
-import { sbCreateActivity, sbUpdateActivity, sbDeleteActivity, camelToSnake } from './api.js?v=20261202041134';
-import { uid, getToday, isValidDate, fmtTime12, esc, jsArg } from './utils.js?v=20261202041134';
-import { findClientForDeal } from './client-info.js?v=20261202041134';
-import { isDay1EmailTask, askEmailTemplate } from './email-template-pick.js?v=20261202041134';
-import { upcomingClientAppointments } from './deal-appointment.js?v=20261202041134';
+import { state, store, pendingWrites, completedActivityIds, deletedActivityIds, inFlightActivityIds } from './app.js?v=20261201144348';
+import { SOP_DAYS, CLIENT_SOP_DAYS, PRE_CALL_SEQUENCE, NO_SHOW_SEQUENCE, REACTIVATION_DAYS } from './config.js?v=20261201144348';
+import { render, refreshModal } from './render.js?v=20261201144348';
+import { sbCreateActivity, sbUpdateActivity, sbDeleteActivity, camelToSnake } from './api.js?v=20261201144348';
+import { uid, getToday, isValidDate, fmtTime12, esc, jsArg } from './utils.js?v=20261201144348';
+import { findClientForDeal } from './client-info.js?v=20261201144348';
+import { isDay1EmailTask, askEmailTemplate } from './email-template-pick.js?v=20261201144348';
+import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261201144348';
 
 async function retryActivityWrite(fn, label, maxRetries=3){
   pendingWrites.value++;
@@ -155,13 +155,14 @@ export function renderBookedMeetingsBanner(){
 export function renderUpcomingMeetings(deal, clientName){
   // Returns HTML for upcoming meetings section in deal modal
   const today=getToday();
-  // Includes cards booked by date field only (cold-call reps) — see upcomingClientAppointments.
-  const appts=upcomingClientAppointments(state.appointments, state.deals, clientName, today, state.trackerEntries);
+  // Includes cards booked by date field only (cold-call reps) — see upcomingClientAppointments — and the
+  // meetings of every client on the same calendar (shared-calendar.js), each named after its client.
+  const appts=calendarAppointments(state.appointments, state.deals, state.clients, clientName, today, state.trackerEntries);
   if(!appts.length) return '';
   let h=`<div style="margin-bottom:12px;padding:10px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px">
     <div style="font-size:11px;font-weight:700;color:#92400e;margin-bottom:6px">Upcoming Appointments</div>`;
   for(const a of appts){
-    h+=`<div style="font-size:12px;color:#78350f;padding:2px 0">${esc(a.leadName||'?')} — ${esc(a.apptDate)}${a.apptTime?' @ '+fmtTime12(a.apptTime):''}</div>`;
+    h+=`<div style="font-size:12px;color:#78350f;padding:2px 0">${esc(a.leadName||'?')} — ${esc(a.apptDate)}${a.apptTime?' @ '+fmtTime12(a.apptTime):''}${a.sharedFrom?`<strong>${esc(sharedSuffix(a))}</strong>`:''}</div>`;
   }
   h+=`</div>`;
   return h;

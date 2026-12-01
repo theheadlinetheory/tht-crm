@@ -1,14 +1,15 @@
 // ═══════════════════════════════════════════════════════════
 // CALENDLY — Calendly popup/inline widget integration
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20261202041134';
-import { TZ_TO_IANA, ACQ_CALENDLY_URLS } from './config.js?v=20261202041134';
-import { render, refreshModal } from './render.js?v=20261202041134';
-import { sbUpdateDeal, sbDeleteAppointment, camelToSnake, showToast, supabase } from './api.js?v=20261202041134';
-import { replaceDealAppointment, saveDealAppointmentRow } from './deal-appointment.js?v=20261202041134';
-import { esc, str, getToday, fmtTime12, uid } from './utils.js?v=20261202041134';
-import { lookupClientInfo, findClientForDeal } from './client-info.js?v=20261202041134';
-import { zonedDateTime } from './passoff-core.js?v=20261202041134';
+import { state, store, pendingWrites } from './app.js?v=20261201144348';
+import { TZ_TO_IANA, ACQ_CALENDLY_URLS } from './config.js?v=20261201144348';
+import { render, refreshModal } from './render.js?v=20261201144348';
+import { sbUpdateDeal, sbDeleteAppointment, camelToSnake, showToast, supabase } from './api.js?v=20261201144348';
+import { replaceDealAppointment, saveDealAppointmentRow } from './deal-appointment.js?v=20261201144348';
+import { esc, str, getToday, fmtTime12, uid } from './utils.js?v=20261201144348';
+import { lookupClientInfo, findClientForDeal } from './client-info.js?v=20261201144348';
+import { zonedDateTime } from './passoff-core.js?v=20261201144348';
+import { calendarClientNames } from './shared-calendar.js?v=20261201144348';
 
 export function buildCalendlyUrl(baseUrl, deal){
   if(!baseUrl) return '';
@@ -275,13 +276,14 @@ export function addManualAppointment(clientName){
   overlay.id='manual-appt-overlay';
   overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:100000;display:flex;align-items:center;justify-content:center';
   const todayStr=getToday();
-  const existing=(state.appointments||[]).filter(a=>a.clientName===clientName&&a.apptDate&&/^\d{4}-\d{2}-\d{2}$/.test(a.apptDate)&&a.apptDate>=todayStr).sort((a,b)=>(a.apptDate+(a.apptTime||'')).localeCompare(b.apptDate+(b.apptTime||'')));
+  const calNames=calendarClientNames(state.clients, clientName); // + clients on the same calendar, named below
+  const existing=(state.appointments||[]).filter(a=>calNames.includes(a.clientName)&&a.apptDate&&/^\d{4}-\d{2}-\d{2}$/.test(a.apptDate)&&a.apptDate>=todayStr).sort((a,b)=>(a.apptDate+(a.apptTime||'')).localeCompare(b.apptDate+(b.apptTime||'')));
   let existHtml='';
   if(existing.length){
     existHtml='<div style="margin:8px 0;padding:6px 8px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;font-size:11px"><div style="font-weight:700;color:#166534;margin-bottom:4px">Existing ('+existing.length+')</div>'
       +existing.map(a=>{
         const dt=new Date(a.apptDate+'T'+(a.apptTime||'00:00'));
-        return '<div style="color:#166534;padding:1px 0">'+esc(a.leadName||'Appt')+' \u2014 '+dt.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+(a.apptTime?' '+dt.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'')+'</div>';
+        return '<div style="color:#166534;padding:1px 0">'+esc(a.leadName||'Appt')+' \u2014 '+dt.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+(a.apptTime?' '+dt.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'')+(a.clientName!==clientName?' \u00b7 <strong>'+esc(a.clientName)+'</strong>':'')+'</div>';
       }).join('')+'</div>';
   }
   overlay.innerHTML='<div style="background:var(--card,#fff);border-radius:12px;padding:20px;width:340px;max-width:90vw;box-shadow:0 20px 60px rgba(0,0,0,.3)" onclick="event.stopPropagation()">'
