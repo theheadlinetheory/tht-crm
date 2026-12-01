@@ -5,11 +5,11 @@
 // Live: computed from the Lead Tracker already in memory, no Run step, and it
 // re-renders on realtime / background sync (see selfManagedTabActive in api.js).
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261201124259';
-import { esc } from './utils.js?v=20261201124259';
-import { getPpmClients, isEmailMeeting, resolveClientName } from './dashboard.js?v=20261201124259';
-import { buildMeetingsScorecard, MONTH_TARGET, WEEK_TARGET } from './meetings-scorecard.js?v=20261201124259';
-import { renderPeriodToggle } from './analysis.js?v=20261201124259';
+import { state } from './app.js?v=20261201124712';
+import { esc } from './utils.js?v=20261201124712';
+import { getPpmClients, isEmailMeeting, resolveClientName } from './dashboard.js?v=20261201124712';
+import { buildMeetingsScorecard, MONTH_TARGET, WEEK_TARGET } from './meetings-scorecard.js?v=20261201124712';
+import { renderPeriodToggle } from './analysis.js?v=20261201124712';
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const MON = MONTHS.map(m => m.slice(0, 3));
@@ -31,13 +31,13 @@ export function renderMeetingsScorecard() {
     today: new Date(),
   });
 
-  const th = 'padding:6px 10px;font-size:10.5px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid var(--border);background:#f9fafb;text-align:center';
+  const th = 'padding:6px 10px;font-size:10.5px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid var(--border);background:#f9fafb;text-align:center;position:sticky;top:0;z-index:2';
   const td = 'padding:7px 10px;font-size:12.5px;border-bottom:1px solid #f1f5f9;text-align:center;font-variant-numeric:tabular-nums';
   const sep = 'border-left:1px solid var(--border)';
   const num = n => n ? String(n) : '<span style="color:#cbd5e1">0</span>';
 
   let h = `<div class="tracker-container">`;
-  h += `<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 0 10px">
+  h += `<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 0 10px;flex-shrink:0">
     <div>
       <div style="font-size:15px;font-weight:800">Meetings — pay-per-meeting clients</div>
       <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;max-width:760px">
@@ -55,8 +55,13 @@ export function renderMeetingsScorecard() {
     return h;
   }
 
-  h += `<div style="overflow-x:auto;border:1px solid var(--border);border-radius:8px;background:#fff">
-  <table style="border-collapse:collapse;width:100%;min-width:640px">
+  // This wrapper, not the window, is what scrolls vertically (.tracker-container
+  // has a fixed viewport height and the wrapper is its shrinking flex item), so
+  // the header cells are position:sticky against its top edge. It shrinks but
+  // never grows, so a short table keeps its own height.
+  // border-collapse:separate keeps the header's bottom border while pinned.
+  h += `<div style="overflow:auto;flex:0 1 auto;min-height:120px;border:1px solid var(--border);border-radius:8px;background:#fff">
+  <table style="border-collapse:separate;border-spacing:0;width:100%;min-width:640px">
     <thead>
       <tr>
         <th style="${th};text-align:left">Client</th>
@@ -91,7 +96,7 @@ export function renderMeetingsScorecard() {
   }
   h += `</tbody></table></div>`;
 
-  h += `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--text-muted);margin-top:8px">
+  h += `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--text-muted);margin-top:8px;flex-shrink:0">
     <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;${STATUS_STYLE.ahead}"></span> on pace for ${MONTH_TARGET}</span>
     <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;${STATUS_STYLE.close}"></span> within 1 of pace</span>
     <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;${STATUS_STYLE.behind}"></span> behind pace</span>
