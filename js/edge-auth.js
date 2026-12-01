@@ -11,8 +11,8 @@
 // invokeEdgeFunction() in api.js and invokeEdgeFunctionAsUser() here share
 // callEdgeFunction(); they differ only in what counts as a failure.
 
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261201144348';
-import { supabase } from './supabase-client.js?v=20261201144348';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261201145346';
+import { supabase } from './supabase-client.js?v=20261201145346';
 
 /** The signed-in user's access token, or a thrown "Signed out — sign in again". */
 export async function sessionAccessToken() {

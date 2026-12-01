@@ -60,6 +60,8 @@ const REQUIRED_FEATURES = [
   { file: 'meetings-scorecard.js', needle: 'export function allMeetingsThisWeek(', feature: 'All meetings this week = cold-call booked + scorecard emailWeek' },
   // Assign reps from a client's row: same rules + same re-read-then-write save as Manager → SDR assignments
   { file: 'cold-calling-tab.js', needle: '${rowAssignHtml(r, people)}</td>', feature: 'Cold Calling Manager: rep picker on each client row' },
+  // Time zone has its own column on the Manager client table and the rep's Call Queue (not the sub-line)
+  { file: 'cold-calling-tab.js', needle: '${zoneCell(r.client)}', feature: 'Cold Calling: Time zone column (Manager clients + Call Queue)' },
   { file: 'cold-calling-tab.js', needle: "const next = applyRepChange(latest, email, change, stamp);", feature: 'Cold Calling SDR assignments: re-read before write (no clobber)' },
   { file: 'cold-call-assign.js', needle: 'export function toggleChosenClient(', feature: 'Cold Calling SDR assignments: tested assignment rules' },
   { file: 'cold-calling-tab.js', needle: 'const ranked = rankedClientsFor(viewer);', feature: 'Cold Calling Call Queue: uses the rep\'s own order' },
