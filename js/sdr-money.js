@@ -11,6 +11,7 @@ const SETTER_BY_EMAIL = {
   'leads@theheadlinetheory.com': 'Marcell',
   'marcell.c.tht@gmail.com': 'Marcell',
   'aidan@theheadlinetheory.com': 'Aidan',
+  'krisha.p.tht@gmail.com': 'Krisha',
 };
 
 export const setterForEmail = (email) => SETTER_BY_EMAIL[String(email || '').trim().toLowerCase()] || null;
