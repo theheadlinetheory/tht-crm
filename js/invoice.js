@@ -1,12 +1,12 @@
 // ═══════════════════════════════════════════════════════════
 // INVOICE — Stripe invoice generation from Lead Tracker
 // ═══════════════════════════════════════════════════════════
-import { state, pendingWrites } from './app.js?v=20261130094642';
-import { invokeEdgeFunction } from './api.js?v=20261130094642';
-import { esc, str, jsArg } from './utils.js?v=20261130094642';
-import { render } from './render.js?v=20261130094642';
-import { disputeNote } from './lead-dispute.js?v=20261130094642';
-import { renderTimeline } from './invoice-timeline.js?v=20261130094642';
+import { state, pendingWrites } from './app.js?v=20261202002048';
+import { invokeEdgeFunction } from './api.js?v=20261202002048';
+import { esc, str, jsArg } from './utils.js?v=20261202002048';
+import { render } from './render.js?v=20261202002048';
+import { disputeNote } from './lead-dispute.js?v=20261202002048';
+import { renderTimeline } from './invoice-timeline.js?v=20261202002048';
 
 // ─── Month helpers ───
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];

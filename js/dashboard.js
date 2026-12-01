@@ -1,16 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // DASHBOARD — Dashboard rendering (client fulfillment + acquisition)
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261130094642';
-import { dealsVersion } from './state.js?v=20261130094642';
-import { ACQUISITION_STAGES, NURTURE_STAGES, RENEWAL_STAGES, DEFAULT_CLIENT_STAGES, ALL_PIPELINES } from './config.js?v=20261130094642';
-import { render } from './render.js?v=20261130094642';
-import { esc, fmt$ } from './utils.js?v=20261130094642';
-import { isAdmin, isEmployee } from './auth.js?v=20261130094642';
-import { getOverdueActivities } from './activities.js?v=20261130094642';
-import { renderSetterStats } from './setter-stats.js?v=20261130094642';
-import { renderSdrScorecard } from './sdr-scorecard.js?v=20261130094642';
-import { retentionLevel } from './dashboard-funnel.js?v=20261130094642';
+import { state } from './app.js?v=20261202002048';
+import { dealsVersion } from './state.js?v=20261202002048';
+import { ACQUISITION_STAGES, NURTURE_STAGES, RENEWAL_STAGES, DEFAULT_CLIENT_STAGES, ALL_PIPELINES } from './config.js?v=20261202002048';
+import { render } from './render.js?v=20261202002048';
+import { esc, fmt$ } from './utils.js?v=20261202002048';
+import { isAdmin, isEmployee } from './auth.js?v=20261202002048';
+import { getOverdueActivities } from './activities.js?v=20261202002048';
+import { renderSetterStats } from './setter-stats.js?v=20261202002048';
+import { renderSdrScorecard } from './sdr-scorecard.js?v=20261202002048';
+import { retentionLevel } from './dashboard-funnel.js?v=20261202002048';
 
 function dateAddedToDate(dateAdded) {
   if (!dateAdded) return null;
@@ -155,7 +155,9 @@ function isPplDeal(deal) {
 // launch_date and finally shows "—" rather than a wrong number.
 // ═══════════════════════════════════════════════════════════
 const ONBOARDED_ON = {
-  'timesavers': '2025-12-09',
+  'timesavers tampa': '2025-12-09',
+  // Same company (Timesavers Landscaping); Orlando area added by Amendment No. 1, signed 2026-11-25.
+  'timesavers orlando': '2026-11-25',
   'lightning lawn care': '2026-01-22',
   'dallas land care': '2026-02-21',
   'gm landscaping & design': '2026-04-01',
