@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMeetingsScorecard, periodsFor, parseTrackerDate, paceStatus } from './meetings-scorecard.js';
+import { buildMeetingsScorecard, periodsFor, parseTrackerDate, paceStatus, allMeetingsThisWeek } from './meetings-scorecard.js';
 
 const isEmail = e => e.leadSource !== 'cold_call';
 const today = new Date(2026, 10, 23); // Mon Nov 23 2026
@@ -67,4 +67,53 @@ test('pace status', () => {
   assert.equal(paceStatus(7, 6.13), 'ahead');
   assert.equal(paceStatus(6, 6.13), 'close');
   assert.equal(paceStatus(4, 6.13), 'behind');
+});
+
+// Cold Calling → Manager "All meetings" column
+test('all meetings this week = cold-call booked (Manager count) + email (scorecard emailWeek), never the tracker cold-call rows', () => {
+  const now = new Date(2026, 11, 1); // Tue Dec 1 2026, week Mon Nov 30 – Sun Dec 6
+  const entries = [
+    { clientName: 'Gm Landscaping & Design', dateAdded: '11/30/26' },
+    { clientName: 'gm landscaping & design', dateAdded: '12/1/26' },                      // other spelling, resolved
+    { clientName: 'ManageMowed', dateAdded: '12/1/26', leadSource: 'cold_call' },          // pushed cold call: already in bookedWeek
+    { clientName: 'Timesavers Tampa', dateAdded: '11/29/26' },                             // last week
+    { clientName: 'Timesavers Tampa', dateAdded: '12/3/26' },                              // future-dated, ignored like Analysis
+    { clientName: 'Someone Else', dateAdded: '12/1/26' },                                  // not in the table
+  ];
+  const clients = [
+    { name: 'ManageMowed', bookedWeek: 1 },
+    { name: 'Woody\'s Landcare LLC', bookedWeek: 1 },                                      // booked, not pushed yet
+    { name: 'Gm Landscaping & Design', bookedWeek: 0 },
+    { name: 'Timesavers Tampa', bookedWeek: 2 },
+    { name: 'Quiet Client', bookedWeek: 0 },
+  ];
+  const resolveName = n => clients.map(c => c.name).find(c => c.toLowerCase() === String(n).toLowerCase()) || n;
+  const out = allMeetingsThisWeek({ clients, entries, isEmail, resolveName, today: now });
+  assert.deepEqual([...out].map(([n, v]) => [n, v.coldCall, v.email, v.total]), [
+    ['ManageMowed', 1, 0, 1],
+    ['Woody\'s Landcare LLC', 1, 0, 1],
+    ['Gm Landscaping & Design', 0, 2, 2],
+    ['Timesavers Tampa', 2, 0, 2],
+    ['Quiet Client', 0, 0, 0],
+  ]);
+  // The email part is the scorecard's own emailWeek, and the cold-call part is bookedWeek untouched.
+  const { rows } = buildMeetingsScorecard({ entries, clientNames: clients.map(c => c.name), isEmail, resolveName, today: now });
+  for (const r of rows) {
+    assert.equal(out.get(r.name).email, r.emailWeek);
+    assert.equal(out.get(r.name).coldCall, clients.find(c => c.name === r.name).bookedWeek);
+  }
+});
+
+test('all meetings: one rep\'s subset gives the same numbers as the all-clients table, and inputs are left alone', () => {
+  const now = new Date(2026, 11, 1);
+  const entries = [{ clientName: 'A', dateAdded: '12/1/26' }, { clientName: 'B', dateAdded: '11/30/26' }];
+  const all = [{ name: 'A', bookedWeek: 1 }, { name: 'B', bookedWeek: 0 }];
+  const frozen = JSON.stringify(all);
+  const whole = allMeetingsThisWeek({ clients: all, entries, isEmail, today: now });
+  const part = allMeetingsThisWeek({ clients: [all[1]], entries, isEmail, today: now });
+  assert.deepEqual(part.get('B'), whole.get('B'));
+  assert.equal(whole.get('A').total, 2);
+  assert.equal(part.has('A'), false);
+  assert.equal(JSON.stringify(all), frozen);
+  assert.equal(allMeetingsThisWeek({ clients: [], entries, isEmail, today: now }).size, 0);
 });

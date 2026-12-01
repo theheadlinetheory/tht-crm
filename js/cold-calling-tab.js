@@ -40,16 +40,18 @@
 //   or a hand-picked set of clients. An SDR's Call Queue, callbacks and Pipeline columns show only their clients.
 //   The cap and the "every client has hit the cap" unlock stay global: a client is one client whoever calls it.
 
-import { state } from './app.js?v=20261201124712';
-import { render } from './render.js?v=20261201124712';
-import { supabase } from './supabase-client.js?v=20261201124712';
-import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261201124712';
-import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261201124712';
-import { registerActions } from './delegate.js?v=20261201124712';
-import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261201124712';
-import { sortClientRows, repQueue, savedRepOrder, moveName, pinInRepOrders } from './cold-call-order.js?v=20261201124712';
-import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261201124712';
-import { renderMyPay, resetMyPay } from './my-pay.js?v=20261201124712';
+import { state } from './app.js?v=20261201130521';
+import { render } from './render.js?v=20261201130521';
+import { supabase } from './supabase-client.js?v=20261201130521';
+import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261201130521';
+import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261201130521';
+import { registerActions } from './delegate.js?v=20261201130521';
+import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261201130521';
+import { sortClientRows, repQueue, savedRepOrder, moveName, pinInRepOrders } from './cold-call-order.js?v=20261201130521';
+import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261201130521';
+import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261201130521';
+import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261201130521';
+import { renderMyPay, resetMyPay } from './my-pay.js?v=20261201130521';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
 
@@ -670,14 +672,17 @@ function managerHtml() {
   const ownOrder = as ? savedRepOrder(cc.orderByRep, as).length > 0 : cc.order.length > 0;
   const week = callsOn(thisWeek());
   let h = '';
+  // Display only (manager table, never the rep's queue): cold-call meetings as counted here + email meetings as Analysis counts them.
+  const allMeetings = allMeetingsThisWeek({ clients: ranked, entries: state.trackerEntries || [], isEmail: isEmailMeeting, resolveName: resolveClientName });
   const asPicker = `<label style="font-size:11px;color:#64748b;display:flex;align-items:center;gap:6px">View the queue as
       <select data-action="ccManagerAs" style="padding:4px 8px;font-size:12px;border:1px solid var(--border);border-radius:6px">
         <option value="">All clients</option>${people.map(e => `<option value="${esc(e)}" ${as === e ? 'selected' : ''}>${esc(repName(e))}</option>`).join('')}
       </select></label>`;
 
   h += section('Clients this week', ranked.length ? `<table style="width:100%;border-collapse:collapse"><thead><tr>
-      <th style="${th}">#</th><th style="${th}">Client</th><th style="${th}">Model</th><th style="${th}">Meetings / cap</th><th style="${th}">Dials</th><th style="${th}">Connections</th><th style="${th}">Connect %</th><th style="${th}">Showed / no-show</th><th style="${th}"></th></tr></thead><tbody>
+      <th style="${th}">#</th><th style="${th}">Client</th><th style="${th}">Model</th><th style="${th}">Meetings / cap</th><th style="${th}" title="Cold-call plus email meetings booked this week">All meetings</th><th style="${th}">Dials</th><th style="${th}">Connections</th><th style="${th}">Connect %</th><th style="${th}">Showed / no-show</th><th style="${th}"></th></tr></thead><tbody>
     ${ranked.map((r, i) => {
+      const am = allMeetings.get(r.name);
       const t = tally(cc.calls.filter(x => x.client_name === r.name), thisWeek());
       const all = tally(cc.calls.filter(x => x.client_name === r.name));
       return `<tr draggable="true" data-cc-row="${esc(r.name)}" style="${r.capped ? 'background:#f1f5f9' : ''}">
@@ -686,6 +691,7 @@ function managerHtml() {
           <div style="font-size:10px;font-weight:400;color:${coveredBy(r.client).length ? '#94a3b8' : '#b45309'}">${esc(zoneOf(r.client))} · ${coveredBy(r.client).length ? esc(coveredBy(r.client).map(repName).join(', ')) : 'no SDR assigned'}</div></td>
         <td style="${td}">${r.retainer ? 'Retainer' : 'PPM'}</td>
         <td style="${td};min-width:140px">${capCell(r)}</td>
+        <td style="${td}" data-cc-all-meetings title="${am.coldCall} cold call + ${am.email} email">${state.trackerLoaded ? am.total : '…'}</td>
         <td style="${td}">${t.dials}</td><td style="${td}">${t.connections}</td><td style="${td}">${t.connectRate == null ? '—' : t.connectRate + '%'}</td>
         <td style="${td}" title="Last ${LOOKBACK_DAYS} days">${all.showed} / ${all.noShow}</td>
         <td style="${td};white-space:nowrap"><button data-action="ccPin" data-name="${esc(r.name)}" style="font-size:11px;padding:3px 9px;border:1px solid var(--border);border-radius:6px;background:${r.pinned ? '#fef3c7' : '#fff'};color:#334155;cursor:pointer;font-weight:600">${r.pinned ? 'Unpin' : '📌 Pin'}</button>
@@ -1312,7 +1318,7 @@ function passedHtml() {
 async function bringBack(id) {
   const r = Array.isArray(cc.passed) && cc.passed.find(x => x.id === id);
   if (!r) return;
-  const { bringBackDeal } = await import('./passed-off.js?v=20261201124712');
+  const { bringBackDeal } = await import('./passed-off.js?v=20261201130521');
   if (!(await bringBackDeal({ ...r, coldCall: true }))) return;
   cc.passed = cc.passed.filter(x => x.id !== id);
   cc.tracker = null;
@@ -1350,7 +1356,7 @@ async function removeBooking(dealId) {
   if (error) { alert('Could not update the meeting count, nothing was removed: ' + error.message); return; }
   for (const r of cc.calls || []) if (r.deal_id === dealId) r.not_counted = 'Removed: ' + reason;
   const [{ sbCreateInteraction }, { deleteDeal }] = await Promise.all([
-    import('./api.js?v=20261201124712'), import('./deals.js?v=20261201124712')]);
+    import('./api.js?v=20261201130521'), import('./deals.js?v=20261201130521')]);
   try { await sbCreateInteraction({ deal_id: dealId, type: 'Note', content: `Removed — cold-call appointment: ${reason} · ${(rows || []).length} dial(s) no longer counted · marked in the CRM` }); }
   catch (e) { console.warn('[removeBooking] note not saved', e && e.message); }
   await deleteDeal(dealId, 'Removed — ' + reason);
@@ -1424,7 +1430,7 @@ registerActions({
   async ccSync() {
     cc.syncing = true; cc.syncNote = ''; render();
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261201124712');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261201130521');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', {});
       // One sync at a time (audit A3 #4, 2026-11-13): a Refresh during the 2-minute cron's run is skipped.
       if (out.skipped) {
@@ -1443,7 +1449,7 @@ registerActions({
   ccOpenDeal(el) {
     const id = el.dataset.id;
     if (!state.deals.some(d => String(d.id) === String(id))) { alert('That card is no longer on the board (delivered or archived).'); return; }
-    import('./deal-modal.js?v=20261201124712').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261201130521').then(m => m.openDeal(id));
   },
   ccTrackerScope(el) { cc.trackerScope = el.dataset.scope; render(); },
   ccQueueAs(el, e) { if (e.type !== 'change') return; cc.queueAs = el.value; render(); },
@@ -1545,7 +1551,7 @@ registerActions({
   async ccTranscribe(el) {
     el.disabled = true; el.textContent = 'Transcribing…';
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261201124712');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261201130521');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', { action: 'transcribe', call_id: Number(el.dataset.id) });
       const box = document.createElement('div');
       box.style.cssText = 'white-space:pre-wrap;font-size:11px;max-height:260px;overflow:auto;background:#fff;border-radius:6px;padding:8px;margin-top:4px';

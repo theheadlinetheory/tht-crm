@@ -92,3 +92,23 @@ export function buildMeetingsScorecard({ entries, clientNames, isEmail, resolveN
   rows.sort((a, b) => b.gap - a.gap || a.totalWeek - b.totalWeek || a.name.localeCompare(b.name));
   return { periods: p, expected, rows };
 }
+
+/**
+ * Cold Calling → Manager "All meetings": every meeting a client has this week across channels.
+ *   total = cold-call meetings exactly as the Manager table counts them (cold_calls booked this week, so a meeting
+ *           booked but not yet pushed to the Lead Tracker is in) + this week's email meetings from the scorecard
+ *           above (emailWeek, the Analysis "Emails per week" number).
+ * The scorecard's own callWeek is deliberately left out: it is the same cold-call meetings once they reach the
+ * Lead Tracker, and adding it would count them twice. Display only: the weekly cap and the call order never read it.
+ * @param {Array<{name:string, bookedWeek:number}>} o.clients  the Manager table's rows
+ * @returns {Map<string, {coldCall:number, email:number, total:number}>}
+ */
+export function allMeetingsThisWeek({ clients, entries, isEmail, resolveName = n => n, today = new Date() }) {
+  const list = clients || [];
+  const { rows } = buildMeetingsScorecard({ entries, clientNames: list.map(c => c.name), isEmail, resolveName, today });
+  const email = new Map(rows.map(r => [r.name, r.emailWeek]));
+  return new Map(list.map(c => {
+    const coldCall = Number(c.bookedWeek) || 0, e = email.get(c.name) || 0;
+    return [c.name, { coldCall, email: e, total: coldCall + e }];
+  }));
+}

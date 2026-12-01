@@ -55,6 +55,9 @@ const REQUIRED_FEATURES = [
   { file: 'cold-calling-tab.js', needle: 'renderDollarsPerDial(reps30.map(', feature: 'Cold Calling Manager: $ per dial' },
   // Per-rep call priority: Manager table and the rep's Call Queue both come from rankedClientsFor → repQueue
   { file: 'cold-calling-tab.js', needle: 'const ranked = as ? rankedClientsFor(as) : everyone;', feature: 'Cold Calling Manager: per-rep call priority' },
+  // Manager "All meetings" column: cold-call (as the cap counts) + email (as Analysis counts), display only
+  { file: 'cold-calling-tab.js', needle: 'const allMeetings = allMeetingsThisWeek({ clients: ranked,', feature: 'Cold Calling Manager: All meetings column' },
+  { file: 'meetings-scorecard.js', needle: 'export function allMeetingsThisWeek(', feature: 'All meetings this week = cold-call booked + scorecard emailWeek' },
   { file: 'cold-calling-tab.js', needle: 'const ranked = rankedClientsFor(viewer);', feature: 'Cold Calling Call Queue: uses the rep\'s own order' },
   // Service-area map hover: county under the cursor, whole vs part, its ZIPs inside the area
   { file: 'maps.js',           needle: 'attachCountyHover(map, layers, polygon);', feature: 'Service area map: county + ZIP hover' },
