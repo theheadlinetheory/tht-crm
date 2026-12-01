@@ -58,6 +58,10 @@ const REQUIRED_FEATURES = [
   // Manager "All meetings" column: cold-call (as the cap counts) + email (as Analysis counts), display only
   { file: 'cold-calling-tab.js', needle: 'const allMeetings = allMeetingsThisWeek({ clients: ranked,', feature: 'Cold Calling Manager: All meetings column' },
   { file: 'meetings-scorecard.js', needle: 'export function allMeetingsThisWeek(', feature: 'All meetings this week = cold-call booked + scorecard emailWeek' },
+  // Assign reps from a client's row: same rules + same re-read-then-write save as Manager → SDR assignments
+  { file: 'cold-calling-tab.js', needle: '${rowAssignHtml(r, people)}</td>', feature: 'Cold Calling Manager: rep picker on each client row' },
+  { file: 'cold-calling-tab.js', needle: "const next = applyRepChange(latest, email, change, stamp);", feature: 'Cold Calling SDR assignments: re-read before write (no clobber)' },
+  { file: 'cold-call-assign.js', needle: 'export function toggleChosenClient(', feature: 'Cold Calling SDR assignments: tested assignment rules' },
   { file: 'cold-calling-tab.js', needle: 'const ranked = rankedClientsFor(viewer);', feature: 'Cold Calling Call Queue: uses the rep\'s own order' },
   // Service-area map hover: county under the cursor, whole vs part, its ZIPs inside the area
   { file: 'maps.js',           needle: 'attachCountyHover(map, layers, polygon);', feature: 'Service area map: county + ZIP hover' },

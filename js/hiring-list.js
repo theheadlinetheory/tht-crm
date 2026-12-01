@@ -5,15 +5,15 @@
 // the card. Ticking rows uses the same selection as the board (hiring-bulk.js).
 // Stage dropdowns call hiringMove (the board's path), so the email box still opens.
 // ═══════════════════════════════════════════════════════════
-import { genderMarkHtml } from './hiring-gender.js?v=20261201130521';
-import { state } from './app.js?v=20261201130521';
-import { render } from './render.js?v=20261201130521';
-import { esc, escAttr, safeUrl, str, jsArg } from './utils.js?v=20261201130521';
-import { STAGES, CONTACT_TYPES, stageLabel, shortDate, replyText, waitingDays } from './hiring.js?v=20261201130521';
-import { channelPill } from './hiring-channel.js?v=20261201130521';
-import { withScheme } from './hiring-modal.js?v=20261201130521';
-import { tickBoxHtml } from './hiring-bulk.js?v=20261201130521';
-import { videoButtonHtml } from './hiring-video.js?v=20261201130521';
+import { genderMarkHtml } from './hiring-gender.js?v=20261201135922';
+import { state } from './app.js?v=20261201135922';
+import { render } from './render.js?v=20261201135922';
+import { esc, escAttr, safeUrl, str, jsArg } from './utils.js?v=20261201135922';
+import { STAGES, CONTACT_TYPES, stageLabel, shortDate, replyText, waitingDays } from './hiring.js?v=20261201135922';
+import { channelPill } from './hiring-channel.js?v=20261201135922';
+import { withScheme } from './hiring-modal.js?v=20261201135922';
+import { tickBoxHtml } from './hiring-bulk.js?v=20261201135922';
+import { videoButtonHtml } from './hiring-video.js?v=20261201135922';
 
 export const whatsappUrl = (phone) => `https://wa.me/${str(phone).replace(/\D/g, '')}`;
 

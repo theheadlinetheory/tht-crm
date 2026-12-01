@@ -39,19 +39,22 @@
 //   all clients, every client in chosen time zones (a client switched on later in that zone is included by itself),
 //   or a hand-picked set of clients. An SDR's Call Queue, callbacks and Pipeline columns show only their clients.
 //   The cap and the "every client has hit the cap" unlock stay global: a client is one client whoever calls it.
+//   The same assignments can be changed per client from its row in Manager → Clients this week (the rep names under
+//   the client open a picker). Rules and the one save both views use: cold-call-assign.js + changeAssign().
 
-import { state } from './app.js?v=20261201130521';
-import { render } from './render.js?v=20261201130521';
-import { supabase } from './supabase-client.js?v=20261201130521';
-import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261201130521';
-import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261201130521';
-import { registerActions } from './delegate.js?v=20261201130521';
-import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261201130521';
-import { sortClientRows, repQueue, savedRepOrder, moveName, pinInRepOrders } from './cold-call-order.js?v=20261201130521';
-import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261201130521';
-import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261201130521';
-import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261201130521';
-import { renderMyPay, resetMyPay } from './my-pay.js?v=20261201130521';
+import { state } from './app.js?v=20261201135922';
+import { render } from './render.js?v=20261201135922';
+import { supabase } from './supabase-client.js?v=20261201135922';
+import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261201135922';
+import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261201135922';
+import { registerActions } from './delegate.js?v=20261201135922';
+import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261201135922';
+import { sortClientRows, repQueue, savedRepOrder, moveName, pinInRepOrders } from './cold-call-order.js?v=20261201135922';
+import { normalizeAssignment, coversClient, repClientState, toggleChosenClient, toggleListValue, toChosenClients, switchMode, applyRepChange } from './cold-call-assign.js?v=20261201135922';
+import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261201135922';
+import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261201135922';
+import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261201135922';
+import { renderMyPay, resetMyPay } from './my-pay.js?v=20261201135922';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
 
@@ -156,6 +159,7 @@ const cc = {
   snowManual: {},            // client name → {mode:'on'|'off', until:'YYYY-MM-DD', by}
   unlimited: [],             // client names with no weekly ceiling once every client has hit the cap
   assign: {},                // lowercased SDR email → {mode:'all'|'zones'|'clients', zones:[...], clients:[...]}
+  assignOpen: '',            // Manager → Clients this week: the client whose rep picker is open ('' = none)
   queueAs: '',               // manager only: whose Call Queue to show ('' = my own)
   syncing: false, syncNote: '',
   tracker: null, trackerLoading: false,
@@ -314,15 +318,13 @@ function zoneOf(c) {
 }
 const byZone = (a, b) => { const i = z => { const k = TZ_ORDER.indexOf(z); return k < 0 ? (z === NO_TZ ? 99 : 50) : k; }; return (i(a) - i(b)) || a.localeCompare(b); };
 const myEmail = () => (currentUser && currentUser.email || '').toLowerCase();
+// The rules themselves live in cold-call-assign.js (node-tested); a client goes in as {name, zone}.
+const asAssignClient = c => ({ name: c.name, zone: zoneOf(c) });
 function assignmentFor(email) {
-  const a = cc.assign[str(email).toLowerCase()];
-  if (!a || !['zones', 'clients'].includes(a.mode)) return { mode: 'all', zones: [], clients: [] };
-  return { mode: a.mode, zones: Array.isArray(a.zones) ? a.zones : [], clients: Array.isArray(a.clients) ? a.clients : [] };
+  return normalizeAssignment(cc.assign[str(email).toLowerCase()]);
 }
 function covers(a, c) {
-  if (a.mode === 'zones') return a.zones.includes(zoneOf(c));
-  if (a.mode === 'clients') return a.clients.includes(c.name);
-  return true;
+  return coversClient(a, asAssignClient(c));
 }
 function assignmentText(a) {
   if (a.mode === 'zones') return a.zones.length ? `${a.zones.join(', ')} time zone${a.zones.length === 1 ? '' : 's'}` : 'no time zones picked yet';
@@ -664,12 +666,41 @@ function trackerHtml() {
 }
 
 // ─── Manager ───
+/** The line under a client's name: time zone · who calls it. The names are the control: they open a picker that
+ *  ticks reps on and off this client, saved through changeAssign() like Manager → SDR assignments below.
+ *  Only a rep on "Choose clients" can be ticked here. A rep who has the client through all clients or a time zone
+ *  shows ticked and locked with that rule next to the name; "Choose clients" moves them to a list of exactly the
+ *  clients they call now, after which the tick works. Nothing here changes a rep's mode on its own. */
+function rowAssignHtml(r, people) {
+  const client = asAssignClient(r.client);
+  const all = coldCallClients().map(asAssignClient);
+  const reps = people.map(email => ({ email, a: assignmentFor(email), ...repClientState(cc.assign[email], client) }));
+  const on = reps.filter(x => x.assigned);
+  const open = cc.assignOpen === r.name;
+  const line = `<span role="button" data-action="ccRowAssign" data-name="${esc(r.name)}" title="Choose who calls ${esc(r.name)}" style="border-bottom:1px dotted currentColor;cursor:pointer">${on.length ? esc(on.map(x => repName(x.email)).join(', ')) : 'no SDR assigned'} ▾</span>`;
+  const pop = !open ? '' : `<div data-cc-assign-pop style="position:absolute;left:0;top:100%;margin-top:4px;z-index:60;min-width:250px;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(15,23,42,.16);padding:6px;font-size:12px;font-weight:400;color:#334155;cursor:default">
+      ${reps.length ? reps.map(x => {
+        const name = repName(x.email);
+        const rule = x.editable ? '' : x.via === 'all' ? 'all clients' : x.assigned ? `${client.zone} time zone` : assignmentText(x.a);
+        const keeps = all.filter(c => coversClient(x.a, c)).length;
+        return `<div style="display:flex;align-items:center;gap:8px;padding:3px 4px;white-space:nowrap">
+          <label style="display:flex;align-items:center;gap:6px;flex:1;cursor:${x.editable ? 'pointer' : 'default'}"${x.editable ? '' : ` title="${esc(name)} gets clients by ${x.via === 'all' ? 'all clients' : 'time zone'}"`}>
+            <input type="checkbox" data-action="ccRowAssignTick" data-email="${esc(x.email)}" data-name="${esc(r.name)}" ${x.assigned ? 'checked' : ''} ${x.editable ? '' : 'disabled'}> ${esc(name)}</label>
+          ${x.editable ? '' : `<span data-cc-assign-rule style="font-size:10px;color:#475569">${esc(rule)}</span>
+          <button data-action="ccRowAssignChoose" data-email="${esc(x.email)}" title="Switch ${esc(name)} to chosen clients, keeping the ${keeps} client${keeps === 1 ? '' : 's'} they call now" style="font-size:11px;padding:1px 8px;border:1px solid var(--border);border-radius:6px;background:#fff;color:#334155;cursor:pointer">Choose clients</button>`}
+        </div>`;
+      }).join('') : '<div style="padding:3px 4px;color:#b45309">No SDRs yet</div>'}</div>`;
+  return `<div data-cc-assign style="position:relative;font-size:10px;font-weight:400;color:${on.length ? '#94a3b8' : '#b45309'}">${esc(client.zone)} · ${line}${pop}</div>`;
+}
+
 function managerHtml() {
   const everyone = rankedClients();
   const people = callers();
   const as = people.includes(cc.managerAs) ? cc.managerAs : '';
   const ranked = as ? rankedClientsFor(as) : everyone;
   const ownOrder = as ? savedRepOrder(cc.orderByRep, as).length > 0 : cc.order.length > 0;
+  // A row that left this view (its rep was just unticked while viewing that rep's queue) takes its picker with it.
+  if (cc.assignOpen && !ranked.some(r => r.name === cc.assignOpen)) cc.assignOpen = '';
   const week = callsOn(thisWeek());
   let h = '';
   // Display only (manager table, never the rep's queue): cold-call meetings as counted here + email meetings as Analysis counts them.
@@ -685,10 +716,10 @@ function managerHtml() {
       const am = allMeetings.get(r.name);
       const t = tally(cc.calls.filter(x => x.client_name === r.name), thisWeek());
       const all = tally(cc.calls.filter(x => x.client_name === r.name));
-      return `<tr draggable="true" data-cc-row="${esc(r.name)}" style="${r.capped ? 'background:#f1f5f9' : ''}">
+      return `<tr draggable="${cc.assignOpen === r.name ? 'false' : 'true'}" data-cc-row="${esc(r.name)}" style="${r.capped ? 'background:#f1f5f9' : ''}">
         <td style="${td};font-weight:800;white-space:nowrap"><span class="cc-drag" title="Drag to move this client up or down the call queue" style="cursor:grab;color:#94a3b8;margin-right:6px;user-select:none">⋮⋮</span>${i + 1}</td>
         <td style="${td};font-weight:700">${esc(r.name)}${snowBadge(r)} ${r.unlocked ? UNLIMITED_BADGE : r.capped ? '<span style="font-size:9px;font-weight:800;color:#fff;background:#6b7280;padding:1px 6px;border-radius:8px">CAPPED</span>' : ''}
-          <div style="font-size:10px;font-weight:400;color:${coveredBy(r.client).length ? '#94a3b8' : '#b45309'}">${esc(zoneOf(r.client))} · ${coveredBy(r.client).length ? esc(coveredBy(r.client).map(repName).join(', ')) : 'no SDR assigned'}</div></td>
+          ${rowAssignHtml(r, people)}</td>
         <td style="${td}">${r.retainer ? 'Retainer' : 'PPM'}</td>
         <td style="${td};min-width:140px">${capCell(r)}</td>
         <td style="${td}" data-cc-all-meetings title="${am.coldCall} cold call + ${am.email} email">${state.trackerLoaded ? am.total : '…'}</td>
@@ -1318,7 +1349,7 @@ function passedHtml() {
 async function bringBack(id) {
   const r = Array.isArray(cc.passed) && cc.passed.find(x => x.id === id);
   if (!r) return;
-  const { bringBackDeal } = await import('./passed-off.js?v=20261201130521');
+  const { bringBackDeal } = await import('./passed-off.js?v=20261201135922');
   if (!(await bringBackDeal({ ...r, coldCall: true }))) return;
   cc.passed = cc.passed.filter(x => x.id !== id);
   cc.tracker = null;
@@ -1356,7 +1387,7 @@ async function removeBooking(dealId) {
   if (error) { alert('Could not update the meeting count, nothing was removed: ' + error.message); return; }
   for (const r of cc.calls || []) if (r.deal_id === dealId) r.not_counted = 'Removed: ' + reason;
   const [{ sbCreateInteraction }, { deleteDeal }] = await Promise.all([
-    import('./api.js?v=20261201130521'), import('./deals.js?v=20261201130521')]);
+    import('./api.js?v=20261201135922'), import('./deals.js?v=20261201135922')]);
   try { await sbCreateInteraction({ deal_id: dealId, type: 'Note', content: `Removed — cold-call appointment: ${reason} · ${(rows || []).length} dial(s) no longer counted · marked in the CRM` }); }
   catch (e) { console.warn('[removeBooking] note not saved', e && e.message); }
   await deleteDeal(dealId, 'Removed — ' + reason);
@@ -1430,7 +1461,7 @@ registerActions({
   async ccSync() {
     cc.syncing = true; cc.syncNote = ''; render();
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261201130521');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261201135922');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', {});
       // One sync at a time (audit A3 #4, 2026-11-13): a Refresh during the 2-minute cron's run is skipped.
       if (out.skipped) {
@@ -1449,23 +1480,32 @@ registerActions({
   ccOpenDeal(el) {
     const id = el.dataset.id;
     if (!state.deals.some(d => String(d.id) === String(id))) { alert('That card is no longer on the board (delivered or archived).'); return; }
-    import('./deal-modal.js?v=20261201130521').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261201135922').then(m => m.openDeal(id));
   },
   ccTrackerScope(el) { cc.trackerScope = el.dataset.scope; render(); },
   ccQueueAs(el, e) { if (e.type !== 'change') return; cc.queueAs = el.value; render(); },
   ccManagerAs(el, e) { if (e.type !== 'change') return; cc.managerAs = el.value; render(); },
   async ccAssignMode(el, e) {
     if (e.type !== 'change') return;
-    const email = el.dataset.email;
-    const prev = assignmentFor(email);
     // Switching to a list starts from what they call now, so nobody silently loses or gains clients.
-    const now = coldCallClients().filter(c => covers(prev, c));
-    const next = { mode: el.value, zones: prev.zones, clients: prev.clients };
-    if (el.value === 'zones' && !prev.zones.length) next.zones = [...new Set(now.map(zoneOf))].filter(z => z !== NO_TZ);
-    if (el.value === 'clients' && !prev.clients.length) next.clients = now.map(c => c.name);
-    cc.assign = { ...cc.assign, [email]: { ...next, by: currentUser && currentUser.name || '', at: new Date().toISOString() } };
+    const mode = el.value, clients = coldCallClients().map(asAssignClient);
+    await changeAssign(el.dataset.email, entry => switchMode(entry, mode, clients, NO_TZ));
+  },
+  // Clients this week: the rep picker on a client's row.
+  ccRowAssign(el, e) {
+    if (e.type !== 'click' || isSdr()) return;
+    cc.assignOpen = cc.assignOpen === el.dataset.name ? '' : el.dataset.name;
     render();
-    await saveSetting('cold_call_sdr_assign', cc.assign);
+  },
+  async ccRowAssignTick(el, e) {
+    if (e.type !== 'change') return;
+    const name = el.dataset.name, on = el.checked;
+    await changeAssign(el.dataset.email, entry => toggleChosenClient(entry, name, on));
+  },
+  async ccRowAssignChoose(el, e) {
+    if (e.type !== 'click') return;
+    const clients = coldCallClients().map(asAssignClient);
+    await changeAssign(el.dataset.email, entry => toChosenClients(entry, clients));
   },
   async ccAssignZone(el, e) { if (e.type !== 'change') return; await toggleAssign(el.dataset.email, 'zones', el.dataset.zone, el.checked); },
   async ccAssignClient(el, e) { if (e.type !== 'change') return; await toggleAssign(el.dataset.email, 'clients', el.dataset.name, el.checked); },
@@ -1551,7 +1591,7 @@ registerActions({
   async ccTranscribe(el) {
     el.disabled = true; el.textContent = 'Transcribing…';
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261201130521');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261201135922');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', { action: 'transcribe', call_id: Number(el.dataset.id) });
       const box = document.createElement('div');
       box.style.cssText = 'white-space:pre-wrap;font-size:11px;max-height:260px;overflow:auto;background:#fff;border-radius:6px;padding:8px;margin-top:4px';
@@ -1566,11 +1606,44 @@ registerActions({
 });
 
 async function toggleAssign(email, field, value, on) {
-  const a = assignmentFor(email);
-  const list = on ? [...new Set([...a[field], value])] : a[field].filter(v => v !== value);
-  cc.assign = { ...cc.assign, [email]: { ...a, [field]: list, by: currentUser && currentUser.name || '', at: new Date().toISOString() } };
+  await changeAssign(email, entry => toggleListValue(entry, field, value, on));
+}
+
+// The one save for cold_call_sdr_assign, used by Manager → SDR assignments and by the rep picker on a client's row.
+// The setting is stored as one whole object, so writing our copy would undo whatever another manager (or the other
+// view in another tab) saved since this page loaded it. Instead the change to ONE rep's entry is shown at once,
+// then replayed on the value read straight before the write. Saves run one after another so two quick ticks
+// cannot overtake each other.
+let _assignSaves = Promise.resolve();
+let _assignPending = 0;
+function changeAssign(email, change) {
+  if (isSdr()) return Promise.resolve();
+  const stamp = { by: currentUser && currentUser.name || '', at: new Date().toISOString() };
+  cc.assign = applyRepChange(cc.assign, email, change, stamp);
   render();
-  await saveSetting('cold_call_sdr_assign', cc.assign);
+  _assignPending++;
+  const run = async () => {
+    try {
+      const { data, error } = await supabase.from('crm_settings').select('value').eq('key', 'cold_call_sdr_assign').maybeSingle();
+      if (error) { alert('Could not save: ' + error.message); return; }
+      let latest = {};
+      try { latest = (data && data.value && JSON.parse(data.value)) || {}; } catch (_) { /* a bad row reads as empty, as on load */ }
+      const next = applyRepChange(latest, email, change, stamp);
+      await saveSetting('cold_call_sdr_assign', next);
+      // Nothing else of ours waiting: what was written is the truth, including anything picked up from the re-read.
+      if (_assignPending === 1 && JSON.stringify(next) !== JSON.stringify(cc.assign)) { cc.assign = next; render(); }
+    } finally {
+      _assignPending--;
+    }
+  };
+  _assignSaves = _assignSaves.then(run, run);
+  return _assignSaves;
+}
+function closeRowAssign() {
+  if (!cc.assignOpen) return;
+  cc.assignOpen = '';
+  // No re-render: that would replace a dropdown or field the same click is opening.
+  document.querySelectorAll('[data-cc-assign-pop]').forEach(p => { const tr = p.closest('tr[data-cc-row]'); if (tr) tr.draggable = true; p.remove(); });
 }
 
 // ─── Manager: drag a client row to reorder the call queue ───
@@ -1583,6 +1656,14 @@ function _clearDropMarks() {
 function _dropAfter(tr, e) { const b = tr.getBoundingClientRect(); return e.clientY > b.top + b.height / 2; }
 if (typeof document !== 'undefined' && !window.__ccDragWired) {
   window.__ccDragWired = true;
+  // The row's rep picker closes on a click anywhere else and on Escape.
+  document.addEventListener('click', e => {
+    if (!cc.assignOpen) return;
+    const t = e.target;
+    if (t && t.closest && (t.closest('[data-cc-assign-pop]') || t.closest('[data-action="ccRowAssign"]'))) return;
+    closeRowAssign();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeRowAssign(); });
   document.addEventListener('dragstart', e => {
     const tr = _ccRow(e);
     if (!tr) return;
