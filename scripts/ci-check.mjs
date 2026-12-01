@@ -53,6 +53,9 @@ const REQUIRED_FEATURES = [
   { file: 'client-offboard.js', needle: '...marketTasks(markets),',            feature: 'Offboard: frees the client\'s acquisition markets' },
   // $ per dial on Cold Calling → Manager (what each rep makes every time they click dial)
   { file: 'cold-calling-tab.js', needle: 'renderDollarsPerDial(reps30.map(', feature: 'Cold Calling Manager: $ per dial' },
+  // Per-rep call priority: Manager table and the rep's Call Queue both come from rankedClientsFor → repQueue
+  { file: 'cold-calling-tab.js', needle: 'const ranked = as ? rankedClientsFor(as) : everyone;', feature: 'Cold Calling Manager: per-rep call priority' },
+  { file: 'cold-calling-tab.js', needle: 'const ranked = rankedClientsFor(viewer);', feature: 'Cold Calling Call Queue: uses the rep\'s own order' },
   // Service-area map hover: county under the cursor, whole vs part, its ZIPs inside the area
   { file: 'maps.js',           needle: 'attachCountyHover(map, layers, polygon);', feature: 'Service area map: county + ZIP hover' },
   // SDR Scorecard under Setter Performance (admin-only dials/connects/bookings per SDR)
