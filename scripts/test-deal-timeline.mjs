@@ -13,13 +13,10 @@ const test = (name, fn) => {
 const sys = (content, date) => ({ type: 'System', content, date, system: true });
 const tp = (content, createdAt, type = 'Call') => ({ id: content, type, content, createdAt, system: false });
 
-test('pushEvents lists the pushes and last updated, skipping empty ones', () => {
+test('pushEvents lists the pushes, skipping empty ones; no "Last updated" entry', () => {
   const ev = pushEvents({ pushedToTracker: '2026-11-26T12:00:00Z', pushedToGhl: '', pushedToClientSheet: '2026-11-26T11:00:00Z',
     createdDate: '2026-11-20T15:00:00Z', lastUpdated: '2026-11-30T18:00:00Z' });
-  assert.deepEqual(ev.map(e => e.content), ['Pushed to Lead Tracker', 'Pushed to Client Sheet', 'Last updated']);
-});
-test('last updated equal to created is not an event', () => {
-  assert.deepEqual(pushEvents({ createdDate: 'x', lastUpdated: 'x' }), []);
+  assert.deepEqual(ev.map(e => e.content), ['Pushed to Lead Tracker', 'Pushed to Client Sheet']);
 });
 test('merged list is newest first across both sources', () => {
   const all = mergeTimeline(

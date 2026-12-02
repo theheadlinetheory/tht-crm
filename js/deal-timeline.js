@@ -4,17 +4,16 @@
 //
 // The cold-call card (deal-modal.js, coldCallCardLayout) shows ONE timeline: the
 // logged touchpoints and the card's own events (created, forwarded, booked, the
-// pushes, last updated) that used to sit in a second "Lead Timeline" list at the
+// pushes) that used to sit in a second "Lead Timeline" list at the
 // bottom of the card. Import-free so node can test it (scripts/test-deal-timeline.mjs).
 
-/** The events only the old bottom "Lead Timeline" listed. Same labels it used. */
+/** The events only the old bottom "Lead Timeline" listed. Same labels it used. "Last updated" is left out (Aidan, 2026-12-02). */
 export function pushEvents(deal) {
   const events = [];
   const add = (date, content) => { if (date) events.push({ type: 'System', content, date, system: true }); };
   add(deal.pushedToTracker, 'Pushed to Lead Tracker');
   add(deal.pushedToClientSheet, 'Pushed to Client Sheet');
   add(deal.pushedToGhl, 'Pushed to GHL');
-  if (deal.lastUpdated && deal.lastUpdated !== deal.createdDate) add(deal.lastUpdated, 'Last updated');
   return events;
 }
 
