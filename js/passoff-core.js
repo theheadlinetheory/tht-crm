@@ -68,6 +68,38 @@ export function onScreenText(boxValue, ...copies) {
   return '';
 }
 
+// ─── The pass-off box is the one copy (Aidan, 2026-12-02) ───
+// Callers edit the pass-off, then found the Calendly notes and the "Send to client" preview still
+// holding the first draft. Both now read from the pass-off box.
+
+const INFO_LABEL = /^[ \t]*(?:Business|Website|Address|Email|Contact|Business Phone|Mobile Phone|Phone|Instructions):/im;
+
+/** The lead-info part of a pass-off: from its first "Business:"-style line through the end of the
+ *  Instructions, without the greeting paragraph, "Good luck!" or a sign-off. '' when it has none. */
+export function leadInfoBlock(text) {
+  const t = s(text).replace(/\r\n?/g, '\n');
+  const m = INFO_LABEL.exec(t);
+  if (!m) return '';
+  return t.slice(m.index).replace(/\n[ \t]*Good luck!?[ \t]*(?:\n[\s\S]*)?$/i, '').trim();
+}
+
+/** What the Calendly notes become after the pass-off box changed (typed, or rewritten by Claude):
+ *  its lead-info part, when that part changed. null = leave the Calendly box as it is (only the
+ *  greeting changed, or the block is gone), so notes typed straight into the Calendly box stay
+ *  until the pass-off's lead info is edited again. */
+export function calNotesAfterEdit(before, after) {
+  const block = leadInfoBlock(after);
+  if (!block || block === leadInfoBlock(before)) return null;
+  return block;
+}
+
+/** A new draft fills the Calendly box only when nobody typed there: it is empty, or it still holds
+ *  the block from the pass-off it mirrored. */
+export function calNotesUntouched(calNotes, passoffBefore, lastAuto) {
+  const cur = s(calNotes).trim();
+  return !cur || cur === leadInfoBlock(passoffBefore) || cur === s(lastAuto).trim();
+}
+
 /** generate-passoff revise body (C1): revise what is on screen now, not the last saved copy. */
 export function reviseBody(dealId, clientName, instruction, history, clientBox, leadBox) {
   const body = { dealId, clientName, mode: 'revise', instruction, history };

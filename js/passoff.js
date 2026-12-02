@@ -2,14 +2,14 @@
 // PASSOFF — Passoff instructions generator + transcript polling
 // ═══════════════════════════════════════════════════════════
 
-import { state, pendingWrites } from './app.js?v=20261201192615';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261201192615';
-import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261201192615';
-import { refreshModal } from './render.js?v=20261201192615';
-import { isAdmin, isEmployee } from './auth.js?v=20261201192615';
-import { renderCallPoints } from './call-points.js?v=20261201192615';
-import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261201192615'; // brief 7 B
-import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce } from './passoff-core.js?v=20261201192615';
+import { state, pendingWrites } from './app.js?v=20261202115413';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261202115413';
+import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261202115413';
+import { refreshModal } from './render.js?v=20261202115413';
+import { isAdmin, isEmployee } from './auth.js?v=20261202115413';
+import { renderCallPoints } from './call-points.js?v=20261202115413';
+import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261202115413'; // brief 7 B
+import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched } from './passoff-core.js?v=20261202115413';
 
 // passoffInFlight (passoff-core.js): what is running per deal + action (generate / revise / send /
 // gmail-draft). Renders draw the buttons from it, so a re-render mid-request can no longer bring them
@@ -103,25 +103,37 @@ async function pollTranscript(dealId, phone) {
   }
 }
 
-// ─── Calendly notes from the same draft ───
-// The calendar invite carries the same details as the pass-off (Ioannis, 2026-11-06), so Claude's
-// calendly_notes block goes into the Calendly box: when nobody has typed there (cal_notes is empty;
-// the template is only the box's placeholder), when it still holds the block Claude wrote last, or
-// on a revise (Claude was shown the box and changes only what the caller asked).
+// ─── Calendly notes follow the pass-off box ───
+// The calendar invite carries the same details as the pass-off (Ioannis, 2026-11-06). The pass-off
+// box is the one copy (Aidan, 2026-12-02): whenever its lead-info part (Business: … Instructions)
+// changes, typed by hand or rewritten by Claude, the Calendly notes become that part. A brand-new
+// draft only fills the Calendly box when nobody typed there. Rules in passoff-core.js.
 const lastAutoCalNotes = new Map(); // deal id -> the block we last put in
 
-function applyCalendlyNotes(dealId, notes, isRevise) {
-  if (!str(notes).trim()) return;
-  const deal = state.deals.find(d => String(d.id) === String(dealId)) || state.selectedDeal;
-  const current = str(deal && deal.calNotes).trim();
-  const untouched = !current || current === str(lastAutoCalNotes.get(String(dealId))).trim();
-  if (!untouched && !isRevise) return;
+function putCalendlyNotes(dealId, notes) {
   lastAutoCalNotes.set(String(dealId), notes);
-  setLocal(dealId, 'calNotes', notes);
-  pendingWrites.value++;
-  sbUpdateDeal(dealId, camelToSnake({ calNotes: notes }))
-    .catch(e => console.error('Saving Calendly notes failed:', e))
-    .finally(() => { pendingWrites.value--; });
+  // The boxes on the open card (Calendly clients / "Send Instructions" for the others).
+  if (isOpen(dealId)) {
+    for (const id of ['cal-prefill-notes', 'send-instructions-notes']) {
+      const el = document.getElementById(id);
+      if (el && document.activeElement !== el) el.value = notes;
+    }
+  }
+  // Same debounced save as typing in the Calendly box, so the two can never write out of order.
+  window.savePrefillField(dealId, 'calNotes', notes);
+}
+
+/** before / after: the pass-off text. fresh = a new draft (Draft / Start over), not an edit. */
+function syncCalendlyNotes(dealId, before, after, fresh, claudeNotes) {
+  const deal = state.deals.find(d => String(d.id) === String(dealId)) || state.selectedDeal;
+  if (fresh) {
+    if (!calNotesUntouched(deal && deal.calNotes, before, lastAutoCalNotes.get(String(dealId)))) return;
+    const notes = leadInfoBlock(after) || str(claudeNotes).trim();
+    if (notes) putCalendlyNotes(dealId, notes);
+    return;
+  }
+  const notes = calNotesAfterEdit(before, after);
+  if (notes !== null && notes !== str(deal && deal.calNotes).trim()) putCalendlyNotes(dealId, notes);
 }
 
 // ─── Talking to generate-passoff (C1) ───
@@ -177,7 +189,7 @@ async function generatePassoff(dealId, clientName) {
     if (live) {
       if (resp.threadMissing) threadMissing.add(String(dealId)); else threadMissing.delete(String(dealId));
     }
-    if (live) applyCalendlyNotes(dealId, resp.calendlyNotes, false);
+    syncCalendlyNotes(dealId, before, resp.instructions, true, resp.calendlyNotes);
   } catch (e) {
     alert('Failed to generate passoff: ' + e.message);
   } finally {
@@ -241,6 +253,7 @@ export function flushPassoffSaves(dealId) {
 }
 
 function savePassoffText(dealId, text) {
+  syncCalendlyNotes(dealId, currentCopy(dealId, 'passoffInstructions'), text, false);
   setLocal(dealId, 'passoffInstructions', text);
   queueSave(dealId, 'passoffInstructions', text);
 }
@@ -271,11 +284,12 @@ async function reviseWithClaude(dealId, clientName) {
   try {
     await flushPassoffSaves(dealId);
     const body = reviseBody(dealId, clientName, instruction, log, clientText, leadText);
-    const { live, resp } = await callGeneratePassoff(dealId, body, clientText ?? currentCopy(dealId, 'passoffInstructions'));
+    const sent = clientText ?? currentCopy(dealId, 'passoffInstructions');
+    const { resp } = await callGeneratePassoff(dealId, body, sent);
     log.push({ role: 'user', content: instruction });
     chatLog.set(dealId, log);
     applyDrafts(dealId, resp);
-    if (live) applyCalendlyNotes(dealId, resp.calendlyNotes, true);
+    syncCalendlyNotes(dealId, sent, resp.instructions, false);
     ok = true;
   } catch (e) {
     alert('Claude could not apply that: ' + e.message);

@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════
 // THREADS — SmartLead thread viewer, client thread sender
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261201192615';
-import { refreshModal } from './render.js?v=20261201192615';
-import { apiPost, invokeEdgeFunction } from './api.js?v=20261201192615';
-import { esc, unfilledPlaceholders, confirmNoPlaceholders, jsArg } from './utils.js?v=20261201192615';
+import { state } from './app.js?v=20261202115413';
+import { refreshModal } from './render.js?v=20261202115413';
+import { apiPost, invokeEdgeFunction } from './api.js?v=20261202115413';
+import { esc, unfilledPlaceholders, confirmNoPlaceholders, jsArg } from './utils.js?v=20261202115413';
 
 // ─── SmartLead Thread Viewer ───
 let slThreadCache = {};
@@ -82,11 +82,14 @@ export function getThreadCache() { return slThreadCache; }
 export async function openSendToClientPreview(dealId, clientName){
   const deal=state.deals.find(d=>d.id===dealId);
   if(!deal) return;
-  const { getClientThreadId, lookupClientInfo } = await import('./client-info.js?v=20261201192615');
-  const { buildLeadMessage } = await import('./email.js?v=20261201192615');
+  const { getClientThreadId, lookupClientInfo } = await import('./client-info.js?v=20261202115413');
+  const { buildLeadMessage } = await import('./email.js?v=20261202115413');
   const threadId=getClientThreadId(clientName)||'';
   const info=lookupClientInfo(clientName)||{};
-  const message=buildLeadMessage(deal, clientName);
+  // The pass-off the caller drafted / edited on the card is the message; the template only when there is none (Aidan, 2026-12-02).
+  const { onScreenText } = await import('./passoff-core.js?v=20261202115413');
+  const open=state.selectedDeal&&String(state.selectedDeal.id)===String(dealId)?state.selectedDeal:null;
+  const message=onScreenText(open?document.getElementById('passoff-text')?.value:'', deal.passoffInstructions, open&&open.passoffInstructions)||buildLeadMessage(deal, clientName);
 
   let _toEmail='Loading...';
   let _ccs=[];
@@ -142,7 +145,7 @@ export async function doSendToClientThread(dealId, clientName, threadId){
   try {
     // send-email refuses a second send of the same deal (409 already_sent) unless resend:true, so a
     // double click or a second SDR can't email the client twice; sendOnce asks first (Tim, 2026-11-12).
-    const { sendOnce } = await import('./passoff-core.js?v=20261201192615');
+    const { sendOnce } = await import('./passoff-core.js?v=20261202115413');
     const sentBefore=(state.deals.find(d=>String(d.id)===String(dealId))||{}).passoffSentAt;
     const result=await sendOnce(b=>invokeEdgeFunction('send-email',b),{
       action: 'send_to_client_thread',

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   createInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft,
   mayHaveFinished, recoveredDrafts, isAlreadySent, sendOnce, zonedDateTime, BUSY_LABELS,
+  leadInfoBlock, calNotesAfterEdit, calNotesUntouched,
 } from '../js/passoff-core.js';
 
 let passed = 0;
@@ -140,6 +141,60 @@ await test('Calendly start_time lands on the client clock, not the browser clock
   // No zone / bad zone: browser clock, still well-formed.
   assert.match(zonedDateTime('2026-11-12T15:30:00Z', null).time, /^\d\d:\d\d$/);
   assert.match(zonedDateTime('2026-11-12T15:30:00Z', 'Not/AZone').date, /^\d{4}-\d\d-\d\d$/);
+});
+
+// ─── The pass-off box is the one copy: Calendly notes follow it (Aidan, 2026-12-02) ───
+const PASSOFF = `Hey Jeremiah, just scheduled a quote request for [APPOINTMENT TIME] with Avondale Apartments. The address, phone, contact info and instructions are all included in that calendar event.
+
+Business: Avondale Apartments
+Website: avondale.example
+Address: 1 Main St, Sacramento, CA
+Email: pm@avondale.example
+Contact: Dana Reyes, Property Manager
+Business Phone: (555) 010-0000
+Instructions: Meet with Dana, the Property Manager, on site.
+
+The gate is open.
+
+Good luck!`;
+const BLOCK = `Business: Avondale Apartments
+Website: avondale.example
+Address: 1 Main St, Sacramento, CA
+Email: pm@avondale.example
+Contact: Dana Reyes, Property Manager
+Business Phone: (555) 010-0000
+Instructions: Meet with Dana, the Property Manager, on site.
+
+The gate is open.`;
+
+await test('leadInfoBlock: Business: through the Instructions, no greeting, no Good luck, no sign-off', () => {
+  assert.equal(leadInfoBlock(PASSOFF), BLOCK);
+  assert.equal(leadInfoBlock(PASSOFF + '\n\n— The Headline Theory Team'), BLOCK);
+  assert.equal(leadInfoBlock(PASSOFF.replace(/\n/g, '\r\n')), BLOCK);
+  assert.equal(leadInfoBlock(BLOCK), BLOCK, 'a block with no greeting is itself');
+  assert.equal(leadInfoBlock('Hey Jeremiah, call them back. Good luck!'), '', 'no lead-info lines');
+  assert.equal(leadInfoBlock(''), '');
+  assert.equal(leadInfoBlock(null), '');
+  // The first label line starts the block even when "Business:" was deleted.
+  assert.equal(leadInfoBlock('Hey J.\n\nAddress: 1 Main St\nInstructions: Go by.\n\nGood luck!'), 'Address: 1 Main St\nInstructions: Go by.');
+  // "Good luck" inside a sentence is not the sign-off.
+  assert.equal(leadInfoBlock('Business: X\nInstructions: Wish them good luck! on the bid.'), 'Business: X\nInstructions: Wish them good luck! on the bid.');
+});
+
+await test('editing the lead info moves the Calendly notes; editing only the greeting does not', () => {
+  assert.equal(calNotesAfterEdit(PASSOFF, PASSOFF.replace('[APPOINTMENT TIME]', 'Friday at 1:00 PM')), null, 'greeting edit');
+  assert.equal(calNotesAfterEdit(PASSOFF, PASSOFF.replace('The gate is open.', 'Gate code 4411.')), BLOCK.replace('The gate is open.', 'Gate code 4411.'));
+  assert.equal(calNotesAfterEdit(PASSOFF, 'Hey Jeremiah, call them.'), null, 'block deleted: Calendly box left alone');
+  assert.equal(calNotesAfterEdit('', PASSOFF), BLOCK);
+  assert.equal(calNotesAfterEdit(PASSOFF, PASSOFF), null);
+});
+
+await test('a new draft fills the Calendly box only when nobody typed there', () => {
+  assert.equal(calNotesUntouched('', PASSOFF), true);
+  assert.equal(calNotesUntouched(null, ''), true);
+  assert.equal(calNotesUntouched(BLOCK + '\n', PASSOFF), true, 'still mirrors the pass-off (also after a reload)');
+  assert.equal(calNotesUntouched('Claude block', '', 'Claude block'), true, 'still what we last put in');
+  assert.equal(calNotesUntouched(BLOCK + '\nBring a ladder.', PASSOFF), false, 'typed in the Calendly box');
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
