@@ -12,10 +12,10 @@
 // Fallback link: the old Gmail compose window, filled in, for an inbox that is
 // not connected yet.
 
-import { esc, str, applyTemplate, svgIcon, jsArg } from './utils.js?v=20261202151252';
-import { state } from './app.js?v=20261202151252';
-import { invokeEdgeFunction, sbUpdateDeal, showToast } from './api.js?v=20261202151252';
-import { passoffInFlight, buttonState, onScreenText } from './passoff-core.js?v=20261202151252';
+import { esc, str, applyTemplate, svgIcon, jsArg } from './utils.js?v=20261203050300';
+import { state } from './app.js?v=20261203050300';
+import { invokeEdgeFunction, sbUpdateDeal, showToast } from './api.js?v=20261203050300';
+import { passoffInFlight, buttonState, onScreenText } from './passoff-core.js?v=20261203050300';
 
 const SUBJECT = '{FIRST_NAME} - Appointment Confirmation';
 // Client SDR Templates SOP, Template 2. Used only when Claude has not drafted the lead box yet.
@@ -79,6 +79,7 @@ async function createLeadDraft(dealId, clientName) {
   if (!passoffInFlight.begin(dealId, 'gmail-draft')) return;
   const btn = document.getElementById('cc-draft-btn');
   let tab = null;
+  let composeUrl = null;
   if (btn) { btn.disabled = true; btn.textContent = 'Saving draft…'; }
   try {
     // The draft is built from what is SAVED on the card, so save the lead box now (its own save is
@@ -89,20 +90,30 @@ async function createLeadDraft(dealId, clientName) {
     if (!str(text).trim()) throw new Error('Draft the lead confirmation in the pass-off panel first.');
     // Open the tab inside the click so the popup blocker allows it; it is pointed at Gmail once we know where.
     tab = window.open('about:blank', '_blank');
+    // Fallback: the filled-in Gmail compose window (the link under the button). Used whenever the
+    // inbox is not connected for drafts or the draft fails, so the caller is never stuck on a
+    // Google consent page mid-call (Tim, 2026-12-03, Marcell dialing ManageMowed).
+    const client = (state.clients || []).find(c => str(c.name) === str(clientName)) || null;
+    composeUrl = client ? coldCallEmailUrl({ ...deal, passoffLeadMessage: text }, client) : null;
     await sbUpdateDeal(dealId, { passoff_lead_message: text });
     const resp = await invokeEdgeFunction('gmail-lead-draft', { dealId, clientName });
-    if (resp.needsConnect) {
-      const c = await invokeEdgeFunction('gmail-connect', { inbox: resp.inbox });
-      if (tab) tab.location = c.url; else window.open(c.url, '_blank');
-      showToast(`Connect ${resp.inbox} once (sign in as it in the tab that opened), then press the button again.`, 'warning');
+    if (resp && resp.needsConnect) {
+      if (!composeUrl) throw new Error(`${resp.inbox} is not connected for drafts`);
+      if (tab) tab.location = composeUrl; else window.open(composeUrl, '_blank');
+      showToast(`${resp.inbox} isn't connected for drafts, so Gmail compose opened instead. Check it and hit Send.`, 'warning');
       return;
     }
     if (!resp || !resp.ok) throw new Error((resp && resp.error) || 'Gmail did not save the draft');
     if (tab) tab.location = resp.openUrl; else window.open(resp.openUrl, '_blank');
     showToast(`Draft saved in ${resp.inbox} → Drafts. Check it and hit Send.`, 'success');
   } catch (e) {
-    if (tab) tab.close();
-    showToast('Could not create the draft: ' + e.message);
+    if (composeUrl) {
+      if (tab) tab.location = composeUrl; else window.open(composeUrl, '_blank');
+      showToast('Draft failed (' + e.message + '), so Gmail compose opened instead. Check it and hit Send.', 'warning');
+    } else {
+      if (tab) tab.close();
+      showToast('Could not create the draft: ' + e.message);
+    }
   } finally {
     passoffInFlight.end(dealId, 'gmail-draft');
     const b = document.getElementById('cc-draft-btn');
@@ -130,11 +141,26 @@ export function renderColdCallEmailButton(deal, client) {
     </button>
     <div style="font-size:10px;color:var(--text-muted);margin-top:4px;text-align:center">
       Goes to ${esc(client.coldCallEmail)} → Drafts ·
-      <a href="${esc(url)}" target="_blank" rel="noopener" style="color:var(--text-muted)">or open Gmail compose instead</a>
+      <a href="${esc(url)}" target="_blank" rel="noopener" style="color:var(--text-muted)">or open Gmail compose instead</a> ·
+      <a href="#" onclick="connectColdCallInbox(${jsArg(client.coldCallEmail)});return false" style="color:var(--text-muted)" title="One-time Google sign-in as this inbox so the button saves real drafts">connect inbox for drafts</a>
     </div>
   </div>`;
 }
 
 window.createLeadDraftClick = function(dealId, clientName) {
   createLeadDraft(dealId, clientName);
+};
+
+// One-time Google consent for an inbox (gmail-connect). Kept off the main button so a caller
+// never lands on the consent page mid-call (Tim, 2026-12-03).
+window.connectColdCallInbox = async function(inbox) {
+  const tab = window.open('about:blank', '_blank');
+  try {
+    const c = await invokeEdgeFunction('gmail-connect', { inbox });
+    if (tab) tab.location = c.url; else window.open(c.url, '_blank');
+    showToast(`Sign in as ${inbox} in the new tab, click Advanced → Go to…, tick the Gmail box, then Continue.`, 'warning');
+  } catch (e) {
+    if (tab) tab.close();
+    showToast('Could not start the connect: ' + e.message);
+  }
 };
