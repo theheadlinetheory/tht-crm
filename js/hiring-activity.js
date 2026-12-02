@@ -6,8 +6,8 @@
 // nothing about hiring may show up there. Admin-only by RLS.
 // Types: reply_in · message_out · note · stage · followup (due_at / done_at).
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261201145346';
-import { showToast } from './api.js?v=20261201145346';
+import { supabase } from './supabase-client.js?v=20261201173658';
+import { showToast } from './api.js?v=20261201173658';
 
 const TABLE = 'hiring_activities';
 const PAGE = 1000;
@@ -50,3 +50,16 @@ export async function deleteHiringActivity(row) {
 }
 
 export const findActivity = (candidateId, id) => (_byCandidate.get(candidateId) || []).find(r => r.id === id);
+
+/** Every stage move on every card, for Hiring Stats. Paginated past the 1000-row cap; throws on error. */
+export async function loadStageHistory() {
+  let all = [];
+  for (let off = 0; ; off += PAGE) {
+    const { data, error } = await supabase.from(TABLE).select('candidate_id, body, created_at').eq('type', 'stage')
+      .order('created_at', { ascending: true }).order('id').range(off, off + PAGE - 1);
+    if (error) throw error;
+    all = all.concat(data);
+    if (data.length < PAGE) break;
+  }
+  return all;
+}

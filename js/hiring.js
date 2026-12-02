@@ -18,21 +18,22 @@
 // red count on the Hiring tab (hiring-unread.js). The detail modal, timeline
 // and follow-ups live in hiring-modal.js / hiring-activity.js.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261201145346';
-import { render } from './render.js?v=20261201145346';
-import { supabase } from './supabase-client.js?v=20261201145346';
-import { showToast } from './api.js?v=20261201145346';
-import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261201145346';
-import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261201145346';
-import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261201145346';
-import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261201145346';
-import { onHiringChange } from './hiring-unread.js?v=20261201145346';
-import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261201145346';
-import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261201145346';
-import { genderMarkHtml } from './hiring-gender.js?v=20261201145346';
-import { videoButtonHtml } from './hiring-video.js?v=20261201145346';
-import { renderHiringList } from './hiring-list.js?v=20261201145346';
-import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, noShowTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261201145346';
+import { state } from './app.js?v=20261201173658';
+import { render } from './render.js?v=20261201173658';
+import { supabase } from './supabase-client.js?v=20261201173658';
+import { showToast } from './api.js?v=20261201173658';
+import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261201173658';
+import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261201173658';
+import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261201173658';
+import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261201173658';
+import { onHiringChange } from './hiring-unread.js?v=20261201173658';
+import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261201173658';
+import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261201173658';
+import { genderMarkHtml } from './hiring-gender.js?v=20261201173658';
+import { videoButtonHtml } from './hiring-video.js?v=20261201173658';
+import { renderHiringList } from './hiring-list.js?v=20261201173658';
+import { renderHiringStats } from './hiring-stats.js?v=20261201173658';
+import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, noShowTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261201173658';
 
 // Applicants want a job with us; partners are companies that hire (recruiting
 // partners who could send us candidates). Each gets its own board.
@@ -88,6 +89,7 @@ const STALE_MS = 60000;
 let _candidates = [];
 let _status = 'idle'; // idle | loading | ready | error
 let _loadedAt = 0;
+let _hasLoaded = false; // a full load has succeeded at least once (Stats waits for it)
 
 async function loadCandidates() {
   _status = 'loading';
@@ -103,6 +105,7 @@ async function loadCandidates() {
     }
     _candidates = all;
     _status = 'ready';
+    _hasLoaded = true;
   } catch (e) {
     _status = 'error';
     console.warn('[hiring] load failed:', e?.message || e);
@@ -220,8 +223,11 @@ function kindToggleHtml() {
   }).join('');
 }
 
+// Stats (hiring-stats.js) covers applicants only, so partners get Board | List.
+const statsView = () => state.hiringView === 'stats' && state.hiringKind === 'applicant';
 function viewToggleHtml() {
-  return [['board', 'Board'], ['list', 'List']].map(([v, label]) =>
+  const views = [['board', 'Board'], ['list', 'List'], ...(state.hiringKind === 'applicant' ? [['stats', 'Stats']] : [])];
+  return views.map(([v, label]) =>
     `<button class="btn ${state.hiringView === v ? 'btn-primary' : 'btn-ghost'}" style="font-size:12px;padding:5px 10px" onclick="hiringView('${v}')">${label}</button>`).join('');
 }
 
@@ -299,6 +305,11 @@ function archiveBannerHtml() {
 export function renderHiring() {
   watchChanges();
   if (_status !== 'loading' && Date.now() - _loadedAt > STALE_MS) loadCandidates();
+  if (statsView()) {
+    const status = _status === 'error' ? 'error' : _hasLoaded ? 'ready' : 'loading';
+    return `<div style="padding:12px 20px 8px;display:flex;gap:10px;align-items:center">${kindToggleHtml()}<span style="width:1px;height:18px;background:var(--border)"></span>${viewToggleHtml()}</div>`
+      + renderHiringStats(_candidates, status);
+  }
   if (_status === 'loading' && !_candidates.length) {
     return '<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading candidates…</div>';
   }

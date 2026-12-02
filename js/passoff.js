@@ -2,14 +2,14 @@
 // PASSOFF — Passoff instructions generator + transcript polling
 // ═══════════════════════════════════════════════════════════
 
-import { state, pendingWrites } from './app.js?v=20261201145346';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261201145346';
-import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261201145346';
-import { refreshModal } from './render.js?v=20261201145346';
-import { isAdmin, isEmployee } from './auth.js?v=20261201145346';
-import { renderCallPoints } from './call-points.js?v=20261201145346';
-import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261201145346'; // brief 7 B
-import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce } from './passoff-core.js?v=20261201145346';
+import { state, pendingWrites } from './app.js?v=20261201173658';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261201173658';
+import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261201173658';
+import { refreshModal } from './render.js?v=20261201173658';
+import { isAdmin, isEmployee } from './auth.js?v=20261201173658';
+import { renderCallPoints } from './call-points.js?v=20261201173658';
+import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261201173658'; // brief 7 B
+import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce } from './passoff-core.js?v=20261201173658';
 
 // passoffInFlight (passoff-core.js): what is running per deal + action (generate / revise / send /
 // gmail-draft). Renders draw the buttons from it, so a re-render mid-request can no longer bring them
