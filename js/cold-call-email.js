@@ -12,10 +12,10 @@
 // Fallback link: the old Gmail compose window, filled in, for an inbox that is
 // not connected yet.
 
-import { esc, str, applyTemplate, svgIcon, jsArg } from './utils.js?v=20261202115413';
-import { state } from './app.js?v=20261202115413';
-import { invokeEdgeFunction, sbUpdateDeal, showToast } from './api.js?v=20261202115413';
-import { passoffInFlight, buttonState, onScreenText } from './passoff-core.js?v=20261202115413';
+import { esc, str, applyTemplate, svgIcon, jsArg } from './utils.js?v=20261202140946';
+import { state } from './app.js?v=20261202140946';
+import { invokeEdgeFunction, sbUpdateDeal, showToast } from './api.js?v=20261202140946';
+import { passoffInFlight, buttonState, onScreenText } from './passoff-core.js?v=20261202140946';
 
 const SUBJECT = '{FIRST_NAME} - Appointment Confirmation';
 // Client SDR Templates SOP, Template 2. Used only when Claude has not drafted the lead box yet.
@@ -83,6 +83,7 @@ async function createLeadDraft(dealId, clientName) {
   try {
     // The draft is built from what is SAVED on the card, so save the lead box now (its own save is
     // debounced). What is on screen wins over the deal copy, which can lag the box.
+    if (window.fillPassoffAppointment) window.fillPassoffAppointment(dealId, deal); // [APPOINTMENT TIME] -> the booked time
     const leadBox = document.getElementById('passoff-lead-text');
     const text = onScreenText(leadBox ? leadBox.value : '', deal.passoffLeadMessage);
     if (!str(text).trim()) throw new Error('Draft the lead confirmation in the pass-off panel first.');

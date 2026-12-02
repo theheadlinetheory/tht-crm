@@ -100,6 +100,57 @@ export function calNotesUntouched(calNotes, passoffBefore, lastAuto) {
   return !cur || cur === leadInfoBlock(passoffBefore) || cur === s(lastAuto).trim();
 }
 
+// ─── [APPOINTMENT TIME] fills itself once the meeting is booked (Aidan, 2026-12-02) ───
+// A draft made before the booking carries the placeholder; the caller then booked and still had to
+// type the time into the pass-off by hand.
+
+/** generate-passoff's appointmentPhrase (cold-call.ts), kept identical: "this Friday, November 13 at
+ *  1:00 PM". "this" = same Mon–Sun week as today, "next" = the week after, later dates no prefix.
+ *  Date and time are the booking's own wall clock; the zone only decides what "today" is. */
+export function appointmentPhrase(date, time, tz, now = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s(date));
+  if (!m) return '';
+  const appt = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  let zone = s(tz).trim() || 'America/New_York';
+  try { new Intl.DateTimeFormat('en-US', { timeZone: zone }); } catch { zone = 'America/New_York'; }
+  const t = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now).split('-');
+  const today = Date.UTC(+t[0], +t[1] - 1, +t[2]);
+  const day = 86400000;
+  const monday = ms => ms - ((new Date(ms).getUTCDay() + 6) % 7) * day;
+  const weeks = Math.round((monday(appt) - monday(today)) / (7 * day));
+  const d = new Date(appt);
+  const weekday = d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+  const monthDay = d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+  const prefix = appt >= today && weeks === 0 ? 'this ' : weeks === 1 ? 'next ' : '';
+  let phrase = `${prefix}${weekday}, ${monthDay}`;
+  const tm = /^(\d{1,2}):(\d{2})/.exec(s(time));
+  if (tm) {
+    const h = +tm[1];
+    phrase += ` at ${h % 12 || 12}:${tm[2]} ${h < 12 ? 'AM' : 'PM'}`;
+  }
+  return phrase;
+}
+
+/** The phrases for a deal's booking, or null when there is nothing to write: no date, no time, or
+ *  marked At Your Convenience. client = the pass-off opener ("... for next Monday, December 7 at
+ *  11:30 AM with ..."); lead = the confirmation ("We will stop by on Monday, December 7 at 11:30 AM"),
+ *  the same without this/next, which does not read after "on". */
+export function bookingPhrases(deal, now = new Date()) {
+  if (!deal || s(deal.bookedFor).toUpperCase() === 'AYC') return null;
+  if (!/^\d{4}-\d{2}-\d{2}/.test(s(deal.bookedDate)) || !/^\d{1,2}:\d{2}/.test(s(deal.bookedTime))) return null;
+  const client = appointmentPhrase(deal.bookedDate, deal.bookedTime, deal.bookedTimezone, now);
+  if (!client) return null;
+  return { client, lead: client.replace(/^(?:this|next) /, '') };
+}
+
+const APPT_PLACEHOLDER = /\[APPOINTMENT TIME\]/gi;
+
+/** Only the placeholder is replaced: a time already written in the text is never touched. */
+export function fillAppointmentTime(text, phrase) {
+  const t = s(text);
+  return phrase ? t.replace(APPT_PLACEHOLDER, phrase) : t;
+}
+
 /** generate-passoff revise body (C1): revise what is on screen now, not the last saved copy. */
 export function reviseBody(dealId, clientName, instruction, history, clientBox, leadBox) {
   const body = { dealId, clientName, mode: 'revise', instruction, history };

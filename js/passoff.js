@@ -2,14 +2,14 @@
 // PASSOFF — Passoff instructions generator + transcript polling
 // ═══════════════════════════════════════════════════════════
 
-import { state, pendingWrites } from './app.js?v=20261202115413';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261202115413';
-import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261202115413';
-import { refreshModal } from './render.js?v=20261202115413';
-import { isAdmin, isEmployee } from './auth.js?v=20261202115413';
-import { renderCallPoints } from './call-points.js?v=20261202115413';
-import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261202115413'; // brief 7 B
-import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched } from './passoff-core.js?v=20261202115413';
+import { state, pendingWrites } from './app.js?v=20261202140946';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261202140946';
+import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261202140946';
+import { refreshModal } from './render.js?v=20261202140946';
+import { isAdmin, isEmployee } from './auth.js?v=20261202140946';
+import { renderCallPoints } from './call-points.js?v=20261202140946';
+import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261202140946'; // brief 7 B
+import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, bookingPhrases, fillAppointmentTime } from './passoff-core.js?v=20261202140946';
 
 // passoffInFlight (passoff-core.js): what is running per deal + action (generate / revise / send /
 // gmail-draft). Renders draw the buttons from it, so a re-render mid-request can no longer bring them
@@ -263,6 +263,34 @@ function saveLeadMessage(dealId, text) {
   queueSave(dealId, 'passoffLeadMessage', text);
 }
 
+// ─── [APPOINTMENT TIME] → the booked time ───
+// A draft made before the meeting was booked carries the placeholder (Aidan, 2026-12-02). Once the
+// card has a date and time, both boxes get the phrase generate-passoff would have written, through
+// the same save as typing. Runs after a booking is saved, when the card draws, and before a send.
+// Nothing happens without a full booking, for At Your Convenience, or while Claude is writing.
+export function fillPassoffAppointment(dealId, bookedDeal) {
+  if (dealId === undefined || dealId === null || textLocked(passoffInFlight, dealId)) return;
+  if (!isAdmin() && !isEmployee()) return; // the pass-off is not the client's to write
+  const open = isOpen(dealId) ? state.selectedDeal : null;
+  const row = state.deals.find(d => String(d.id) === String(dealId));
+  if ((open || row || {})._archived) return;
+  const deal = [bookedDeal, open, row].find(d => d && String(d.id) === String(dealId) && bookingPhrases(d));
+  const phrases = bookingPhrases(deal);
+  if (!phrases) return;
+  for (const [field, boxId, phrase, save] of [
+    ['passoffInstructions', 'passoff-text', phrases.client, savePassoffText],
+    ['passoffLeadMessage', 'passoff-lead-text', phrases.lead, saveLeadMessage],
+  ]) {
+    const box = open ? document.getElementById(boxId) : null;
+    const text = onScreenText(box ? box.value : '', currentCopy(dealId, field));
+    const filled = fillAppointmentTime(text, phrase);
+    if (filled === text) continue;
+    if (box) box.value = filled;
+    save(dealId, filled);
+  }
+}
+window.fillPassoffAppointment = fillPassoffAppointment;
+
 // ─── Chat with Claude about the drafts (cold-call leads) ───
 // The caller types what to change; generate-passoff (mode 'revise') rewrites both drafts on THT's key.
 const chatLog = new Map(); // deal id → [{role, content}] for this session
@@ -309,6 +337,7 @@ async function sendPassoffToClient(dealId, clientName) {
   // What goes out is what is on screen: the box first, then whichever copy of the deal has the
   // text. This used to read only the state.deals row and return without a word when that copy
   // had lost the text (see realtime-merge.js) — the button looked dead (Ioannis, 2026-11-10).
+  fillPassoffAppointment(dealId);
   const box = document.getElementById('passoff-text');
   const row = state.deals.find(d => String(d.id) === String(dealId));
   const open = isOpen(dealId) ? state.selectedDeal : null;
@@ -364,6 +393,10 @@ export function renderPassoffSection(deal, clientName) {
   if (deal.pipeline !== 'Client') return '';
 
   const hasInstructions = str(deal.passoffInstructions).trim();
+  // The card is drawn as a string first, so the boxes are filled once it is on screen.
+  if (/\[APPOINTMENT TIME\]/i.test(str(deal.passoffInstructions) + str(deal.passoffLeadMessage)) && bookingPhrases(deal)) {
+    setTimeout(() => fillPassoffAppointment(deal.id, deal), 0);
+  }
   const hasSent = str(deal.passoffSentAt).trim();
   const hasTranscript = str(deal.callTranscript).trim();
 

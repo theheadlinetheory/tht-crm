@@ -1,15 +1,15 @@
 // ═══════════════════════════════════════════════════════════
 // CALENDLY — Calendly popup/inline widget integration
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20261202115413';
-import { TZ_TO_IANA, ACQ_CALENDLY_URLS } from './config.js?v=20261202115413';
-import { render, refreshModal } from './render.js?v=20261202115413';
-import { sbUpdateDeal, sbDeleteAppointment, camelToSnake, showToast, supabase } from './api.js?v=20261202115413';
-import { replaceDealAppointment, saveDealAppointmentRow } from './deal-appointment.js?v=20261202115413';
-import { esc, str, getToday, fmtTime12, uid } from './utils.js?v=20261202115413';
-import { lookupClientInfo, findClientForDeal } from './client-info.js?v=20261202115413';
-import { zonedDateTime } from './passoff-core.js?v=20261202115413';
-import { calendarClientNames } from './shared-calendar.js?v=20261202115413';
+import { state, store, pendingWrites } from './app.js?v=20261202140946';
+import { TZ_TO_IANA, ACQ_CALENDLY_URLS } from './config.js?v=20261202140946';
+import { render, refreshModal } from './render.js?v=20261202140946';
+import { sbUpdateDeal, sbDeleteAppointment, camelToSnake, showToast, supabase } from './api.js?v=20261202140946';
+import { replaceDealAppointment, saveDealAppointmentRow } from './deal-appointment.js?v=20261202140946';
+import { esc, str, getToday, fmtTime12, uid } from './utils.js?v=20261202140946';
+import { lookupClientInfo, findClientForDeal } from './client-info.js?v=20261202140946';
+import { zonedDateTime } from './passoff-core.js?v=20261202140946';
+import { calendarClientNames } from './shared-calendar.js?v=20261202140946';
 
 export function buildCalendlyUrl(baseUrl, deal){
   if(!baseUrl) return '';
@@ -245,6 +245,7 @@ export function applyBookedDateTime(dealId, deal, bookedDate, bookedTime, client
   deal.bookedFor=clientName||'';
   pendingWrites.value++;
   sbUpdateDeal(dealId, camelToSnake({bookedDate,bookedTime,bookedFor:deal.bookedFor,bookedTimezone:deal.bookedTimezone,lastUpdated:deal.lastUpdated})).catch(e=>console.error('Update deal failed:',e)).finally(()=>{pendingWrites.value--;});
+  if(window.fillPassoffAppointment) window.fillPassoffAppointment(dealId, deal); // [APPOINTMENT TIME] in a draft made before the booking
   if(state.selectedDeal && state.selectedDeal.id===dealId) refreshModal(true);
   else render();
 }

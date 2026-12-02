@@ -229,11 +229,14 @@ function leadInstructions(deal){
 const BARE_VARS = /\b(?:NAME|FIRST_NAME|LAST_NAME|JOB_TITLE|TITLE|CONTACT|BUSINESS|COMPANY|CLIENT_FIRST|CLIENT_NAME|MEETING_TIME|APPOINTMENT TIME|EMAIL|PHONE|MOBILE_PHONE|ADDRESS|WEBSITE|CITY|SERVICE|PRONOUN|INSTRUCTIONS|NOTES)\b/g;
 export function unfilledPlaceholders(text){
   const t = String(text || '');
-  const hits = [
+  const wrapped = [
     ...(t.match(/\{[A-Za-z_ ]+\}/g) || []),           // {JOB_TITLE}
     ...(t.match(/\[[^\]\n]{1,40}\](?!\()/g) || []),    // [Day] at [Time], [APPOINTMENT TIME], [contact first name]
-    ...(t.match(BARE_VARS) || []),                     // NAME, JOB_TITLE typed without braces
   ];
+  // Bare names are looked for outside the wrapped ones, so [APPOINTMENT TIME] is listed once, not
+  // again as APPOINTMENT TIME (Aidan, 2026-12-02).
+  const rest = wrapped.reduce((r, w) => r.split(w).join(' '), t);
+  const hits = [...wrapped, ...(rest.match(BARE_VARS) || [])]; // NAME, JOB_TITLE typed without braces
   return [...new Set(hits)];
 }
 /** Alert + false when text still has template variables in it. */

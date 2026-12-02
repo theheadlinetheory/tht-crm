@@ -5,7 +5,11 @@ import {
   createInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft,
   mayHaveFinished, recoveredDrafts, isAlreadySent, sendOnce, zonedDateTime, BUSY_LABELS,
   leadInfoBlock, calNotesAfterEdit, calNotesUntouched,
+  appointmentPhrase, bookingPhrases, fillAppointmentTime,
 } from '../js/passoff-core.js';
+// utils.js hangs its click handlers on window; passoff-core.js above is already loaded without one.
+globalThis.window = globalThis;
+const { unfilledPlaceholders } = await import('../js/utils.js');
 
 let passed = 0;
 async function test(name, fn) {
@@ -195,6 +199,76 @@ await test('a new draft fills the Calendly box only when nobody typed there', ()
   assert.equal(calNotesUntouched(BLOCK + '\n', PASSOFF), true, 'still mirrors the pass-off (also after a reload)');
   assert.equal(calNotesUntouched('Claude block', '', 'Claude block'), true, 'still what we last put in');
   assert.equal(calNotesUntouched(BLOCK + '\nBring a ladder.', PASSOFF), false, 'typed in the Calendly box');
+});
+
+// ─── [APPOINTMENT TIME] fills itself once the meeting is booked (Aidan, 2026-12-02) ───
+const WED = new Date('2026-12-02T18:00:00Z'); // Wednesday, late morning in Denver
+const BOOKED = { bookedDate: '2026-12-07', bookedTime: '11:30:00', bookedTimezone: 'America/Denver', bookedFor: 'Westside Cleaners LLC' };
+const LEAD = `Hi Dana. Great chatting with you just now.
+
+I'll add Jeremiah, the owner, to this thread. We will stop by on [APPOINTMENT TIME] and put together an estimate.
+
+Looking forward to it.`;
+
+await test('appointmentPhrase is generate-passoff\'s: this / next / no prefix, 12-hour time', () => {
+  assert.equal(appointmentPhrase('2026-12-07', '11:30:00', 'America/Denver', WED), 'next Monday, December 7 at 11:30 AM');
+  assert.equal(appointmentPhrase('2026-12-04', '13:00', 'America/Denver', WED), 'this Friday, December 4 at 1:00 PM');
+  assert.equal(appointmentPhrase('2026-12-02', '00:05', 'America/Denver', WED), 'this Wednesday, December 2 at 12:05 AM');
+  assert.equal(appointmentPhrase('2026-12-06', '12:00', 'America/Denver', WED), 'this Sunday, December 6 at 12:00 PM', 'the week ends on Sunday');
+  assert.equal(appointmentPhrase('2026-12-15', '09:00', 'America/Denver', WED), 'Tuesday, December 15 at 9:00 AM', 'two weeks out: no prefix');
+  assert.equal(appointmentPhrase('2026-12-01', '09:00', 'America/Denver', WED), 'Tuesday, December 1 at 9:00 AM', 'already past: no "this"');
+  assert.equal(appointmentPhrase('2026-11-13', '13:00', 'America/New_York', new Date('2026-11-12T15:00:00Z')), 'this Friday, November 13 at 1:00 PM', 'the example in the prompt');
+  assert.equal(appointmentPhrase('2026-12-07', '', 'America/Denver', WED), 'next Monday, December 7');
+  assert.equal(appointmentPhrase('', '11:30', 'America/Denver', WED), '');
+  assert.equal(appointmentPhrase(null, null, null, WED), '');
+});
+
+await test('"today" is the booking zone\'s day, not the browser\'s; the booked time is never shifted', () => {
+  // Monday 05:30 UTC: still Sunday in Denver, already Monday in London.
+  const now = new Date('2026-12-07T05:30:00Z');
+  assert.equal(appointmentPhrase('2026-12-07', '11:30', 'America/Denver', now), 'next Monday, December 7 at 11:30 AM');
+  assert.equal(appointmentPhrase('2026-12-07', '11:30', 'Europe/London', now), 'this Monday, December 7 at 11:30 AM');
+  assert.equal(appointmentPhrase('2026-12-07', '11:30', 'Not/AZone', now), 'this Monday, December 7 at 11:30 AM', 'unknown zone: New York, as the server does');
+  assert.equal(appointmentPhrase('2026-12-07', '11:30', '', now), 'this Monday, December 7 at 11:30 AM');
+});
+
+await test('bookingPhrases: nothing without a full booking, nothing for At Your Convenience', () => {
+  assert.deepEqual(bookingPhrases(BOOKED, WED), { client: 'next Monday, December 7 at 11:30 AM', lead: 'Monday, December 7 at 11:30 AM' });
+  assert.equal(bookingPhrases({ ...BOOKED, bookedDate: '2026-12-04' }, WED).lead, 'Friday, December 4 at 11:30 AM');
+  assert.equal(bookingPhrases({}, WED), null);
+  assert.equal(bookingPhrases(null, WED), null);
+  assert.equal(bookingPhrases({ ...BOOKED, bookedTime: '' }, WED), null, 'date only');
+  assert.equal(bookingPhrases({ ...BOOKED, bookedTime: null }, WED), null);
+  assert.equal(bookingPhrases({ ...BOOKED, bookedDate: '' }, WED), null, 'time only');
+  assert.equal(bookingPhrases({ ...BOOKED, bookedDate: 'soon' }, WED), null);
+  assert.equal(bookingPhrases({ ...BOOKED, bookedFor: 'AYC' }, WED), null);
+  assert.equal(bookingPhrases({ bookedDate: '2026-12-02', bookedTime: '', bookedFor: 'ayc' }, WED), null);
+});
+
+await test('the placeholder is filled in both texts; a time already written is left alone', () => {
+  const p = bookingPhrases(BOOKED, WED);
+  const client = fillAppointmentTime(PASSOFF, p.client);
+  assert.ok(client.startsWith('Hey Jeremiah, just scheduled a quote request for next Monday, December 7 at 11:30 AM with Avondale Apartments.'));
+  assert.equal(client.includes('APPOINTMENT TIME'), false);
+  assert.equal(leadInfoBlock(client), BLOCK, 'the lead info is untouched');
+  assert.equal(calNotesAfterEdit(PASSOFF, client), null, 'so the Calendly notes stay as they are');
+  const lead = fillAppointmentTime(LEAD, p.lead);
+  assert.ok(lead.includes('We will stop by on Monday, December 7 at 11:30 AM and put together an estimate.'));
+  assert.equal(fillAppointmentTime('at [appointment time] and [APPOINTMENT TIME]', 'X'), 'at X and X', 'every one, any case');
+  // Rescheduled later: the text already has a time, nothing to replace.
+  assert.equal(fillAppointmentTime(client, 'Tuesday, December 8 at 2:00 PM'), client);
+  assert.equal(fillAppointmentTime(PASSOFF, ''), PASSOFF, 'no phrase: placeholder stays');
+  assert.equal(fillAppointmentTime(null, 'X'), '');
+  assert.equal(unfilledPlaceholders(client).length, 0);
+});
+
+await test('a bracketed placeholder is listed once, not again as its bare name', () => {
+  assert.deepEqual(unfilledPlaceholders(PASSOFF), ['[APPOINTMENT TIME]']);
+  assert.deepEqual(unfilledPlaceholders('Hi {NAME}, [APPOINTMENT TIME] at {JOB_TITLE}'), ['{NAME}', '{JOB_TITLE}', '[APPOINTMENT TIME]']);
+  assert.deepEqual(unfilledPlaceholders('[APPOINTMENT TIME] then APPOINTMENT TIME'), ['[APPOINTMENT TIME]', 'APPOINTMENT TIME'], 'a bare one elsewhere still counts');
+  assert.deepEqual(unfilledPlaceholders('Hi NAME, your JOB_TITLE'), ['NAME', 'JOB_TITLE']);
+  assert.deepEqual(unfilledPlaceholders('See [the site](https://x.example) on Friday.'), []);
+  assert.deepEqual(unfilledPlaceholders(''), []);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
