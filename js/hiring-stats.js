@@ -6,13 +6,13 @@
 // Hiring tables only: nothing here reads or feeds deals, the Dashboard, the
 // Funnel or Setter Performance.
 // ═══════════════════════════════════════════════════════════
-import { render } from './render.js?v=20261201173658';
-import { registerActions } from './delegate.js?v=20261201173658';
-import { esc } from './utils.js?v=20261201173658';
-import { candidateChannel, channelPill } from './hiring-channel.js?v=20261201173658';
-import { loadStageHistory } from './hiring-activity.js?v=20261201173658';
-import { STAGES, stageLabel } from './hiring.js?v=20261201173658';
-import { computeHiringStats, RANGES, VERDICTS } from './hiring-stats-data.js?v=20261201173658';
+import { render } from './render.js?v=20261201192615';
+import { registerActions } from './delegate.js?v=20261201192615';
+import { esc } from './utils.js?v=20261201192615';
+import { candidateChannel, channelPill } from './hiring-channel.js?v=20261201192615';
+import { loadStageHistory } from './hiring-activity.js?v=20261201192615';
+import { STAGES, stageLabel } from './hiring.js?v=20261201192615';
+import { computeHiringStats, RANGES, VERDICTS } from './hiring-stats-data.js?v=20261201192615';
 
 const STALE_MS = 60000;
 const CARD = 'background:#fff;border-radius:10px;padding:16px;border:1px solid var(--border)';
@@ -134,13 +134,22 @@ function outcomesTable(s) {
   return table(['Where they are now', 'People'], rows);
 }
 
+function reasonsTable(b) {
+  if (!b.total) return `<div style="${CARD};color:var(--text-muted);font-size:12px">Nobody from this range is in this stage.</div>`;
+  const rows = b.rows.map((r) => [esc(r.reason), r.count, pct(r.share)]);
+  rows.push(['Total', b.total, '100%']);
+  return table(['Reason', 'People', 'Share'], rows, true);
+}
+
 function statsHtml(s) {
   if (!s.total) return message('No applicants applied in this range.');
   return tiles(s)
     + section('Funnel', 'How far each applicant got. Steps are cumulative: someone invited straight from Applied counts as past Shortlist too. Recent applicants may still be moving.', funnelTable(s))
     + section(`Applicants per ${s.gran}`, 'By the day they applied (UTC), newest first.', periodTable(s))
     + section('By channel', 'Which channel brings candidates who get further and score better. Score and Hire / Maybe / No come from the interview scorecard.', channelTable(s))
-    + section('Out of the funnel', 'Applicants from this range sitting in each archive stage now.', outcomesTable(s));
+    + section('Out of the funnel', 'Applicants from this range sitting in each archive stage now.', outcomesTable(s))
+    + section('Why we lose people', `Declined Offer: why they turned us down. "Unrecorded" = declined before reasons were tracked (Dec 1).`, reasonsTable(s.declineReasons))
+    + section('Why we reject', `Not a Fit: our internal reason (never emailed). "Unrecorded" = rejected before reasons were tracked (Dec 1).`, reasonsTable(s.rejectReasons));
 }
 
 /**

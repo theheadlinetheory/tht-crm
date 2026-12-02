@@ -3,12 +3,13 @@
 // (Aidan, 2026-11-16). Moving to Invited or Not a Fit opens the editable
 // email box (hiring-email-box.js) for everyone ticked; other stages just move.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261201173658';
-import { render } from './render.js?v=20261201173658';
-import { showToast } from './api.js?v=20261201173658';
-import { esc, jsArg } from './utils.js?v=20261201173658';
-import { STAGES, stageLabel, findCandidate, applyMove } from './hiring.js?v=20261201173658';
-import { STAGE_EMAILS, REJECT_STAGE, openEmailBox } from './hiring-email-box.js?v=20261201173658';
+import { state } from './app.js?v=20261201192615';
+import { render } from './render.js?v=20261201192615';
+import { showToast } from './api.js?v=20261201192615';
+import { esc, jsArg } from './utils.js?v=20261201192615';
+import { STAGES, stageLabel, findCandidate, applyMove } from './hiring.js?v=20261201192615';
+import { STAGE_EMAILS, REJECT_STAGE, openEmailBox } from './hiring-email-box.js?v=20261201192615';
+import { REASONS, openReasonBox } from './hiring-reasons.js?v=20261201192615';
 
 const _selected = new Set();
 
@@ -45,6 +46,7 @@ async function bulkMove(stage) {
   const ids = [..._selected];
   // Ticks stay until the email box is confirmed, so Cancel doesn't lose them.
   if (STAGE_EMAILS[stage] && state.hiringKind === 'applicant') { openEmailBox(ids, stage, () => _selected.clear()); return; }
+  if (REASONS[stage] && state.hiringKind === 'applicant') { openReasonBox(ids, stage, () => _selected.clear()); return; }
   _selected.clear();
   render();
   const people = ids.map(findCandidate).filter(c => c && c.stage !== stage);

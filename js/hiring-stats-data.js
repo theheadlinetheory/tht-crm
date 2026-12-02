@@ -15,7 +15,7 @@
 // Imports nothing browser-side (channelOf is passed in) so
 // hiring-stats-data.test.mjs can pin it with node:test.
 // ═══════════════════════════════════════════════════════════
-import { mondayOf, monthOf, weekLabel, monthLabel } from './funnel-trend-group.js?v=20261201173658';
+import { mondayOf, monthOf, weekLabel, monthLabel } from './funnel-trend-group.js?v=20261201192615';
 
 export const FUNNEL = ['Applied', 'Shortlist', 'Invited', 'Interview Booked', 'Interviewed', 'Ready to Hire', 'Hired'];
 const RANK = Object.fromEntries(FUNNEL.map((s, i) => [s, i]));
@@ -38,6 +38,9 @@ const FIELD_RANK = [
 // Where people leave the funnel; counted by current stage.
 export const OUTCOMES = ['Not a Fit', 'Backup', 'No Response', 'No Show', 'Declined'];
 export const VERDICTS = ['Hire', 'Maybe', 'No'];
+// Why people leave (hiring-reasons.js): who is in the stage now, by its reason column.
+export const UNRECORDED = 'Unrecorded';
+const REASON_COLUMNS = { Declined: 'decline_reason', 'Not a Fit': 'reject_reason' };
 export const RANGES = [{ key: '30', label: 'Last 30 days', days: 30 }, { key: '90', label: 'Last 90 days', days: 90 }, { key: 'all', label: 'All time', days: null }];
 const DAY_MS = 864e5;
 
@@ -117,6 +120,17 @@ function periods(people, startMs, nowMs, gran) {
   return [...buckets.values()];
 }
 
+// People in `stage` now, grouped by reason, biggest first; Unrecorded (rows from
+// before reasons were tracked, 2026-12-01) always last.
+export function reasonBreakdown(people, stage) {
+  const here = people.filter((p) => p.c.stage === stage);
+  const counts = new Map();
+  here.forEach((p) => { const r = p.c[REASON_COLUMNS[stage]] || UNRECORDED; counts.set(r, (counts.get(r) || 0) + 1); });
+  const rows = [...counts].map(([reason, count]) => ({ reason, count, share: count / here.length }))
+    .sort((a, b) => (a.reason === UNRECORDED) - (b.reason === UNRECORDED) || b.count - a.count);
+  return { total: here.length, rows };
+}
+
 /**
  * Everything the Stats view shows, for applicants who applied in the range.
  * days = 30 / 90 / null (all time); now = ms; channelOf(c) = the card's channel
@@ -145,5 +159,7 @@ export function computeHiringStats(candidates, stageRows, { days, now, channelOf
     periods: periods(people, Math.max(startMs, firstMs), now, gran), // no empty weeks before the first applicant ever
     outcomes: OUTCOMES.map((stage) => ({ stage, count: people.filter((p) => p.c.stage === stage).length })),
     rejectionEmails: people.filter((p) => p.c.rejection_sent_at).length,
+    declineReasons: reasonBreakdown(people, 'Declined'),
+    rejectReasons: reasonBreakdown(people, 'Not a Fit'),
   };
 }

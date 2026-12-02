@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { furthestRank, computeHiringStats, median, FUNNEL } from './hiring-stats-data.js';
+import { furthestRank, computeHiringStats, median, FUNNEL, UNRECORDED } from './hiring-stats-data.js';
 
 const NOW = Date.parse('2026-12-01T12:00:00Z');
 const R = Object.fromEntries(FUNNEL.map((s, i) => [s, i]));
@@ -61,4 +61,21 @@ test('weekly buckets cover the whole range including empty weeks; all time goes 
   const all = computeHiringStats(cands, [], { days: null, now: NOW, channelOf });
   assert.equal(all.gran, 'month');
   assert.deepEqual(all.periods.map(p => [p.key, p.total]), [['2026-10', 1], ['2026-11', 2], ['2026-12', 0]]);
+});
+
+test('reason breakdowns: current stage only, range-bound, Unrecorded last', () => {
+  const cands = [
+    app({ stage: 'Not a Fit', reject_reason: 'English / communication' }),
+    app({ stage: 'Not a Fit', reject_reason: 'English / communication' }),
+    app({ stage: 'Not a Fit' }),
+    app({ stage: 'Not a Fit', reject_reason: 'Other' }),
+    app({ stage: 'Shortlist', reject_reason: 'Other' }), // revived: not counted
+    app({ stage: 'Declined', decline_reason: 'Found another job' }),
+    app({ stage: 'Declined', decline_reason: 'Found another job', applied_at: '2026-09-01T00:00:00Z' }), // out of range
+  ];
+  const s = computeHiringStats(cands, [], { days: 30, now: NOW, channelOf });
+  assert.deepEqual(s.rejectReasons.rows.map(r => [r.reason, r.count]), [['English / communication', 2], ['Other', 1], [UNRECORDED, 1]]);
+  assert.equal(s.rejectReasons.total, 4);
+  assert.equal(s.rejectReasons.rows[0].share, 0.5);
+  assert.deepEqual(s.declineReasons, { total: 1, rows: [{ reason: 'Found another job', count: 1, share: 1 }] });
 });

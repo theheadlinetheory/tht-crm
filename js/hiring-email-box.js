@@ -5,13 +5,16 @@
 // and each person's own message, already greeting them by first name, so a wrong
 // name or anything else can be fixed in place. Confirm moves them and sends each their copy via
 // the stage's edge function. Never twice: invite_sent_at / rejection_sent_at.
+// Not a Fit always opens it, even when no email is owed, because the move needs
+// a reason (hiring-reasons.js). The reason is saved on the card only, never in the email.
 // ═══════════════════════════════════════════════════════════
-import { render } from './render.js?v=20261201173658';
-import { supabase } from './supabase-client.js?v=20261201173658';
-import { showToast } from './api.js?v=20261201173658';
-import { esc, escAttr, jsArg } from './utils.js?v=20261201173658';
-import { findCandidate, applyMove } from './hiring.js?v=20261201173658';
-import { addHiringActivity } from './hiring-activity.js?v=20261201173658';
+import { render } from './render.js?v=20261201192615';
+import { supabase } from './supabase-client.js?v=20261201192615';
+import { showToast } from './api.js?v=20261201192615';
+import { esc, escAttr, jsArg } from './utils.js?v=20261201192615';
+import { findCandidate, applyMove } from './hiring.js?v=20261201192615';
+import { addHiringActivity } from './hiring-activity.js?v=20261201192615';
+import { REASONS, needsReason, newReasonDraft, reasonMove, reasonPickerHtml } from './hiring-reasons.js?v=20261201192615';
 
 export const REJECT_STAGE = 'Not a Fit';
 const TOKEN = '{first_name}';
@@ -28,15 +31,15 @@ const INPUT = 'width:100%;padding:7px 9px;border:1px solid var(--border);border-
 const firstName = (full) => { const p = String(full || '').trim().split(/\s+/); return p.find(x => x.replace('.', '').length > 1) || p[0] || 'there'; };
 
 const owes = (c, stage) => c.kind === 'applicant' && !!STAGE_EMAILS[stage] && !!c.email && !c[STAGE_EMAILS[stage].column];
-export const needsEmailPrompt = (c, stage) => owes(c, stage);
+export const needsEmailPrompt = (c, stage) => owes(c, stage) || (needsReason(c, stage) && !!STAGE_EMAILS[stage]);
 
-// { stage, onConfirm, ids, send, bodies: {id: message}, subject, error, loaded }
+// { stage, onConfirm, ids, send, bodies: {id: message}, subject, error, loaded, draft: reason draft or null }
 let _box = null;
 
 export async function openEmailBox(ids, stage, onConfirm = null) {
   const people = ids.map(findCandidate).filter(Boolean);
   const emailed = people.filter(c => owes(c, stage));
-  _box = { stage, onConfirm, ids: people.map(c => c.id), send: emailed.length > 0, bodies: {}, subject: '', error: '', loaded: false };
+  _box = { stage, onConfirm, ids: people.map(c => c.id), send: emailed.length > 0, bodies: {}, subject: '', error: '', loaded: false, draft: REASONS[stage] ? newReasonDraft() : null };
   for (const c of emailed) _box.bodies[c.id] = '';
   render();
   if (!emailed.length) return;
@@ -61,7 +64,7 @@ async function sendOne(c, cfg, subject, body) {
 
 async function confirmBox() {
   const box = _box;
-  if (!box || (box.send && !box.loaded)) return;
+  if (!box || (box.send && !box.loaded) || reasonMissing(box)) return;
   _box = null;
   box.onConfirm?.();
   render();
@@ -69,12 +72,16 @@ async function confirmBox() {
   let sent = 0;
   const people = box.ids.map(findCandidate).filter(Boolean);
   for (const c of people) {
-    if (c.stage !== box.stage) await applyMove(c, box.stage);
+    if (c.stage !== box.stage) await applyMove(c, box.stage, box.draft && reasonMove(box.stage, box.draft));
     if (box.send && c.id in box.bodies && await sendOne(c, cfg, box.subject, box.bodies[c.id])) sent++;
   }
   showToast(box.send ? `${cfg.sentLabel} to ${sent} of ${Object.keys(box.bodies).length}` : `Moved ${people.length}`, 'success');
   render();
 }
+
+// Anyone actually moving into a reason stage needs a reason (one for the whole selection).
+const movingCount = (box) => box.ids.map(findCandidate).filter(c => c && c.stage !== box.stage).length;
+const reasonMissing = (box) => !!box.draft && movingCount(box) > 0 && !box.draft.reason;
 
 // One message per person, already addressed to them, edited in place.
 function messagesHtml(many) {
@@ -101,7 +108,7 @@ export function renderEmailBox() {
   if (!_box) return '';
   const cfg = STAGE_EMAILS[_box.stage];
   const people = _box.ids.map(findCandidate).filter(Boolean);
-  const moving = people.filter(c => c.stage !== _box.stage).length;
+  const moving = movingCount(_box);
   const owed = Object.keys(_box.bodies).length;
   const who = people.length === 1 ? esc(people[0].name || people[0].email) : `${people.length} people`;
   const already = people.length - owed;
@@ -111,6 +118,7 @@ export function renderEmailBox() {
       <div class="modal-header"><h3>${moving ? `Move ${who} to ${esc(_box.stage)}` : `Email ${who}`}</h3>
         <button class="modal-close" onclick="hiringEmailCancel()">×</button></div>
       <div class="modal-body" style="font-size:13px">
+        ${_box.draft && moving ? reasonPickerHtml(_box.stage, _box.draft, 'hiringEmailReason') : ''}
         ${owed ? `<label style="display:flex;gap:8px;align-items:center;font-weight:700;margin-bottom:10px;cursor:pointer">
           <input type="checkbox" ${_box.send ? 'checked' : ''} onchange="hiringEmailToggle(this.checked)" style="width:16px;height:16px">
           Send ${cfg.label}${owed > 1 ? ` to ${owed} people` : ''}</label>` : `<div style="color:var(--text-muted)">Nobody here is owed the ${cfg.label} (already sent, or no email).</div>`}
@@ -119,7 +127,7 @@ export function renderEmailBox() {
       </div>
       <div class="modal-footer"><span></span><div style="display:flex;gap:8px">
         <button class="btn" style="background:#f9fafb;color:#6b7280;border:1px solid #e5e7eb" onclick="hiringEmailCancel()">Cancel</button>
-        <button class="btn btn-primary" ${(_box.send && !_box.loaded) || (!moving && !_box.send) ? 'disabled' : ''} onclick="hiringEmailConfirm()">${action}</button>
+        <button class="btn btn-primary" ${(_box.send && !_box.loaded) || (!moving && !_box.send) || reasonMissing(_box) ? 'disabled' : ''} onclick="hiringEmailConfirm()">${action}</button>
       </div></div>
     </div>
   </div>`;
@@ -138,6 +146,7 @@ export function emailStatusHtml(c) {
 // ─── Handlers. Typing never re-renders, so the cursor stays put. ───
 window.hiringEmailBody = (id, v) => { if (_box) _box.bodies[id] = v; };
 window.hiringEmailField = (key, v) => { if (_box) _box[key] = v; };
+window.hiringEmailReason = (key, v) => { if (!_box?.draft) return; _box.draft[key] = v; if (key === 'reason') render(); };
 window.hiringEmailToggle = (on) => { if (_box) { _box.send = on; render(); } };
 window.hiringEmailCancel = () => { _box = null; render(); };
 window.hiringEmailConfirm = () => confirmBox();

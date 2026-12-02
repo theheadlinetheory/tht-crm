@@ -18,22 +18,23 @@
 // red count on the Hiring tab (hiring-unread.js). The detail modal, timeline
 // and follow-ups live in hiring-modal.js / hiring-activity.js.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261201173658';
-import { render } from './render.js?v=20261201173658';
-import { supabase } from './supabase-client.js?v=20261201173658';
-import { showToast } from './api.js?v=20261201173658';
-import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261201173658';
-import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261201173658';
-import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261201173658';
-import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261201173658';
-import { onHiringChange } from './hiring-unread.js?v=20261201173658';
-import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261201173658';
-import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261201173658';
-import { genderMarkHtml } from './hiring-gender.js?v=20261201173658';
-import { videoButtonHtml } from './hiring-video.js?v=20261201173658';
-import { renderHiringList } from './hiring-list.js?v=20261201173658';
-import { renderHiringStats } from './hiring-stats.js?v=20261201173658';
-import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, noShowTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261201173658';
+import { state } from './app.js?v=20261201192615';
+import { render } from './render.js?v=20261201192615';
+import { supabase } from './supabase-client.js?v=20261201192615';
+import { showToast } from './api.js?v=20261201192615';
+import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261201192615';
+import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261201192615';
+import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261201192615';
+import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261201192615';
+import { onHiringChange } from './hiring-unread.js?v=20261201192615';
+import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261201192615';
+import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261201192615';
+import { genderMarkHtml } from './hiring-gender.js?v=20261201192615';
+import { videoButtonHtml } from './hiring-video.js?v=20261201192615';
+import { renderHiringList } from './hiring-list.js?v=20261201192615';
+import { renderHiringStats } from './hiring-stats.js?v=20261201192615';
+import { needsReason, openReasonBox, renderReasonBox } from './hiring-reasons.js?v=20261201192615';
+import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, noShowTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261201192615';
 
 // Applicants want a job with us; partners are companies that hire (recruiting
 // partners who could send us candidates). Each gets its own board.
@@ -316,7 +317,7 @@ export function renderHiring() {
   const list = visibleCandidates();
   pruneTicks(list);
   const top = toolbarHtml(list.length) + archiveBannerHtml() + bulkBarHtml();
-  const overlays = renderHiringModal() + renderEmailBox() + renderScorecardBox();
+  const overlays = renderHiringModal() + renderEmailBox() + renderScorecardBox() + renderReasonBox();
   if (state.hiringView === 'list' || state.hiringShowArchived) return top + renderHiringList(list) + overlays;
   let html = top + '<div class="board">';
   for (const stage of STAGES[state.hiringKind]) {
@@ -350,14 +351,16 @@ export async function moveCandidate(id, stage) {
   if (!c || c.stage === stage) return;
   if (needsEmailPrompt(c, stage)) { openEmailBox([id], stage); return; }
   if (needsScorecard(c, stage)) { openScorecard(id, stage); return; }
+  if (needsReason(c, stage)) { openReasonBox([id], stage); return; }
   await applyMove(c, stage);
 }
 
 export const NO_SHOW_STAGE = 'No Show';
 
-export async function applyMove(c, stage) {
-  const ok = await saveFields(c, { stage, ...(stage === NO_SHOW_STAGE && { no_shows: (c.no_shows || 0) + 1 }) });
-  if (ok) addHiringActivity(c.id, { type: 'stage', body: stage }).then(() => render());
+// why = { fields, logged } from hiring-reasons.js reasonMove(), for Declined / Not a Fit.
+export async function applyMove(c, stage, why = null) {
+  const ok = await saveFields(c, { stage, ...why?.fields, ...(stage === NO_SHOW_STAGE && { no_shows: (c.no_shows || 0) + 1 }) });
+  if (ok) addHiringActivity(c.id, { type: 'stage', body: stage, ...(why && { reason: why.logged }) }).then(() => render());
 }
 
 window.hiringDragStart = (id) => { state.hiringDragId = id; };

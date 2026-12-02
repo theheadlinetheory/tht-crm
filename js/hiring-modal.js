@@ -6,20 +6,21 @@
 // Every text field is state-backed (state.hiringDraft) because render()
 // rebuilds #app. Clicking outside, ✕ and Close all save pending edits.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261201173658';
-import { render } from './render.js?v=20261201173658';
-import { showToast } from './api.js?v=20261201173658';
-import { esc, str, svgIcon, fmtTimestamp, getToday, jsArg } from './utils.js?v=20261201173658';
-import { STAGES, CONTACT_TYPES, stageLabel, replyText, findCandidate, saveFields, moveCandidate, toggleStar } from './hiring.js?v=20261201173658';
-import { activitiesFor, loadActivities, addHiringActivity, updateHiringActivity, deleteHiringActivity, findActivity } from './hiring-activity.js?v=20261201173658';
-import { genderSelectHtml } from './hiring-gender.js?v=20261201173658';
-import { candidateChannel, channelSelectHtml } from './hiring-channel.js?v=20261201173658';
-import { refreshHiringUnread } from './hiring-unread.js?v=20261201173658';
-import { emailStatusHtml } from './hiring-email-box.js?v=20261201173658';
-import { videoButtonHtml } from './hiring-video.js?v=20261201173658';
-import { whatsappUrl } from './hiring-list.js?v=20261201173658';
-import { scorecardSectionHtml } from './hiring-scorecard.js?v=20261201173658';
-import { renderCandidateGmail } from './gmail-threads.js?v=20261201173658';
+import { state } from './app.js?v=20261201192615';
+import { render } from './render.js?v=20261201192615';
+import { showToast } from './api.js?v=20261201192615';
+import { esc, str, svgIcon, fmtTimestamp, getToday, jsArg } from './utils.js?v=20261201192615';
+import { STAGES, CONTACT_TYPES, stageLabel, replyText, findCandidate, saveFields, moveCandidate, toggleStar } from './hiring.js?v=20261201192615';
+import { activitiesFor, loadActivities, addHiringActivity, updateHiringActivity, deleteHiringActivity, findActivity } from './hiring-activity.js?v=20261201192615';
+import { genderSelectHtml } from './hiring-gender.js?v=20261201192615';
+import { candidateChannel, channelSelectHtml } from './hiring-channel.js?v=20261201192615';
+import { refreshHiringUnread } from './hiring-unread.js?v=20261201192615';
+import { emailStatusHtml } from './hiring-email-box.js?v=20261201192615';
+import { videoButtonHtml } from './hiring-video.js?v=20261201192615';
+import { whatsappUrl } from './hiring-list.js?v=20261201192615';
+import { scorecardSectionHtml } from './hiring-scorecard.js?v=20261201192615';
+import { reasonSectionHtml } from './hiring-reasons.js?v=20261201192615';
+import { renderCandidateGmail } from './gmail-threads.js?v=20261201192615';
 
 const LINK_STYLE = 'color:var(--purple);word-break:break-all';
 const INPUT_STYLE = 'padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)';
@@ -198,7 +199,7 @@ const ENTRY_LABEL = {
 // Newest first. Follow-ups appear once done; the card's arrival anchors the end.
 function timelineEvents(c, rows) {
   const events = rows.filter(a => a.type !== 'followup' || a.done_at)
-    .map(a => ({ at: a.type === 'followup' ? a.done_at : a.created_at, label: ENTRY_LABEL[a.type](a), body: ['stage', 'followup'].includes(a.type) ? '' : replyText(a.body) }));
+    .map(a => ({ at: a.type === 'followup' ? a.done_at : a.created_at, label: ENTRY_LABEL[a.type](a), body: a.type === 'stage' ? str(a.reason) : a.type === 'followup' ? '' : replyText(a.body) }));
   events.push({ at: c.applied_at || c.created_at, label: c.kind === 'applicant' ? '📋 Applied' : '🆕 Card created', body: '' });
   return events.sort((a, b) => new Date(b.at) - new Date(a.at));
 }
@@ -240,6 +241,7 @@ export function renderHiringModal() {
         ${fieldsHtml(c, d)}
         ${controlsHtml(c)}
         ${scorecardSectionHtml(c)}
+        ${reasonSectionHtml(c, d)}
         ${renderCandidateGmail(c, render)}
         ${rows ? followUpsHtml(c, d, rows) + timelineHtml(c, d, rows) : `<div style="${SECTION_STYLE};color:var(--text-muted)">Loading timeline…</div>`}
         ${answersHtml(c)}
