@@ -2,40 +2,40 @@
 // RENDER — Main render loop, refreshModal, list view
 // ═══════════════════════════════════════════════════════════
 
-import { state, savedScrollLeft, setSavedScrollLeft } from './app.js?v=20261202140946';
-import { ACQUISITION_STAGES, NURTURE_STAGES, ACTIVITY_ICONS, DEAL_VERTICALS, detectCountry } from './config.js?v=20261202140946';
-import { esc, escAttr, svgIcon, getToday, fmtDate, fmtTime12, str, stripHtml, jsArg } from './utils.js?v=20261202140946';
-import { isAdmin, isEmployee, isSdr, currentUser, renderUserMenu, getOwnerForDeal, getOwnerNameForDeal, loadAssignableUsers } from './auth.js?v=20261202140946';
-import { initialSync as syncFromSheet } from './api.js?v=20261202140946';
-import { getStages, getPipelineDeals, getVisiblePipelinesWithArchive, globalSearch, clearSearch, getActivityBadge } from './search.js?v=20261202140946';
-import { openDeal, openNewDeal, showDeleteZone, hideDeleteZone, doLostDrop, doWonDrop, renderDealModal, renderNewDealModal, renderAddClientModal, toggleBadgeDropdown } from './deal-modal.js?v=20261202140946';
-import { renderOverdueBanner, renderBookedMeetingsBanner, leadAgeBadge } from './activities.js?v=20261202140946';
-import { upcomingClientAppointments } from './deal-appointment.js?v=20261202140946';
-import { renderDashboard } from './dashboard.js?v=20261202140946';
-import { loadFunnel, renderFunnel } from './funnel.js?v=20261202140946';
-import { journeyCell, loadArchive, renderArchiveTab, toggleViewMode, updateArchiveStatus, restoreFromArchive } from './archive.js?v=20261202140946';
-import { journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20261202140946';
-import { toggleBulkMode, bulkMoveStage, bulkSelectAll, bulkArchive, bulkAddActivity, toggleBulkSelect } from './deals.js?v=20261202140946';
-import { openSettings } from './settings.js?v=20261202140946';
-import { serviceAreaResults } from './maps.js?v=20261202140946';
-import { lookupClientInfo, isRetainerClient, deriveTimezone } from './client-info.js?v=20261202140946';
-import { openClientInfoPanel } from './client-panel.js?v=20261202140946';
-import { openCalendlyEmbed, removeAppointment, addManualAppointment } from './calendly.js?v=20261202140946';
-import { capturePreserve, restorePreserve } from './render-preserve.js?v=20261202140946';
-import { doDragOver, doDragLeave, clearAllDragOver, doDrop } from './deals.js?v=20261202140946';
-import { loadDiscoOutcomes, renderDiscoOutcomeBanner } from './disco-outcome.js?v=20261202140946';
-import { renderDueTodayBanner, renderNurtureDropdown, renderNurtureTab, renderNurtureEntryModal, renderReactivateModal, renderSnoozeModal, loadNurtureData, clearNurtureDraft } from './rerun.js?v=20261202140946';
-import { renderDemoTracker } from './demo-tracker.js?v=20261202140946';
-import { renderColdCallingHeader, renderColdCallingView, coldCallColumnMeta, coldCallCardTag } from './cold-calling-tab.js?v=20261202140946';
-import { renderRenewals } from './renewals.js?v=20261202140946';
-import { renderRenewalPipeline, renderRenewalsSubTabs } from './renewal-pipeline.js?v=20261202140946';
-import { renderHiring } from './hiring.js?v=20261202140946';
-import { hiringNavBubbleHtml } from './hiring-unread.js?v=20261202140946';
+import { state, savedScrollLeft, setSavedScrollLeft } from './app.js?v=20261202144030';
+import { ACQUISITION_STAGES, NURTURE_STAGES, ACTIVITY_ICONS, DEAL_VERTICALS, detectCountry } from './config.js?v=20261202144030';
+import { esc, escAttr, svgIcon, getToday, fmtDate, fmtTime12, str, stripHtml, jsArg } from './utils.js?v=20261202144030';
+import { isAdmin, isEmployee, isSdr, currentUser, renderUserMenu, getOwnerForDeal, getOwnerNameForDeal, loadAssignableUsers } from './auth.js?v=20261202144030';
+import { initialSync as syncFromSheet } from './api.js?v=20261202144030';
+import { getStages, getPipelineDeals, getVisiblePipelinesWithArchive, globalSearch, clearSearch, getActivityBadge } from './search.js?v=20261202144030';
+import { openDeal, openNewDeal, showDeleteZone, hideDeleteZone, doLostDrop, doWonDrop, renderDealModal, renderNewDealModal, renderAddClientModal, toggleBadgeDropdown } from './deal-modal.js?v=20261202144030';
+import { renderOverdueBanner, renderBookedMeetingsBanner, leadAgeBadge } from './activities.js?v=20261202144030';
+import { upcomingClientAppointments } from './deal-appointment.js?v=20261202144030';
+import { renderDashboard } from './dashboard.js?v=20261202144030';
+import { loadFunnel, renderFunnel } from './funnel.js?v=20261202144030';
+import { journeyCell, loadArchive, renderArchiveTab, toggleViewMode, updateArchiveStatus, restoreFromArchive } from './archive.js?v=20261202144030';
+import { journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20261202144030';
+import { toggleBulkMode, bulkMoveStage, bulkSelectAll, bulkArchive, bulkAddActivity, toggleBulkSelect } from './deals.js?v=20261202144030';
+import { openSettings } from './settings.js?v=20261202144030';
+import { serviceAreaResults } from './maps.js?v=20261202144030';
+import { lookupClientInfo, isRetainerClient, deriveTimezone } from './client-info.js?v=20261202144030';
+import { openClientInfoPanel } from './client-panel.js?v=20261202144030';
+import { openCalendlyEmbed, removeAppointment, addManualAppointment } from './calendly.js?v=20261202144030';
+import { capturePreserve, restorePreserve } from './render-preserve.js?v=20261202144030';
+import { doDragOver, doDragLeave, clearAllDragOver, doDrop } from './deals.js?v=20261202144030';
+import { loadDiscoOutcomes, renderDiscoOutcomeBanner } from './disco-outcome.js?v=20261202144030';
+import { renderDueTodayBanner, renderNurtureDropdown, renderNurtureTab, renderNurtureEntryModal, renderReactivateModal, renderSnoozeModal, loadNurtureData, clearNurtureDraft } from './rerun.js?v=20261202144030';
+import { renderDemoTracker } from './demo-tracker.js?v=20261202144030';
+import { renderColdCallingHeader, renderColdCallingView, coldCallColumnMeta, coldCallCardTag } from './cold-calling-tab.js?v=20261202144030';
+import { renderRenewals } from './renewals.js?v=20261202144030';
+import { renderRenewalPipeline, renderRenewalsSubTabs } from './renewal-pipeline.js?v=20261202144030';
+import { renderHiring } from './hiring.js?v=20261202144030';
+import { hiringNavBubbleHtml } from './hiring-unread.js?v=20261202144030';
 
 const CFO_HUB_URL = 'https://theheadlinetheory.github.io/tht-payroll-site/#cfo';
-import { multiFilterDropdown } from './html-helpers.js?v=20261202140946';
-import { isAimfoxDeal } from './aimfox.js?v=20261202140946';
-import { ACQUISITION_CHANNELS, channelCardBadge } from './acquisition-channel.js?v=20261202140946';
+import { multiFilterDropdown } from './html-helpers.js?v=20261202144030';
+import { isAimfoxDeal } from './aimfox.js?v=20261202144030';
+import { ACQUISITION_CHANNELS, channelCardBadge } from './acquisition-channel.js?v=20261202144030';
 
 // ─── Multi-select filter toggle (used by multiFilterDropdown options) ───
 function toggleMultiFilter(key,value){
@@ -507,7 +507,7 @@ function renderInternal(){
         html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading analysis...</div>';
         if(!window._analysisLoading){
           window._analysisLoading=true;
-          import('./analysis.js?v=20261202140946').then(m=>{ window._analysisModule=m; render(); }).catch(()=>{ window._analysisLoading=false; });
+          import('./analysis.js?v=20261202144030').then(m=>{ window._analysisModule=m; render(); }).catch(()=>{ window._analysisLoading=false; });
         }
       }
       // The grid is long and wide, and every render replaces the DOM wholesale.
@@ -533,7 +533,7 @@ function renderInternal(){
         html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading check-ins...</div>';
         if(!window._checkinsLoading){
           window._checkinsLoading=true;
-          import('./checkins.js?v=20261202140946').then(m=>{ window._checkinsModule=m; render(); }).catch(()=>{ window._checkinsLoading=false; });
+          import('./checkins.js?v=20261202144030').then(m=>{ window._checkinsModule=m; render(); }).catch(()=>{ window._checkinsLoading=false; });
         }
       }
       if(state.selectedDeal) html+=renderDealModal(state.selectedDeal);
@@ -551,7 +551,7 @@ function renderInternal(){
         html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading weekly updates...</div>';
         if(!window._weeklyLoading){
           window._weeklyLoading=true;
-          import('./weekly-updates.js?v=20261202140946').then(m=>{ window._weeklyModule=m; render(); }).catch(()=>{ window._weeklyLoading=false; });
+          import('./weekly-updates.js?v=20261202144030').then(m=>{ window._weeklyModule=m; render(); }).catch(()=>{ window._weeklyLoading=false; });
         }
       }
       app.innerHTML=html;
@@ -578,11 +578,11 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading trends...</div>';
           if(!window._trendsLoading){
             window._trendsLoading=true;
-            import('./trends.js?v=20261202140946').then(m=>{ window._trendsModule=m; render(); }).catch(()=>{ window._trendsLoading=false; });
+            import('./trends.js?v=20261202144030').then(m=>{ window._trendsModule=m; render(); }).catch(()=>{ window._trendsLoading=false; });
           }
           if(!state.trackerLoaded && !window._trackerLoading){
             window._trackerLoading=true;
-            import('./lead-tracker.js?v=20261202140946').then(m=>{
+            import('./lead-tracker.js?v=20261202144030').then(m=>{
               window._trackerModule=m;
               m.loadTrackerEntries().then(()=>render()).catch(()=>render());
             }).catch(()=>{ window._trackerLoading=false; });
@@ -595,7 +595,7 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading passed-off leads...</div>';
           if(!window._passedOffLoading){
             window._passedOffLoading=true;
-            import('./passed-off.js?v=20261202140946').then(m=>{ window._passedOffModule=m; render(); }).catch(()=>{ window._passedOffLoading=false; });
+            import('./passed-off.js?v=20261202144030').then(m=>{ window._passedOffModule=m; render(); }).catch(()=>{ window._passedOffLoading=false; });
           }
         }
       } else if(state.trackerView==='passoffs'){
@@ -605,7 +605,7 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading retainer leads...</div>';
           if(!window._passOffsLoading){
             window._passOffsLoading=true;
-            import('./pass-offs.js?v=20261202140946').then(m=>{ window._passOffsModule=m; render(); }).catch(()=>{ window._passOffsLoading=false; });
+            import('./pass-offs.js?v=20261202144030').then(m=>{ window._passOffsModule=m; render(); }).catch(()=>{ window._passOffsLoading=false; });
           }
         }
       } else {
@@ -615,14 +615,14 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading tracker...</div>';
           if(!window._trackerLoading){
             window._trackerLoading=true;
-            import('./lead-tracker.js?v=20261202140946').then(m=>{
+            import('./lead-tracker.js?v=20261202144030').then(m=>{
               window._trackerModule=m;
               if(!state.trackerLoaded){ m.loadTrackerEntries().then(()=>render()).catch(()=>render()); }
               else render();
             }).catch(()=>{ window._trackerLoading=false; });
             if(!window._invoiceLoading){
               window._invoiceLoading=true;
-              import('./invoice.js?v=20261202140946').then(m=>{ window._invoiceModule=m; }).catch(()=>{ window._invoiceLoading=false; });
+              import('./invoice.js?v=20261202144030').then(m=>{ window._invoiceModule=m; }).catch(()=>{ window._invoiceLoading=false; });
             }
           }
         }
@@ -630,7 +630,7 @@ function renderInternal(){
           html+=window._invoiceModule.renderInvoiceModal();
         } else if(state.invoiceModal && !window._invoiceLoading){
           window._invoiceLoading=true;
-          import('./invoice.js?v=20261202140946').then(m=>{ window._invoiceModule=m; render(); });
+          import('./invoice.js?v=20261202144030').then(m=>{ window._invoiceModule=m; render(); });
         }
       }
       html+=`</div>`; // close the --tracker-top wrapper
@@ -787,7 +787,7 @@ function renderInternal(){
       ondragover="event.preventDefault();event.dataTransfer.dropEffect='move';doDragOver(this)"
       ondragleave="doDragLeave(event,this)"
       ondrop="doDrop('${stageKey}')">
-      <div class="col-header" style="border-top-color:${stage.color}${(state.pipeline==='client_leads'||state.pipeline==='cold_calling')&&state.clients.some(c=>c.name===stage.label)?';cursor:pointer':''}" ${(state.pipeline==='client_leads'||state.pipeline==='cold_calling')&&state.clients.some(c=>c.name===stage.label)?`onclick="openClientInfoPanel(atob('${btoa(unescape(encodeURIComponent(stage.label)))}'),'${state.pipeline}')"`:''}>
+      <div class="col-header" style="border-top-color:${stage.color}${(state.pipeline==='client_leads'||state.pipeline==='cold_calling')&&state.clients.some(c=>c.name===(state.pipeline==='cold_calling'?stage.id:stage.label))?';cursor:pointer':''}" ${(state.pipeline==='client_leads'||state.pipeline==='cold_calling')&&state.clients.some(c=>c.name===(state.pipeline==='cold_calling'?stage.id:stage.label))?`onclick="openClientInfoPanel(atob('${btoa(unescape(encodeURIComponent((state.pipeline==='cold_calling'?stage.id:stage.label))))}'),'${state.pipeline}')"`:''}>
         <div>
           <div class="col-title">${esc(stage.label)}${(()=>{if(state.pipeline!=='client_leads') return '';const ci=lookupClientInfo(stage.label);return ci&&ci.timeZone?` <span style="font-size:10px;font-weight:600;color:#94a3b8;background:#f1f5f9;padding:1px 6px;border-radius:8px;letter-spacing:.3px;vertical-align:middle">${esc(ci.timeZone)}</span>`:''})()}</div>
           <div class="col-meta">${sd.length} lead${sd.length!==1?'s':''}${state.pipeline==='cold_calling'?coldCallColumnMeta(stage.id):''}${(()=>{if(state.pipeline!=='client_leads') return '';const _cl=state.clients.find(c=>c.name===stage.label);if(!_cl) return '';const contactFull=[str(_cl.contactFirstName).trim(),str(_cl.contactLastName).trim()].filter(Boolean).join(' ');const st=str(_cl.clientStanding).toLowerCase()||'neutral';const standingMap={happy:{color:'#22c55e',bg:'#f0fdf4',label:'Happy',rule:'Pass all tiers'},neutral:{color:'#eab308',bg:'#fefce8',label:'Neutral',rule:'A & B freely, limit C\'s'},unhappy:{color:'#ef4444',bg:'#fef2f2',label:'Unhappy',rule:'A & B only, hold C\'s'}};const s=standingMap[st];const _cph=str(_cl.clientPhone).trim();return (contactFull?` · <span style="font-size:10px;color:#64748b">${esc(contactFull)}</span>`:'')+(_cph?` <a href="tel:${esc(_cph.replace(/[^+0-9]/g,''))}" onclick="event.stopPropagation()" style="font-size:9px;color:#1d4ed8;background:#dbeafe;padding:1px 6px;border-radius:8px;text-decoration:none;font-weight:600;vertical-align:middle">${esc(_cph)}</a>`:'')+(s?` <span title="${s.rule}" style="font-size:9px;font-weight:700;color:${s.color};background:${s.bg};padding:1px 6px;border-radius:8px;letter-spacing:.3px;vertical-align:middle;cursor:help;border:1px solid ${s.color}33">${s.label}</span>`:'');})()}</div>

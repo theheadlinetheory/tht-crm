@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════
 // AIMFOX — LinkedIn-outreach cards (created by the aimfox-webhook edge fn)
 // ═══════════════════════════════════════════════════════════
-import { esc, escAttr, safeUrl } from './utils.js?v=20261202140946';
+import { esc, escAttr, safeUrl } from './utils.js?v=20261202144030';
 
 const LINKEDIN_BLUE = '#0a66c2';
 
