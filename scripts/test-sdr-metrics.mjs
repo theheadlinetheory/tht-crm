@@ -3,7 +3,7 @@
 // utilization, connects, bookings). Import-free module, so node drives it directly.
 // Run: node scripts/test-sdr-metrics.mjs
 import assert from 'node:assert/strict';
-import { etDay, dayStats, scorecard, GAP_MIN } from '../js/sdr-metrics.js';
+import { etDay, dayStats, scorecard, GAP_MIN, sessionsOf, callingNow, CALLING_NOW_MIN } from '../js/sdr-metrics.js';
 
 let passed = 0;
 const test = (name, fn) => {
@@ -132,6 +132,45 @@ test('a precomputed ET day on the call is used as-is (no per-render timezone wor
   const c = { ...call('10:00', 60, 'no_answer', 1, '2026-11-20'), day: '2026-11-19' };
   const [m] = scorecard({ calls: [c], seats: SEATS, bookings: [], from: '2026-11-19', to: '2026-11-19' });
   assert.equal(m.totals.dials, 1);
+});
+
+// ─── Sessions + calling now (Cold Calling strip and timeline, 2026-12-02) ───
+const k = (hhmm, kind = 'client', campaign = 'Woodys - Housing', durationS = 30) => ({ ...call(hhmm, durationS), kind, campaign });
+const at = (hhmm, day = '2026-11-20') => { const [h, m] = hhmm.split(':').map(Number); return Date.parse(`${day}T${String(h + 5).padStart(2, '0')}:${String(m).padStart(2, '0')}:00Z`); };
+
+test('sessionsOf: a gap over 15 min starts a new session', () => {
+  const s = sessionsOf([k('9:00'), k('9:05'), k('9:30')]);
+  assert.deepEqual(s.map((x) => x.dials), [2, 1]);
+  assert.equal(s[0].startMs, at('9:00'));
+  assert.equal(s[1].startMs, at('9:30'));
+});
+
+test('sessionsOf: a session takes the kind of most of its dials', () => {
+  const s = sessionsOf([k('9:00', 'acquisition'), k('9:02', 'acquisition'), k('9:04', 'client'), k('9:06', 'acquisition')]);
+  assert.equal(s.length, 1);
+  assert.equal(s[0].kind, 'acquisition');
+});
+
+test('callingNow: dialed within 5 min = calling, with the current session', () => {
+  assert.equal(CALLING_NOW_MIN, 5);
+  const calls = new Map([['Ioannis', [k('9:00', 'acquisition', 'Acquisition - DC'), k('9:30', 'acquisition', 'Acquisition - DC')]]]);
+  const [r] = callingNow(calls, at('9:34'));
+  assert.equal(r.calling, true);
+  assert.equal(r.sessionStartMs, at('9:30'));
+  assert.equal(r.sessionDials, 1);
+  assert.equal(r.lastCampaign, 'Acquisition - DC');
+  assert.equal(r.lastKind, 'acquisition');
+  assert.equal(callingNow(calls, at('9:36'))[0].calling, false);
+});
+
+test('callingNow: only agents who dialed today (ET); calling first, then latest dial', () => {
+  const calls = new Map([
+    ['Yesterday', [k('9:00', 'client', 'X', 30)].map((c) => ({ ...c, calledAt: '2026-11-19T15:00:00Z' }))],
+    ['Early', [k('8:00')]],
+    ['Late', [k('9:10')]],
+    ['Now', [k('9:58')]],
+  ]);
+  assert.deepEqual(callingNow(calls, at('10:00')).map((r) => r.agent), ['Now', 'Late', 'Early']);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

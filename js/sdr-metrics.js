@@ -24,27 +24,56 @@ const dayOf = (c) => c.day || etDay(c.calledAt);
 
 const ratio = (a, b) => (b ? a / b : 0);
 
-export function dayStats(calls) {
+/** Calls grouped into work sessions: a gap (next start − previous end) over GAP_MIN starts a new one.
+ *  Each session: { startMs, endMs, dials, kind } — kind = the kind ('client' / 'acquisition') of most of its dials. */
+export function sessionsOf(calls) {
   const sorted = calls.map((c) => ({ ...c, t: Date.parse(c.calledAt) })).sort((a, b) => a.t - b.t);
-  const breaks = { count: 0, minutes: 0, longestMin: 0 };
-  let activeMs = 0, stretchStart = null, stretchEnd = null;
+  const out = [];
+  let cur = null;
   for (const c of sorted) {
     const end = c.t + (c.durationS || 0) * 1000;
-    const gapMin = stretchEnd === null ? 0 : (c.t - stretchEnd) / MIN_MS;
-    if (stretchStart === null || gapMin > GAP_MIN) {
-      if (stretchStart !== null) {
-        activeMs += stretchEnd - stretchStart;
-        breaks.count++;
-        breaks.minutes += Math.round(gapMin);
-        breaks.longestMin = Math.max(breaks.longestMin, Math.round(gapMin));
-      }
-      stretchStart = c.t;
-      stretchEnd = end;
-    } else {
-      stretchEnd = Math.max(stretchEnd, end);
+    if (!cur || (c.t - cur.endMs) / MIN_MS > GAP_MIN) {
+      cur = { startMs: c.t, endMs: end, dials: 0, kinds: {}, last: c };
+      out.push(cur);
     }
+    cur.endMs = Math.max(cur.endMs, end);
+    cur.dials++;
+    cur.kinds[c.kind || 'client'] = (cur.kinds[c.kind || 'client'] || 0) + 1;
+    cur.last = c;
   }
-  if (stretchStart !== null) activeMs += stretchEnd - stretchStart;
+  return out.map(({ kinds, last, ...x }) => ({ ...x, kind: Object.entries(kinds).sort((a, b) => b[1] - a[1])[0][0], last }));
+}
+
+export const CALLING_NOW_MIN = 5;
+
+/** Who is calling now: per agent who dialed today (ET), calling = their last dial ended within CALLING_NOW_MIN.
+ *  callsByAgent: Map<agent, calls[]> (calls carry calledAt, durationS, kind, campaign). Calling first, then latest dial. */
+export function callingNow(callsByAgent, nowMs) {
+  const today = etDay(new Date(nowMs).toISOString());
+  const out = [];
+  for (const [agent, calls] of callsByAgent) {
+    const todays = calls.filter((c) => dayOf(c) === today);
+    if (!todays.length) continue;
+    const s = sessionsOf(todays);
+    const cur = s[s.length - 1];
+    out.push({
+      agent, calling: nowMs - cur.endMs <= CALLING_NOW_MIN * MIN_MS, lastMs: cur.endMs,
+      sessionStartMs: cur.startMs, sessionDials: cur.dials, lastCampaign: cur.last.campaign || '', lastKind: cur.last.kind || 'client',
+    });
+  }
+  return out.sort((a, b) => Number(b.calling) - Number(a.calling) || b.lastMs - a.lastMs);
+}
+
+export function dayStats(calls) {
+  const sorted = calls.map((c) => ({ ...c, t: Date.parse(c.calledAt) })).sort((a, b) => a.t - b.t);
+  const sessions = sessionsOf(calls);
+  const breaks = { count: sessions.length - (sessions.length ? 1 : 0), minutes: 0, longestMin: 0 };
+  for (let i = 1; i < sessions.length; i++) {
+    const gap = Math.round((sessions[i].startMs - sessions[i - 1].endMs) / MIN_MS);
+    breaks.minutes += gap;
+    breaks.longestMin = Math.max(breaks.longestMin, gap);
+  }
+  const activeMs = sessions.reduce((sum, x) => sum + (x.endMs - x.startMs), 0);
   return {
     dials: sorted.length,
     firstAt: sorted.length ? sorted[0].calledAt : null,
