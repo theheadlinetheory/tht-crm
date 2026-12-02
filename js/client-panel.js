@@ -25,20 +25,20 @@
 // mid-edit. Edits save straight to Supabase (debounced) and patch the affected
 // DOM nodes in place — the panel is never wholesale re-rendered while open.
 
-import { state } from './app.js?v=20261202155158';
-import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261202155158';
-import { isAdmin, isEmployee } from './auth.js?v=20261202155158';
-import { lookupClientInfo } from './client-info.js?v=20261202155158';
-import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261202155158';
-import { registerActions } from './delegate.js?v=20261202155158';
-import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261202155158';
-import { parseProperties, areaOf, clientPropertiesButtonHtml, copyBtn } from './client-properties.js?v=20261202155158';
-import { renderCallSheetLink } from './call-sheet.js?v=20261202155158';
-import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261202155158';
-import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261202155158';
-import { clientColdCallStatsHtml, clientUnderContractHtml } from './cold-calling-tab.js?v=20261202155158';
-import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261202155158';
-import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261202155158';
+import { state } from './app.js?v=20261202155426';
+import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261202155426';
+import { isAdmin, isEmployee } from './auth.js?v=20261202155426';
+import { lookupClientInfo } from './client-info.js?v=20261202155426';
+import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261202155426';
+import { registerActions } from './delegate.js?v=20261202155426';
+import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261202155426';
+import { parseProperties, areaOf, copyBtn } from './client-properties.js?v=20261202155426';
+import { renderCallSheetLink } from './call-sheet.js?v=20261202155426';
+import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261202155426';
+import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261202155426';
+import { clientColdCallStatsHtml, clientUnderContractHtml } from './cold-calling-tab.js?v=20261202155426';
+import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261202155426';
+import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261202155426';
 
 const OVERLAY_ID = 'client-info-overlay';
 const MAP_KEY = 'client-panel'; // activeMapInstances key for the panel's map (no deal behind it)
@@ -274,12 +274,6 @@ function saveField(field, text) {
   }, 600);
 }
 
-// Properties tab: opens the full list (Maps links, Copy, filter), as the deal-card button does.
-function propertiesButtonHtml(cl) {
-  const btn = clientPropertiesButtonHtml(cl);
-  return btn ? `<div id="cp-props-btn" style="margin-bottom:16px">${btn}</div>` : '';
-}
-
 // ─── Panel ───
 /** `mode` 'cold_calling' = opened from the Cold Calling board (see the header). */
 export function openClientInfoPanel(clientName, mode = 'client_leads') {
@@ -335,9 +329,9 @@ export function openClientInfoPanel(clientName, mode = 'client_leads') {
     contactHtml += `</div>`;
   }
 
-  // Cold Calling board: the deal card there no longer carries the client's contact chips or the Properties
-  // button (deal-modal.js, coldCallCardLayout), so the panel is the one place for them. Phone is click-to-call,
-  // and phone + email each get the Copy the chips had.
+  // Cold Calling board: the deal card there no longer carries the client's contact chips (deal-modal.js,
+  // coldCallCardLayout), so the panel is the one place for them: Client info tab, right under "Meets them".
+  // Phone is click-to-call, and phone + email each get the Copy the chips had.
   if (coldCalling) {
     const name = info.primaryContact || str(cl.contactFirstName).trim();
     const email = info.primaryEmail || str(cl.notifyEmails).split(',')[0].trim();
@@ -388,7 +382,7 @@ export function openClientInfoPanel(clientName, mode = 'client_leads') {
   if (coldCalling) {
     h += callCardHtml(cl, {
       editable: editableBlock, questions: questionsBlock, contact: contactHtml, map: mapHtml, serviceAreaLink,
-      billing: billingHtml, callSheetLink: renderCallSheetLink(cl), propertiesButton: propertiesButtonHtml(cl),
+      billing: billingHtml, callSheetLink: renderCallSheetLink(cl),
       stats: clientColdCallStatsHtml(clientName), underContract: clientUnderContractHtml(clientName), coldCalls: coldCallsSectionHtml(),
     });
     h += `</div></div></div>`;
@@ -500,8 +494,6 @@ registerActions({
     if (box) box.hidden = true;
     refreshField(field);
     if (field === 'call_important_info') syncImportantDot(currentClient());
-    const propsBtn = field === 'managedProperties' && document.getElementById('cp-props-btn');
-    if (propsBtn) propsBtn.innerHTML = clientPropertiesButtonHtml(currentClient()); // its count follows the list
   },
   cpUseAcqLocation(el) {
     const input = document.getElementById('cp-input-location');

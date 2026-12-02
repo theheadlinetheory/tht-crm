@@ -11,13 +11,13 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20261202155158';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261202155158';
-import { supabase } from './supabase-client.js?v=20261202155158';
-import { registerActions } from './delegate.js?v=20261202155158';
-import { lookupClientInfo } from './client-info.js?v=20261202155158';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261202155158';
-import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261202155158';
+import { state } from './app.js?v=20261202155426';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261202155426';
+import { supabase } from './supabase-client.js?v=20261202155426';
+import { registerActions } from './delegate.js?v=20261202155426';
+import { lookupClientInfo } from './client-info.js?v=20261202155426';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261202155426';
+import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261202155426';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
@@ -98,7 +98,7 @@ const fact = (label, value) => `<div style="font-size:13px;color:#334155;margin-
 
 /**
  * The tabbed body. `parts` comes from client-panel.js: editable(field, opts), questions, contact, stats, map,
- * coldCalls, callSheetLink, propertiesButton, serviceAreaLink, billing (the calendar has its own Calendar tab) (HTML strings or a function for editable blocks).
+ * coldCalls, callSheetLink, serviceAreaLink, billing (the calendar has its own Calendar tab) (HTML strings or a function for editable blocks).
  */
 export function callCardHtml(cl, parts) {
   _client = cl.name;
@@ -114,16 +114,16 @@ export function callCardHtml(cl, parts) {
     important: ed('call_important_info', cl, amber),
     map: parts.map + ed('call_coverage', cl, blue) + ed('serviceAreaCities', cl) + ed('call_areas_avoid', cl, red) + parts.serviceAreaLink,
     services: ed('services', cl, green) + ed('call_services_not', cl, red),
-    properties: (parts.propertiesButton || '') + ed('managedProperties', cl, teal) + ed('call_reference_note', cl),
+    properties: ed('managedProperties', cl, teal) + ed('call_reference_note', cl),
     questions: parts.questions,
     quick: ed('call_quick_lines', cl, green) + ed('warmCallNotesText', cl),
     want: ed('call_property_types_want', cl, green) + ed('call_property_types_avoid', cl, red) + ed('call_min_job_size', cl) + ed('call_do_not_call', cl, red),
     info: box(heading('On the call') + fact('You are', esc(`${CALLER}, ${displayName(cl)}`))
         + fact('Get before hanging up', esc(getBeforeHangingUp(cl).join(' · '))))
       + ed('call_booking_notes', cl)
-      + ed('call_display_name', cl) + ed('call_meets_lead', cl) + ed('call_shop', cl) + ed('location', cl) + '<div id="cp-loc-hint" style="margin:-12px 0 16px"></div>'
+      + ed('call_display_name', cl) + ed('call_meets_lead', cl) + parts.contact + ed('call_shop', cl) + ed('location', cl) + '<div id="cp-loc-hint" style="margin:-12px 0 16px"></div>'
       + ed('call_caller_id', cl) + ed('call_get_extra', cl) + ed('call_confirmation_email', cl)
-      + parts.contact + parts.callSheetLink + parts.billing,
+      + parts.callSheetLink + parts.billing,
     appointments: `<div id="cp-appts"><div style="font-size:12px;color:#94a3b8">Loading appointments…</div></div>`,
     // Ioannis, 2026-11-12: the open calendar gets its own tab, with nothing else in it.
     calendar: calendarHtml(cl),
@@ -340,6 +340,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20261202155158').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261202155426').then(m => m.openDeal(id));
   },
 });

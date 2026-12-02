@@ -16,12 +16,12 @@
 // The overlay is appended to <body>, NOT inside the deal modal, so a render()
 // while it is open cannot wipe it.
 
-import { state } from './app.js?v=20261202155158';
-import { esc, escAttr, str } from './utils.js?v=20261202155158';
-import { isAdmin, isEmployee } from './auth.js?v=20261202155158';
-import { sbUpdateClient } from './api.js?v=20261202155158';
-import { registerActions } from './delegate.js?v=20261202155158';
-import { findClientForDeal } from './client-info.js?v=20261202155158';
+import { state } from './app.js?v=20261202155426';
+import { esc, escAttr, str } from './utils.js?v=20261202155426';
+import { isAdmin, isEmployee } from './auth.js?v=20261202155426';
+import { sbUpdateClient } from './api.js?v=20261202155426';
+import { registerActions } from './delegate.js?v=20261202155426';
+import { findClientForDeal } from './client-info.js?v=20261202155426';
 
 const OVERLAY_ID = 'client-props-overlay';
 const HEADER_RE = /^(?!.*\d)(?=.*\b(property|name|site|building)\b)(?=.*\b(address|street|city)\b)/i;
@@ -84,22 +84,18 @@ export function propertyCount(client) {
 // ─── Deal-card button ───
 // Staff only — callers use it; a client user is looking at their own leads.
 export function renderClientPropertiesButton(deal) {
-  const btn = clientPropertiesButtonHtml(findClientForDeal(deal));
-  return btn ? '<div class="form-group form-span2" style="margin-top:0">' + btn + '</div>' : '';
-}
-
-/** The button alone. Also sits in the client panel's Properties tab (the cold-call deal card has no copy of it). */
-export function clientPropertiesButtonHtml(client) {
   if (!(isAdmin() || isEmployee())) return '';
+  const client = findClientForDeal(deal);
   if (!client) return '';
   const n = propertyCount(client);
   const style = n
     ? 'background:#0f766e;color:#fff;border-color:#0f766e'
     : 'background:#f9fafb;color:#6b7280;border-color:#d1d5db';
-  // Inline onclick, not data-action: the deal modal's .modal stops propagation, so a
-  // click inside it never reaches delegate.js's body listener (the button did nothing).
-  return '<button onclick="openClientProperties(\'' + escAttr(str(client.id)) + '\');event.stopPropagation()" class="imessage-btn" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;' + style + '">'
-    + '🏢 ' + esc(client.name) + '\'s Properties' + (n ? ' (' + n + ')' : ' — none on file') + '</button>';
+  return '<div class="form-group form-span2" style="margin-top:0">'
+    // Inline onclick, not data-action: the deal modal's .modal stops propagation, so a
+    // click inside it never reaches delegate.js's body listener (the button did nothing).
+    + '<button onclick="openClientProperties(\'' + escAttr(str(client.id)) + '\');event.stopPropagation()" class="imessage-btn" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;' + style + '">'
+    + '🏢 ' + esc(client.name) + '\'s Properties' + (n ? ' (' + n + ')' : ' — none on file') + '</button></div>';
 }
 
 // ─── Overlay ───
