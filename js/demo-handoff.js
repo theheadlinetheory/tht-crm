@@ -13,9 +13,9 @@
 // Staff only, never SDRs (RLS on demo_handoffs agrees). The panel's content lives in its own
 // container (#dh-<id>) and in _cache, so refreshModal's targeted swap never blanks it.
 
-import { esc, escAttr, jsArg, str } from './utils.js?v=20261203050300';
-import { invokeEdgeFunction, showToast } from './api.js?v=20261203050300';
-import { isAdmin, isEmployee, isSdr } from './auth.js?v=20261203050300';
+import { esc, escAttr, jsArg, str } from './utils.js?v=20261202154125';
+import { invokeEdgeFunction, showToast } from './api.js?v=20261202154125';
+import { isAdmin, isEmployee, isSdr } from './auth.js?v=20261202154125';
 
 const POLL_MS = 4000;
 const _cache = {};   // dealId → { row, suggest, docName, source, recordingUrl, fathomUrl, top, thread, busy }

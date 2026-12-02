@@ -11,13 +11,13 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20261203050300';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261203050300';
-import { supabase } from './supabase-client.js?v=20261203050300';
-import { registerActions } from './delegate.js?v=20261203050300';
-import { lookupClientInfo } from './client-info.js?v=20261203050300';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261203050300';
-import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261203050300';
+import { state } from './app.js?v=20261202154125';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261202154125';
+import { supabase } from './supabase-client.js?v=20261202154125';
+import { registerActions } from './delegate.js?v=20261202154125';
+import { lookupClientInfo } from './client-info.js?v=20261202154125';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261202154125';
+import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261202154125';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
@@ -98,7 +98,7 @@ const fact = (label, value) => `<div style="font-size:13px;color:#334155;margin-
 
 /**
  * The tabbed body. `parts` comes from client-panel.js: editable(field, opts), questions, contact, stats, map,
- * coldCalls, callSheetLink, serviceAreaLink, billing (the calendar has its own Calendar tab) (HTML strings or a function for editable blocks).
+ * coldCalls, callSheetLink, propertiesButton, serviceAreaLink, billing (the calendar has its own Calendar tab) (HTML strings or a function for editable blocks).
  */
 export function callCardHtml(cl, parts) {
   _client = cl.name;
@@ -114,7 +114,7 @@ export function callCardHtml(cl, parts) {
     important: ed('call_important_info', cl, amber),
     map: parts.map + ed('call_coverage', cl, blue) + ed('serviceAreaCities', cl) + ed('call_areas_avoid', cl, red) + parts.serviceAreaLink,
     services: ed('services', cl, green) + ed('call_services_not', cl, red),
-    properties: ed('managedProperties', cl, teal) + ed('call_reference_note', cl),
+    properties: (parts.propertiesButton || '') + ed('managedProperties', cl, teal) + ed('call_reference_note', cl),
     questions: parts.questions,
     quick: ed('call_quick_lines', cl, green) + ed('warmCallNotesText', cl),
     want: ed('call_property_types_want', cl, green) + ed('call_property_types_avoid', cl, red) + ed('call_min_job_size', cl) + ed('call_do_not_call', cl, red),
@@ -340,6 +340,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20261203050300').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261202154125').then(m => m.openDeal(id));
   },
 });
