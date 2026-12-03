@@ -8,14 +8,16 @@
 // their targets (6 h dialing, 200 dials). Bookings come from the Lead Tracker
 // (cold-call rows, by setter; blank setter = Ioannis). Math: sdr-metrics.js.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261202161017';
-import { render } from './render.js?v=20261202161017';
-import { esc } from './utils.js?v=20261202161017';
-import { registerActions } from './delegate.js?v=20261202161017';
-import { supabase } from './supabase-client.js?v=20261202161017';
-import { selectAllPages } from './paging.js?v=20261202161017';
-import { scorecard, etDay, GAP_MIN } from './sdr-metrics.js?v=20261202161017';
-import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20261202161017';
+import { state } from './app.js?v=20261202161327';
+import { render } from './render.js?v=20261202161327';
+import { esc } from './utils.js?v=20261202161327';
+import { registerActions } from './delegate.js?v=20261202161327';
+import { supabase } from './supabase-client.js?v=20261202161327';
+import { selectAllPages } from './paging.js?v=20261202161327';
+import { scorecard, etDay, GAP_MIN, sessionsOf } from './sdr-metrics.js?v=20261202161327';
+import { timeForDay, timeTotals } from './sdr-time.js?v=20261202161327';
+import { renderTimeline } from './sdr-timeline.js?v=20261202161327';
+import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20261202161327';
 
 const PERIODS = [{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }];
 const DEFAULT_SETTER = 'Ioannis';
@@ -42,9 +44,14 @@ async function load(fromDay) {
   state.sdrData = { ...(state.sdrData || {}), loading: true };
   try {
     const sinceUtc = new Date(utc(addDays(fromDay, -1))).toISOString();
-    const [seats, calls] = await Promise.all([
+    const [seats, calls, times, acqCalls] = await Promise.all([
       selectAllPages(() => supabase.from('sdr_seats').select('*').eq('active', true).order('agent_email')),
       selectAllPages(() => supabase.from('cold_calls').select('call_id,agent_email,called_at,duration_sec,outcome')
+        .gte('called_at', sinceUtc).order('call_id')),
+      // Time put in, from JustCall's own dialer record (sdr-time-sync); both kinds — this view is admin-only.
+      selectAllPages(() => supabase.from('sdr_time_daily').select('*').gte('day', fromDay).order('day')),
+      // Acquisition dials: only for the estimate and timeline of time put in — never counted as dials here.
+      selectAllPages(() => supabase.from('acq_cold_calls').select('call_id,agent_email,called_at,duration_sec')
         .gte('called_at', sinceUtc).order('call_id')),
     ]);
     state.sdrData = {
@@ -52,6 +59,8 @@ async function load(fromDay) {
       seats: seats.map((s) => ({ agentId: s.agent_email, setter: s.setter, targetHours: Number(s.target_hours), targetDials: Number(s.target_dials) })),
       // ET day worked out once here, not on every render
       calls: calls.map((c) => ({ agentId: c.agent_email, calledAt: c.called_at, day: etDay(c.called_at), durationS: c.duration_sec || 0, disposition: c.outcome || '' })),
+      times: times.map((t) => ({ ...t, agentId: String(t.agent_email || '').toLowerCase() })),
+      acqCalls: acqCalls.map((c) => ({ agentId: String(c.agent_email || '').toLowerCase(), calledAt: c.called_at, day: etDay(c.called_at), durationS: c.duration_sec || 0, kind: 'acquisition' })),
     };
   } catch (e) {
     console.error('SDR scorecard load failed', e);
@@ -99,6 +108,51 @@ function periodLabel(p, { from, to }) {
   return `${MONTHS[Number(from.slice(5, 7)) - 1]} ${from.slice(0, 4)}`;
 }
 
+// ─── Time put in (JustCall's record, sdr-time.js; the dial-gap estimate only for days JustCall hasn't caught up on) ───
+
+const inRange = (day, { from, to }) => day >= from && day <= to;
+const seatOf = (card) => state.sdrData.seats.find((x) => x.setter === card.setter);
+function byDay(items) {
+  const m = new Map();
+  for (const x of items) { if (!m.has(x.day)) m.set(x.day, []); m.get(x.day).push(x); }
+  return m;
+}
+function kindInputs(agentId, kind, range) {
+  const d = state.sdrData, id = String(agentId || '').toLowerCase();
+  const rows = new Map(d.times.filter((t) => t.kind === kind && t.agentId === id && inRange(t.day, range)).map((t) => [t.day, t]));
+  const calls = (kind === 'client' ? d.calls : d.acqCalls).filter((c) => String(c.agentId || '').toLowerCase() === id && inRange(c.day, range));
+  return { rows, callsByDay: byDay(calls) };
+}
+/** Per SDR over the range: client and acquisition totals, overall active seconds, days worked (either kind). */
+function timeOfCard(card, range) {
+  const seat = seatOf(card);
+  const client = timeTotals(kindInputs(seat?.agentId, 'client', range));
+  const acquisition = timeTotals(kindInputs(seat?.agentId, 'acquisition', range));
+  const ins = ['client', 'acquisition'].map((k) => kindInputs(seat?.agentId, k, range));
+  const daysWorked = new Set(ins.flatMap((x) => [...x.rows.keys(), ...x.callsByDay.keys()])).size;
+  return { client, acquisition, activeS: client.activeS + acquisition.activeS, daysWorked, estimated: client.estimateDays + acquisition.estimateDays > 0 };
+}
+/** One SDR, one day, both kinds. */
+function dayActiveS(card, day) {
+  const seat = seatOf(card);
+  return ['client', 'acquisition'].reduce((sum, k) => {
+    const { rows, callsByDay } = kindInputs(seat?.agentId, k, { from: day, to: day });
+    return sum + timeForDay({ row: rows.get(day) || null, calls: callsByDay.get(day) || [] }).activeS;
+  }, 0);
+}
+const hm = (sec) => `${Math.floor(sec / 3600)}h ${String(Math.round((sec % 3600) / 60)).padStart(2, '0')}m`;
+const sumS = (t, f) => t.client[f] + t.acquisition[f];
+
+function timelineHtml(cards, day) {
+  const byName = new Map(cards.map((card) => {
+    const id = String(seatOf(card)?.agentId || '').toLowerCase();
+    const mine = [...state.sdrData.calls.filter((c) => String(c.agentId || '').toLowerCase() === id && c.day === day).map((c) => ({ ...c, kind: 'client' })),
+      ...state.sdrData.acqCalls.filter((c) => c.agentId === id && c.day === day)];
+    return [card.setter, sessionsOf(mine)];
+  }).filter(([, sessions]) => sessions.length));
+  return `<h4 style="font-size:13px;font-weight:700;margin:16px 0 6px">When they were dialing</h4><div style="${CARD}">${renderTimeline(byName)}</div>`;
+}
+
 // ─── Presentation ───
 
 function pill(action, attr, value, label, on) {
@@ -116,8 +170,11 @@ function controls(p, label) {
 }
 
 // One row per metric, one column per SDR. Output metrics first; time-on-phone below for context.
-function comparisonTable(cards, p) {
+function comparisonTable(cards, p, range) {
   const perDay = p !== 'day';
+  const T = new Map(cards.map((c) => [c.setter, timeOfCard(c, range)]));
+  const tOf = (s) => T.get(s.setter);
+  const star = (s) => (tOf(s).estimated ? '<span title="Includes a day JustCall hasn\'t updated yet (it refreshes every 4 h): worked out from the dials" style="color:#d97706">*</span>' : '');
   const rows = [
     ['Dials', (s) => n0(s.totals.dials), (s) => s.totals.dialsPerDay < s.targetDials],
     ...(perDay ? [['Dials per dialing day', (s) => `${n0(s.totals.dialsPerDay)} <span style="color:var(--text-muted)">/ ${s.targetDials}</span>`, (s) => s.totals.dialsPerDay < s.targetDials]] : []),
@@ -126,17 +183,20 @@ function comparisonTable(cards, p) {
     ['Dials per booking', (s) => (s.totals.dialsPerBooking === null ? '—' : n0(s.totals.dialsPerBooking))],
     ['Connects → booked', (s) => pct(s.totals.connToBook)],
     ['divider'],
-    [perDay ? 'Active hours per dialing day' : 'Active hours', (s) => `${n1(s.totals.activeHPerDay)} <span style="color:var(--text-muted)">/ ${s.targetHours}</span>`],
-    ['Utilization', (s) => pct(s.totals.utilization)],
-    ['Dials per active hour', (s) => n0(s.totals.dialsPerActiveH)],
-    ['Talk time (h)', (s) => n1(s.totals.talkH)],
+    [perDay ? 'Time put in per day worked' : 'Time put in', (s) => `${hm(tOf(s).activeS / Math.max(1, perDay ? tOf(s).daysWorked : 1))}${star(s)} <span style="color:var(--text-muted)">/ ${s.targetHours}h</span>`, (s) => tOf(s).activeS / Math.max(1, tOf(s).daysWorked) < s.targetHours * 3600],
+    ['· client', (s) => hm(tOf(s).client.activeS)],
+    ['· acquisition', (s) => hm(tOf(s).acquisition.activeS)],
+    ['Paused', (s) => hm(sumS(tOf(s), 'pausedS'))],
+    ['Talking', (s) => hm(sumS(tOf(s), 'talkS'))],
+    ['After-call notes', (s) => hm(sumS(tOf(s), 'afterCallS'))],
+    ['Client dials per client hour', (s) => (tOf(s).client.activeS ? n0(s.totals.dials / (tOf(s).client.activeS / 3600)) : '—')],
     ['Breaks over 15 min', (s) => `${s.totals.breakCount} <span style="color:var(--text-muted)">(${n0(s.totals.breakMin)} min)</span>`],
     ...(perDay ? [['Days dialed', (s) => s.totals.dialDays]] : []),
   ];
   const th = 'padding:8px 12px;text-align:right;font-size:11px;font-weight:700';
   const head = `<tr><th style="${th};text-align:left"></th>${cards.map((s, i) => `<th style="${th};color:${SDR_COLORS[i % SDR_COLORS.length]}">${esc(s.setter)}</th>`).join('')}</tr>`;
   const body = rows.map(([label, fmt, isRed]) => {
-    if (label === 'divider') return `<tr><td colspan="${cards.length + 1}" style="padding:6px 12px 2px;font-size:10px;color:var(--text-muted);text-transform:uppercase;font-weight:600">Time on the phone (context)</td></tr>`;
+    if (label === 'divider') return `<tr><td colspan="${cards.length + 1}" style="padding:6px 12px 2px;font-size:10px;color:var(--text-muted);text-transform:uppercase;font-weight:600">Time put in (JustCall dialer)</td></tr>`;
     return `<tr style="border-top:1px solid var(--border)"><td style="padding:7px 12px;font-size:12px;color:var(--text-muted)">${label}</td>${cards.map((s) => `<td style="padding:7px 12px;text-align:right;font-size:13px;color:${isRed && s.totals.dials && isRed(s) ? RED : 'var(--text)'}">${fmt(s)}</td>`).join('')}</tr>`;
   }).join('');
   return `<div style="${CARD};padding:4px 0;overflow-x:auto"><table style="width:100%;border-collapse:collapse">${head}${body}</table></div>`;
@@ -148,15 +208,14 @@ function dailyTable(cards) {
   if (!rows.length) return '';
   const th = 'padding:6px 10px;text-align:right;font-size:10px;color:var(--text-muted);text-transform:uppercase;font-weight:600';
   const td = 'padding:6px 10px;text-align:right;font-size:12px';
-  const cols = ['Dials', 'Connects', 'Booked', 'Active h', 'Utilization', 'First – last (ET)', 'Breaks'];
+  const cols = ['Dials', 'Connects', 'Booked', 'Time put in', 'First – last (ET)', 'Breaks'];
   const body = rows.map(({ s, d, color }) => `<tr style="border-top:1px solid var(--border)">
     <td style="${td};text-align:left">${fmtDay(d.day)}</td>
     <td style="${td};text-align:left;font-weight:700;color:${color}">${esc(s.setter)}</td>
     <td style="${td};font-weight:700;color:${d.underTarget ? RED : 'var(--text)'}">${n0(d.dials)}</td>
     <td style="${td}">${n0(d.connects)}</td>
     <td style="${td};font-weight:700">${n0(d.booked)}</td>
-    <td style="${td}">${n1(d.activeH)}</td>
-    <td style="${td}">${pct(d.utilization)}</td>
+    <td style="${td}">${hm(dayActiveS(s, d.day))}</td>
     <td style="${td};white-space:nowrap">${fmtTime(d.firstAt)} – ${fmtTime(d.lastAt)}</td>
     <td style="${td};color:var(--text-muted)">${d.breaks.count} · ${d.breaks.minutes} min</td>
   </tr>`).join('');
@@ -204,7 +263,7 @@ function shell(controlsHtml, body) {
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:4px">
       <h3 style="font-size:14px;font-weight:700;margin:0">SDR Scorecard</h3>${controlsHtml}
     </div>
-    <p style="font-size:11px;color:var(--text-muted);margin:0 0 10px">From JustCall's dialer (the same dials as the Cold Calling tab) and the Lead Tracker. Red = under the daily dial target. Connects = someone picked up (not no answer, voicemail, bad number or desk DQ). Active hours = calling with no gap over ${GAP_MIN} min; utilization = active hours ÷ target hours. Times are Eastern.</p>
+    <p style="font-size:11px;color:var(--text-muted);margin:0 0 10px">From JustCall's dialer (the same dials as the Cold Calling tab) and the Lead Tracker. Red = under the daily dial target. Connects = someone picked up (not no answer, voicemail, bad number or desk DQ). Time put in = JustCall's record of time a campaign was running minus paused, client and acquisition shown apart (dials, connects and bookings stay client-only); a day JustCall hasn't updated yet (every 4 h) is worked out from the dials (no gap over ${GAP_MIN} min), marked *. Times are Eastern.</p>
     ${body}
   </div>`;
 }
@@ -222,6 +281,6 @@ export function renderSdrScorecard() {
   const empty = cards.every((s) => !s.days.length);
   const body = empty
     ? `<div style="${CARD};text-align:center;color:var(--text-muted);font-size:12px">No dials or bookings in this period.</div>`
-    : comparisonTable(cards, p) + (p === 'day' ? '' : dailyTable(cards));
+    : comparisonTable(cards, p, range) + (p === 'day' ? timelineHtml(cards, range.from) : dailyTable(cards));
   return shell(ctl, body + trend(d.seats, d.calls, bookings, iso, p));
 }

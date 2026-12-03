@@ -4,7 +4,7 @@
 // last dial that day, the dial-based estimate (sdr-metrics dayStats, 15-min gap rule) stands in, labelled.
 // Pure; tested by scripts/test-sdr-time.mjs.
 // ═══════════════════════════════════════════════════════════
-import { dayStats } from './sdr-metrics.js?v=20261202161017';
+import { dayStats } from './sdr-metrics.js?v=20261202161327';
 
 const lastDialMs = (calls) => calls.reduce((m, c) => Math.max(m, Date.parse(c.calledAt) + (c.durationS || 0) * 1000), 0);
 
@@ -16,4 +16,20 @@ export function timeForDay({ row, calls, targetHours }) {
       talkS: row.talk_s, afterCallS: row.after_call_s, targetS };
   }
   return { source: 'estimate', activeS: Math.round(dayStats(calls).activeH * 3600), pausedS: null, talkS: null, afterCallS: null, targetS };
+}
+
+/** One SDR, one kind (client or acquisition), over a period. rows: Map<day, sdr_time_daily row>;
+ *  callsByDay: Map<day, that SDR's dials of that kind>. Each day uses timeForDay; estimateDays says how many weren't JustCall's. */
+export function timeTotals({ rows, callsByDay }) {
+  const out = { activeS: 0, pausedS: 0, talkS: 0, afterCallS: 0, days: 0, estimateDays: 0 };
+  for (const day of new Set([...rows.keys(), ...callsByDay.keys()])) {
+    const t = timeForDay({ row: rows.get(day) || null, calls: callsByDay.get(day) || [] });
+    out.days++;
+    out.activeS += t.activeS;
+    if (t.source === 'estimate') { out.estimateDays++; continue; }
+    out.pausedS += t.pausedS;
+    out.talkS += t.talkS;
+    out.afterCallS += t.afterCallS;
+  }
+  return out;
 }
