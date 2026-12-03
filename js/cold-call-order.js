@@ -65,3 +65,19 @@ export function pinInRepOrders(orderByRep, name, coversFor) {
   }
   return changed ? out : orderByRep;
 }
+
+/** View-only sort of the Manager table by its "All meetings" number. `dir` 'asc' = fewest first, 'desc' = most first,
+ *  anything else = the rows as given. Ties keep the order they came in (the call order); a missing number counts as 0.
+ *  Returns a new array and saves nothing. To keep it, save the names as a dragged order: sortClientRows then applies
+ *  the usual rules (capped last, snowstorm first, retainers above pay-per-meeting) on top of it. */
+export function sortByAllMeetings(rows, totalOf, dir) {
+  if (dir !== 'asc' && dir !== 'desc') return [...rows];
+  const n = r => Number(totalOf(r)) || 0;
+  const sign = dir === 'asc' ? 1 : -1;
+  return rows.map((r, i) => ({ r, i, n: n(r) })).sort((a, b) => sign * (a.n - b.n) || (a.i - b.i)).map(x => x.r);
+}
+
+/** The header click cycle: call order → fewest first → most first → call order. */
+export function nextMeetingsSort(dir) {
+  return dir === 'asc' ? 'desc' : dir === 'desc' ? '' : 'asc';
+}

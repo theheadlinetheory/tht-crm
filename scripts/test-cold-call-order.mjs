@@ -2,7 +2,7 @@
 // Unit tests for js/cold-call-order.js — the call-queue order shared by the Manager table and the rep's Call Queue.
 // Import-free module, so node drives it directly. Run: node scripts/test-cold-call-order.mjs
 import assert from 'node:assert/strict';
-import { savedRepOrder, effectiveOrder, sortClientRows, repQueue, moveName, pinInRepOrders } from '../js/cold-call-order.js';
+import { savedRepOrder, effectiveOrder, sortClientRows, repQueue, moveName, pinInRepOrders, sortByAllMeetings, nextMeetingsSort } from '../js/cold-call-order.js';
 
 let passed = 0;
 const test = (name, fn) => {
@@ -91,6 +91,55 @@ test('pinning moves the client to the top of the saved orders of reps who call i
   assert.deepEqual(out, { a: ['Z', 'X', 'Y'], b: ['Y', 'Z'], c: [], d: ['Z', 'X'] });
   assert.equal(pinInRepOrders(by, 'Z', () => false), by);
   assert.deepEqual(pinInRepOrders({ a: ['X'] }, 'New', () => true), { a: ['New', 'X'] });
+});
+
+// ─── Manager table: view-only sort on "All meetings", and saving that view as the call order ───
+const totals = { Alpha: 2, Bravo: 0, Charlie: 2, Delta: 5, Echo: 0, Foxtrot: null };
+const totalOf = r => totals[r.name];
+
+test('All meetings sort: fewest first, most first, and off', () => {
+  assert.deepEqual(names(sortByAllMeetings(ROWS, totalOf, 'asc')), ['Bravo', 'Echo', 'Foxtrot', 'Alpha', 'Charlie', 'Delta']);
+  assert.deepEqual(names(sortByAllMeetings(ROWS, totalOf, 'desc')), ['Delta', 'Alpha', 'Charlie', 'Bravo', 'Echo', 'Foxtrot']);
+  assert.deepEqual(names(sortByAllMeetings(ROWS, totalOf, '')), names(ROWS));
+});
+
+test('All meetings sort: ties keep the call order both ways, a missing number counts as 0, input is not changed', () => {
+  const before = names(ROWS);
+  const flipped = [...ROWS].reverse();
+  assert.deepEqual(names(sortByAllMeetings(flipped, totalOf, 'asc')), ['Foxtrot', 'Echo', 'Bravo', 'Charlie', 'Alpha', 'Delta']);
+  assert.deepEqual(names(sortByAllMeetings(flipped, totalOf, 'desc')), ['Delta', 'Charlie', 'Alpha', 'Foxtrot', 'Echo', 'Bravo']);
+  assert.deepEqual(names(sortByAllMeetings(ROWS, () => 0, 'asc')), before);
+  assert.deepEqual(names(sortByAllMeetings(ROWS, () => undefined, 'desc')), before);
+  assert.deepEqual(names(sortByAllMeetings([], totalOf, 'asc')), []);
+  assert.deepEqual(names(ROWS), before);
+});
+
+test('the header click cycle: call order, fewest first, most first, call order', () => {
+  assert.equal(nextMeetingsSort(''), 'asc');
+  assert.equal(nextMeetingsSort('asc'), 'desc');
+  assert.equal(nextMeetingsSort('desc'), '');
+  assert.equal(nextMeetingsSort(undefined), 'asc');
+});
+
+test('sorted view saved as the order: the queue is that order with the rules on top, same as dragging into it', () => {
+  const rows = [row('Alpha'), row('Ret', { retainer: true }), row('Snow', { snow: { active: true } }), row('Capped', { capped: true }), row('Pin', { pinned: true }), row('Echo')];
+  const t = { Alpha: 3, Ret: 4, Snow: 6, Capped: 0, Pin: 5, Echo: 1 };
+  const current = sortClientRows(rows, []);
+  const view = names(sortByAllMeetings(current, r => t[r.name], 'asc'));
+  assert.deepEqual(view, ['Capped', 'Echo', 'Alpha', 'Ret', 'Pin', 'Snow']);
+  // Saved as the dragged order: snowstorm first, retainer next, capped last; the rest exactly as sorted (a pin no longer lifts).
+  assert.deepEqual(names(sortClientRows(rows, view)), ['Snow', 'Ret', 'Echo', 'Alpha', 'Pin', 'Capped']);
+  // With no rule in play the saved queue is the sorted view itself.
+  const plain = sortClientRows(ROWS.filter(r => !r.retainer), []);
+  const plainView = names(sortByAllMeetings(plain, totalOf, 'asc'));
+  assert.deepEqual(names(sortClientRows(plain, plainView)), plainView);
+  // One rep's queue: saved as that rep's own order, nobody else's queue moves.
+  const mineNow = repQueue(ROWS, { email: KRISHA, covers, order: [], orderByRep: {} });
+  const repView = names(sortByAllMeetings(mineNow, totalOf, 'desc'));
+  assert.deepEqual(repView, ['Alpha', 'Charlie', 'Echo']);
+  const orderByRep = { [KRISHA]: names(sortByAllMeetings(mineNow, totalOf, 'asc')) };
+  assert.deepEqual(names(repQueue(ROWS, { email: KRISHA, covers, order: [], orderByRep })), ['Echo', 'Alpha', 'Charlie']);
+  assert.deepEqual(names(repQueue(ROWS, { email: 'other@x.com', covers, order: [], orderByRep })), names(mineNow));
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', with failures' : ''}`);
