@@ -42,21 +42,21 @@
 //   The same assignments can be changed per client from its row in Manager → Clients this week (the rep names under
 //   the client open a picker). Rules and the one save both views use: cold-call-assign.js + changeAssign().
 
-import { state } from './app.js?v=20261203085405';
-import { render } from './render.js?v=20261203085405';
-import { supabase } from './supabase-client.js?v=20261203085405';
-import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261203085405';
-import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261203085405';
-import { registerActions } from './delegate.js?v=20261203085405';
-import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261203085405';
-import { sortClientRows, repQueue, savedRepOrder, moveName, sortByAllMeetings, nextMeetingsSort, pinInRepOrders } from './cold-call-order.js?v=20261203085405';
-import { normalizeAssignment, coversClient, repClientState, toggleChosenClient, toggleListValue, toChosenClients, switchMode, applyRepChange } from './cold-call-assign.js?v=20261203085405';
-import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261203085405';
-import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261203085405';
-import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261203085405';
-import { renderMyPay, resetMyPay } from './my-pay.js?v=20261203085405';
-import { renderAcquisitionTab, ensureAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261203085405';
-import { renderCallingNow } from './calling-now.js?v=20261203085405';
+import { state } from './app.js?v=20261203085806';
+import { render } from './render.js?v=20261203085806';
+import { supabase } from './supabase-client.js?v=20261203085806';
+import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261203085806';
+import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261203085806';
+import { registerActions } from './delegate.js?v=20261203085806';
+import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261203085806';
+import { sortClientRows, repQueue, savedRepOrder, moveName, sortByAllMeetings, nextMeetingsSort, pinInRepOrders } from './cold-call-order.js?v=20261203085806';
+import { normalizeAssignment, coversClient, repClientState, toggleChosenClient, toggleListValue, toChosenClients, switchMode, applyRepChange } from './cold-call-assign.js?v=20261203085806';
+import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261203085806';
+import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261203085806';
+import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261203085806';
+import { renderMyPay, resetMyPay } from './my-pay.js?v=20261203085806';
+import { renderAcquisitionTab, ensureAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261203085806';
+import { renderCallingNow } from './calling-now.js?v=20261203085806';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
 
@@ -1400,7 +1400,7 @@ function passedHtml() {
 async function bringBack(id) {
   const r = Array.isArray(cc.passed) && cc.passed.find(x => x.id === id);
   if (!r) return;
-  const { bringBackDeal } = await import('./passed-off.js?v=20261203085405');
+  const { bringBackDeal } = await import('./passed-off.js?v=20261203085806');
   if (!(await bringBackDeal({ ...r, coldCall: true }))) return;
   cc.passed = cc.passed.filter(x => x.id !== id);
   cc.tracker = null;
@@ -1438,7 +1438,7 @@ async function removeBooking(dealId) {
   if (error) { alert('Could not update the meeting count, nothing was removed: ' + error.message); return; }
   for (const r of cc.calls || []) if (r.deal_id === dealId) r.not_counted = 'Removed: ' + reason;
   const [{ sbCreateInteraction }, { deleteDeal }] = await Promise.all([
-    import('./api.js?v=20261203085405'), import('./deals.js?v=20261203085405')]);
+    import('./api.js?v=20261203085806'), import('./deals.js?v=20261203085806')]);
   try { await sbCreateInteraction({ deal_id: dealId, type: 'Note', content: `Removed — cold-call appointment: ${reason} · ${(rows || []).length} dial(s) no longer counted · marked in the CRM` }); }
   catch (e) { console.warn('[removeBooking] note not saved', e && e.message); }
   await deleteDeal(dealId, 'Removed — ' + reason);
@@ -1512,7 +1512,7 @@ registerActions({
   async ccSync() {
     cc.syncing = true; cc.syncNote = ''; render();
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261203085405');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261203085806');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', {});
       // One sync at a time (audit A3 #4, 2026-11-13): a Refresh during the 2-minute cron's run is skipped.
       if (out.skipped) {
@@ -1531,7 +1531,7 @@ registerActions({
   ccOpenDeal(el) {
     const id = el.dataset.id;
     if (!state.deals.some(d => String(d.id) === String(id))) { alert('That card is no longer on the board (delivered or archived).'); return; }
-    import('./deal-modal.js?v=20261203085405').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261203085806').then(m => m.openDeal(id));
   },
   ccTrackerScope(el) { cc.trackerScope = el.dataset.scope; render(); },
   ccQueueAs(el, e) { if (e.type !== 'change') return; cc.queueAs = el.value; render(); },
@@ -1657,7 +1657,7 @@ registerActions({
   async ccTranscribe(el) {
     el.disabled = true; el.textContent = 'Transcribing…';
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261203085405');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261203085806');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', { action: 'transcribe', call_id: Number(el.dataset.id) });
       const box = document.createElement('div');
       box.style.cssText = 'white-space:pre-wrap;font-size:11px;max-height:260px;overflow:auto;background:#fff;border-radius:6px;padding:8px;margin-top:4px';

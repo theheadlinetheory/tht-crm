@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Unit tests for js/sdr-metrics.js — the SDR Scorecard math (dials, active hours, breaks,
-// utilization, connects, bookings). Import-free module, so node drives it directly.
+// connects, bookings). Import-free module, so node drives it directly.
 // Run: node scripts/test-sdr-metrics.mjs
 import assert from 'node:assert/strict';
 import { etDay, dayStats, scorecard, GAP_MIN, sessionsOf, callingNow, CALLING_NOW_MIN } from '../js/sdr-metrics.js';
@@ -17,7 +17,7 @@ const call = (hhmm, durationS = 60, disposition = 'no_answer', agentId = 1, day 
   const [h, m] = hhmm.split(':').map(Number);
   return { agentId, calledAt: `${day}T${String(h + 5).padStart(2, '0')}:${String(m).padStart(2, '0')}:00Z`, durationS, disposition };
 };
-const SEATS = [{ agentId: 1, setter: 'Marcell', targetHours: 6, targetDials: 200 }];
+const SEATS = [{ agentId: 1, setter: 'Marcell', targetDials: 150 }];
 
 test('GAP_MIN is 15', () => assert.equal(GAP_MIN, 15));
 
@@ -56,7 +56,7 @@ test('talk time sums durations', () => {
   near(dayStats([call('10:00', 1800), call('10:40', 1800)]).talkH, 1);
 });
 
-test('utilization = active hours ÷ target hours; dials under target flagged', () => {
+test('dials under the 150 minimum flagged; no hours target', () => {
   const calls = [call('09:00', 0), call('09:10', 0), call('09:20', 0), call('09:30', 0),
     call('09:40', 0), call('09:50', 0), call('10:00', 0), call('10:10', 0), call('10:20', 0),
     call('10:30', 0), call('10:40', 0), call('10:50', 0), call('11:00', 0), call('11:10', 0),
@@ -64,7 +64,7 @@ test('utilization = active hours ÷ target hours; dials under target flagged', (
   const [m] = scorecard({ calls, seats: SEATS, bookings: [], from: '2026-11-20', to: '2026-11-20' });
   const d = m.days[0];
   near(d.activeH, 3);
-  near(d.utilization, 0.5);
+  assert.ok(!('utilization' in d) && !('targetHours' in m), 'hours target removed');
   assert.equal(d.underTarget, true);
   assert.ok(Number.isFinite(d.dialsPerActiveH));
 });
@@ -83,7 +83,6 @@ test('a booking on a day with no dials still gets a zero row, never NaN', () => 
   assert.equal(d.day, '2026-11-21');
   assert.equal(d.dials, 0);
   assert.equal(d.booked, 1);
-  assert.equal(d.utilization, 0);
   assert.equal(d.connectRate, 0);
   for (const v of Object.values(d)) if (typeof v === 'number') assert.ok(Number.isFinite(v), JSON.stringify(d));
 });
@@ -117,15 +116,14 @@ test('totals: sums, and per-day averages over days with at least one dial', () =
   near(t.connectRate, 0.5);
   assert.equal(t.dialsPerBooking, 2);
   near(t.activeHPerDay, 6 / 60);
-  near(t.utilization, (6 / 60) / 6);
 });
 
 test('one result per seat, in seat order, carrying targets', () => {
-  const seats = [...SEATS, { agentId: 2, setter: 'Ioannis', targetHours: 6, targetDials: 200 }];
+  const seats = [...SEATS, { agentId: 2, setter: 'Ioannis', targetDials: 150 }];
   const out = scorecard({ calls: [call('10:00', 60, 'no_answer', 2)], seats, bookings: [], from: '2026-11-20', to: '2026-11-20' });
   assert.deepEqual(out.map((s) => s.setter), ['Marcell', 'Ioannis']);
   assert.equal(out[1].totals.dials, 1);
-  assert.equal(out[1].targetDials, 200);
+  assert.equal(out[1].targetDials, 150);
 });
 
 test('a precomputed ET day on the call is used as-is (no per-render timezone work)', () => {

@@ -8,13 +8,13 @@
 // Not a Fit always opens it, even when no email is owed, because the move needs
 // a reason (hiring-reasons.js). The reason is saved on the card only, never in the email.
 // ═══════════════════════════════════════════════════════════
-import { render } from './render.js?v=20261203085405';
-import { supabase } from './supabase-client.js?v=20261203085405';
-import { showToast } from './api.js?v=20261203085405';
-import { esc, escAttr, jsArg } from './utils.js?v=20261203085405';
-import { findCandidate, applyMove } from './hiring.js?v=20261203085405';
-import { addHiringActivity } from './hiring-activity.js?v=20261203085405';
-import { REASONS, needsReason, newReasonDraft, reasonMove, reasonPickerHtml } from './hiring-reasons.js?v=20261203085405';
+import { render } from './render.js?v=20261203085806';
+import { supabase } from './supabase-client.js?v=20261203085806';
+import { showToast } from './api.js?v=20261203085806';
+import { esc, escAttr, jsArg } from './utils.js?v=20261203085806';
+import { findCandidate, applyMove } from './hiring.js?v=20261203085806';
+import { addHiringActivity } from './hiring-activity.js?v=20261203085806';
+import { REASONS, needsReason, newReasonDraft, reasonMove, reasonPickerHtml } from './hiring-reasons.js?v=20261203085806';
 
 export const REJECT_STAGE = 'Not a Fit';
 const TOKEN = '{first_name}';

@@ -5,19 +5,19 @@
 //
 // Calls come from cold_calls (JustCall Sales Dialer, synced every 2 min by cold-call-sync,
 // the same rows as the Cold Calling tab); sdr_seats says which login (agent_email) is which SDR and holds
-// their targets (6 h dialing, 200 dials). Bookings come from the Lead Tracker
+// their daily dial minimum (150; no hours target). Bookings come from the Lead Tracker
 // (cold-call rows, by setter; blank setter = Ioannis). Math: sdr-metrics.js.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261203085405';
-import { render } from './render.js?v=20261203085405';
-import { esc } from './utils.js?v=20261203085405';
-import { registerActions } from './delegate.js?v=20261203085405';
-import { supabase } from './supabase-client.js?v=20261203085405';
-import { selectAllPages } from './paging.js?v=20261203085405';
-import { scorecard, etDay, GAP_MIN, sessionsOf } from './sdr-metrics.js?v=20261203085405';
-import { timeForDay, timeTotals } from './sdr-time.js?v=20261203085405';
-import { renderTimeline } from './sdr-timeline.js?v=20261203085405';
-import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20261203085405';
+import { state } from './app.js?v=20261203085806';
+import { render } from './render.js?v=20261203085806';
+import { esc } from './utils.js?v=20261203085806';
+import { registerActions } from './delegate.js?v=20261203085806';
+import { supabase } from './supabase-client.js?v=20261203085806';
+import { selectAllPages } from './paging.js?v=20261203085806';
+import { scorecard, etDay, GAP_MIN, sessionsOf } from './sdr-metrics.js?v=20261203085806';
+import { timeForDay, timeTotals } from './sdr-time.js?v=20261203085806';
+import { renderTimeline } from './sdr-timeline.js?v=20261203085806';
+import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20261203085806';
 
 const PERIODS = [{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }];
 const DEFAULT_SETTER = 'Ioannis';
@@ -56,7 +56,7 @@ async function load(fromDay) {
     ]);
     state.sdrData = {
       from: fromDay, at: Date.now(),
-      seats: seats.map((s) => ({ agentId: s.agent_email, setter: s.setter, targetHours: Number(s.target_hours), targetDials: Number(s.target_dials) })),
+      seats: seats.map((s) => ({ agentId: s.agent_email, setter: s.setter, targetDials: Number(s.target_dials) })),
       // ET day worked out once here, not on every render
       calls: calls.map((c) => ({ agentId: c.agent_email, calledAt: c.called_at, day: etDay(c.called_at), durationS: c.duration_sec || 0, disposition: c.outcome || '' })),
       times: times.map((t) => ({ ...t, agentId: String(t.agent_email || '').toLowerCase() })),
@@ -183,7 +183,7 @@ function comparisonTable(cards, p, range) {
     ['Dials per booking', (s) => (s.totals.dialsPerBooking === null ? '—' : n0(s.totals.dialsPerBooking))],
     ['Connects → booked', (s) => pct(s.totals.connToBook)],
     ['divider'],
-    [perDay ? 'Time put in per day worked' : 'Time put in', (s) => `${hm(tOf(s).activeS / Math.max(1, perDay ? tOf(s).daysWorked : 1))}${star(s)} <span style="color:var(--text-muted)">/ ${s.targetHours}h</span>`, (s) => tOf(s).activeS / Math.max(1, tOf(s).daysWorked) < s.targetHours * 3600],
+    [perDay ? 'Time put in per day worked' : 'Time put in', (s) => `${hm(tOf(s).activeS / Math.max(1, perDay ? tOf(s).daysWorked : 1))}${star(s)}`],
     ['· client', (s) => hm(tOf(s).client.activeS)],
     ['· acquisition', (s) => hm(tOf(s).acquisition.activeS)],
     ['Paused', (s) => hm(sumS(tOf(s), 'pausedS'))],

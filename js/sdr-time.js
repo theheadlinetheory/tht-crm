@@ -4,20 +4,19 @@
 // last dial that day and counts all that day's dials, the dial-based estimate (sdr-metrics dayStats, 15-min gap rule) stands in, labelled.
 // Pure; tested by scripts/test-sdr-time.mjs.
 // ═══════════════════════════════════════════════════════════
-import { dayStats } from './sdr-metrics.js?v=20261203085405';
+import { dayStats } from './sdr-metrics.js?v=20261203085806';
 
 const lastDialMs = (calls) => calls.reduce((m, c) => Math.max(m, Date.parse(c.calledAt) + (c.durationS || 0) * 1000), 0);
 
-/** row: a sdr_time_daily row or null; calls: that SDR's dials that day; targetHours: their seat's, if any. */
-export function timeForDay({ row, calls, targetHours }) {
-  const targetS = targetHours ? targetHours * 3600 : null;
+/** row: a sdr_time_daily row or null; calls: that SDR's dials that day. */
+export function timeForDay({ row, calls }) {
   // Our sync stamps synced_at hourly, but JustCall itself refreshes every 4 h: until its dial count has caught up
   // with our call log, its time figures are partial — use the estimate.
   if (row && Date.parse(row.synced_at) > lastDialMs(calls) && (row.dials ?? 0) >= calls.length) {
     return { source: 'justcall', activeS: Math.max(0, row.in_campaign_s - row.paused_s), pausedS: row.paused_s,
-      talkS: row.talk_s, afterCallS: row.after_call_s, targetS };
+      talkS: row.talk_s, afterCallS: row.after_call_s };
   }
-  return { source: 'estimate', activeS: Math.round(dayStats(calls).activeH * 3600), pausedS: null, talkS: null, afterCallS: null, targetS };
+  return { source: 'estimate', activeS: Math.round(dayStats(calls).activeH * 3600), pausedS: null, talkS: null, afterCallS: null };
 }
 
 /** One SDR, one kind (client or acquisition), over a period. rows: Map<day, sdr_time_daily row>;

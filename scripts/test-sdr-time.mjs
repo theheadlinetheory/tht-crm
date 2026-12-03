@@ -14,28 +14,28 @@ const calls = [{ calledAt: '2026-12-02T15:00:00Z', durationS: 60 }, { calledAt: 
 const row = (synced, dials = 2) => ({ in_campaign_s: 8900, paused_s: 4652, talk_s: 2928, after_call_s: 1312, dials, synced_at: synced });
 
 test('JustCall figure once it synced after the last dial: active = in campaign − paused', () => {
-  const t = timeForDay({ row: row('2026-12-02T20:00:00Z'), calls, targetHours: 6 });
-  assert.deepEqual(t, { source: 'justcall', activeS: 4248, pausedS: 4652, talkS: 2928, afterCallS: 1312, targetS: 21600 });
+  const t = timeForDay({ row: row('2026-12-02T20:00:00Z'), calls});
+  assert.deepEqual(t, { source: 'justcall', activeS: 4248, pausedS: 4652, talkS: 2928, afterCallS: 1312 });
 });
 
 test('stale JustCall row (synced before the last dial) -> dial estimate', () => {
-  const t = timeForDay({ row: row('2026-12-02T15:05:00Z'), calls, targetHours: 6 });
+  const t = timeForDay({ row: row('2026-12-02T15:05:00Z'), calls});
   assert.equal(t.source, 'estimate');
   assert.equal(t.activeS, 660); // 15:00 -> 15:11
   assert.equal(t.pausedS, null);
 });
 
 test('JustCall row behind our call log (fewer dials: JustCall hasn\'t refreshed yet) -> estimate, even if we synced after the last dial', () => {
-  const t = timeForDay({ row: row('2026-12-02T20:00:00Z', 1), calls, targetHours: 6 });
+  const t = timeForDay({ row: row('2026-12-02T20:00:00Z', 1), calls});
   assert.equal(t.source, 'estimate');
 });
 
 test('no JustCall row -> estimate', () => {
-  assert.equal(timeForDay({ row: null, calls, targetHours: 6 }).source, 'estimate');
+  assert.equal(timeForDay({ row: null, calls}).source, 'estimate');
 });
 
-test('no seat target -> targetS null', () => {
-  assert.equal(timeForDay({ row: row('2026-12-02T20:00:00Z'), calls }).targetS, null);
+test('no hours target in the result', () => {
+  assert.ok(!('targetS' in timeForDay({ row: row('2026-12-02T20:00:00Z'), calls })));
 });
 
 test('a JustCall row with no dials of ours that day still counts', () => {

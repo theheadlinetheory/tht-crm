@@ -3,7 +3,7 @@
 // scripts/test-sdr-metrics.mjs).
 //
 // calls    { agentId, calledAt (ISO UTC), durationS, disposition (cold_calls.outcome), day? (ET) } ← cold_calls
-// seats    { agentId, setter, targetHours, targetDials }              ← sdr_seats
+// seats    { agentId, setter, targetDials }              ← sdr_seats
 // bookings { setter, day: 'YYYY-MM-DD' }                              ← Lead Tracker cold calls
 //
 // Active time: calls whose gap (next start − previous end) is ≤ GAP_MIN form one stretch;
@@ -97,7 +97,7 @@ function rates({ dials, connects, booked, activeH }) {
 
 function dayRow(day, calls, booked, seat) {
   const s = dayStats(calls);
-  return { day, ...s, booked, utilization: ratio(s.activeH, seat.targetHours), underTarget: s.dials < seat.targetDials, ...rates({ ...s, booked }) };
+  return { day, ...s, booked, underTarget: s.dials < seat.targetDials, ...rates({ ...s, booked }) };
 }
 
 function totalsOf(days, seat) {
@@ -112,7 +112,6 @@ function totalsOf(days, seat) {
   };
   t.dialsPerDay = ratio(t.dials, dialDays);
   t.activeHPerDay = ratio(t.activeH, dialDays);
-  t.utilization = ratio(t.activeHPerDay, seat.targetHours);
   return { ...t, ...rates(t) };
 }
 
@@ -131,6 +130,6 @@ export function scorecard({ calls, seats, bookings, from, to }) {
     const booked = groupBy(bookings.filter((b) => b.setter === seat.setter && inRange(b.day)), (b) => b.day);
     const days = [...new Set([...callsByDay.keys(), ...booked.keys()])].sort()
       .map((day) => dayRow(day, callsByDay.get(day) || [], (booked.get(day) || []).length, seat));
-    return { setter: seat.setter, targetHours: seat.targetHours, targetDials: seat.targetDials, days, totals: totalsOf(days, seat) };
+    return { setter: seat.setter, targetDials: seat.targetDials, days, totals: totalsOf(days, seat) };
   });
 }

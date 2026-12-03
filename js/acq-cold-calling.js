@@ -5,18 +5,18 @@
 // dialer time, sdr_time_daily) and the day's sessions. Math: acq-metrics.js, sdr-time.js, sdr-metrics.js.
 // Spec: docs/superpowers/specs/2026-12-02-acquisition-cold-calling-visibility-design.md
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261203085405';
-import { render } from './render.js?v=20261203085405';
-import { supabase } from './supabase-client.js?v=20261203085405';
-import { esc } from './utils.js?v=20261203085405';
-import { isAdmin } from './auth.js?v=20261203085405';
-import { registerActions } from './delegate.js?v=20261203085405';
-import { selectAllPages } from './paging.js?v=20261203085405';
-import { etDay, sessionsOf } from './sdr-metrics.js?v=20261203085405';
-import { timeForDay } from './sdr-time.js?v=20261203085405';
-import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261203085405';
-import { renderTimeline } from './sdr-timeline.js?v=20261203085405';
-import { section, th, td } from './cold-calling-tab.js?v=20261203085405';
+import { state } from './app.js?v=20261203085806';
+import { render } from './render.js?v=20261203085806';
+import { supabase } from './supabase-client.js?v=20261203085806';
+import { esc } from './utils.js?v=20261203085806';
+import { isAdmin } from './auth.js?v=20261203085806';
+import { registerActions } from './delegate.js?v=20261203085806';
+import { selectAllPages } from './paging.js?v=20261203085806';
+import { etDay, sessionsOf } from './sdr-metrics.js?v=20261203085806';
+import { timeForDay } from './sdr-time.js?v=20261203085806';
+import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261203085806';
+import { renderTimeline } from './sdr-timeline.js?v=20261203085806';
+import { section, th, td } from './cold-calling-tab.js?v=20261203085806';
 
 const LOOKBACK_DAYS = 365;
 const POLL_MS = 120000;
@@ -45,8 +45,8 @@ async function load() {
     acq.calls = calls.map((r) => ({ ...r, day: etDay(r.called_at) }));
     acq.time = time;
     acq.names = new Map((profiles.data || []).map((p) => [String(p.email || '').toLowerCase(), p.name || p.email]));
-    // Targets live in sdr_seats, which only admins can read; Ioannis sees time without a target bar.
-    acq.seats = isAdmin() ? ((await supabase.from('sdr_seats').select('agent_email,target_hours,active')).data || []) : [];
+    // The SDR roster lives in sdr_seats, which only admins can read (used by the calling-now strip).
+    acq.seats = isAdmin() ? ((await supabase.from('sdr_seats').select('agent_email,active')).data || []) : [];
     acq.error = '';
   } catch (e) {
     console.error('Acquisition load failed:', e);
@@ -105,10 +105,9 @@ function timeRows(rows, from, to) {
     callsByKey.get(k).push({ calledAt: r.called_at, durationS: r.duration_sec || 0 });
   }
   const keys = new Set([...callsByKey.keys(), ...[...byKey.keys()].filter((k) => { const d = k.split('|')[1]; return d >= from && d <= to; })]);
-  const seats = new Map(acq.seats.map((s) => [String(s.agent_email || '').toLowerCase(), Number(s.target_hours) || null]));
   return [...keys].map((k) => {
     const [email, day] = k.split('|');
-    return { email, day, ...timeForDay({ row: byKey.get(k) || null, calls: callsByKey.get(k) || [], targetHours: seats.get(email) }) };
+    return { email, day, ...timeForDay({ row: byKey.get(k) || null, calls: callsByKey.get(k) || [] }) };
   }).sort((a, b) => b.day.localeCompare(a.day) || a.email.localeCompare(b.email));
 }
 
@@ -139,9 +138,8 @@ function listFeedbackHtml(rows) {
 
 function timeHtml(times) {
   if (!times.length) return '<div style="font-size:12px;color:#94a3b8">No time logged in this period.</div>';
-  const target = (t) => (t.targetS ? `<span style="color:${t.activeS >= t.targetS ? '#16a34a' : '#d97706'}">${hm(t.activeS)} / ${hm(t.targetS)}</span>` : hm(t.activeS));
   return table(['Day · caller', 'Time put in', 'Paused', 'Talking', 'After-call notes', 'Source'],
-    times.map((t) => `<tr><td style="${td}">${esc(t.day)} · <b>${esc(nameOf(t.email))}</b></td>${num(target(t))}${num(hm(t.pausedS))}${num(hm(t.talkS))}${num(hm(t.afterCallS))}${num(t.source === 'justcall' ? 'JustCall' : '<span title="JustCall updates every 4 h; this is worked out from the dials until then" style="color:#d97706">estimate</span>')}</tr>`).join(''))
+    times.map((t) => `<tr><td style="${td}">${esc(t.day)} · <b>${esc(nameOf(t.email))}</b></td>${num(hm(t.activeS))}${num(hm(t.pausedS))}${num(hm(t.talkS))}${num(hm(t.afterCallS))}${num(t.source === 'justcall' ? 'JustCall' : '<span title="JustCall updates every 4 h; this is worked out from the dials until then" style="color:#d97706">estimate</span>')}</tr>`).join(''))
     + '<div style="font-size:11px;color:#94a3b8;margin-top:6px">Time put in = time JustCall had a campaign running, minus time paused.</div>';
 }
 
