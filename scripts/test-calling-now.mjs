@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 globalThis.document = { createElement: () => { let t = ''; return {
   set textContent(v) { t = String(v); }, get innerHTML() { return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); } }; } };
 globalThis.window = globalThis;
-const { renderCallingNow } = await import('../js/calling-now.js');
+const { renderCallingNow, renderCallingTab, dialAgeTier } = await import('../js/calling-now.js');
 
 let passed = 0;
 const test = (name, fn) => {
@@ -29,7 +29,7 @@ test('calling line: name, campaign, dials since session start, minutes since las
 
 test('not calling line: last dial time and kind', () => {
   const html = renderCallingNow({ clientCalls, acqCalls, names, nowMs: at('9:43'), admin: true });
-  assert.match(html, /<span class="cn-dot"[^>]*><\/span> <b>Marcell<\/b> — last dial 8:00 AM \(client: Woodys - Housing\)/);
+  assert.match(html, /<span class="cn-dot cn-orange"[^>]*><\/span> <b>Marcell<\/b> — last dial 8:00 AM \(client: Woodys - Housing\)/);
   assert.ok(html.indexOf('Ioannis') < html.indexOf('Marcell'), 'calling first');
 });
 
@@ -46,6 +46,38 @@ test('nothing when no one dialed today', () => {
 test('an unknown login shows its email', () => {
   const html = renderCallingNow({ clientCalls: [], acqCalls, names: new Map(), nowMs: at('9:43'), admin: true });
   assert.ok(html.includes(I));
+});
+
+// Badge on the Cold Calling nav tab: pulsing dot while anyone is calling + when the latest dial was.
+const tab = (nowMs, admin = true) => renderCallingTab({ clientCalls, acqCalls, names, nowMs, admin });
+
+test('tab: pulsing dot + minutes since the latest dial while someone is calling; hover names who', () => {
+  const html = tab(at('9:43'));
+  assert.match(html, /<span class="cn-dot cn-live"><\/span>3m ago/);
+  assert.match(html, /title="Calling now: Ioannis Serafeim · last dial 9:40 AM \(Ioannis Serafeim\)"/);
+});
+
+test('tab: grey dot when no one is calling; minutes under an hour, clock time after', () => {
+  assert.match(tab(at('10:30')), /<span class="cn-dot cn-yellow"><\/span>50m ago/);
+  assert.match(tab(at('11:00')), /<span class="cn-dot cn-orange"><\/span>9:40 AM/);
+  assert.match(tab(at('11:00')), /title="No one calling · last dial 9:40 AM \(Ioannis Serafeim\)"/);
+});
+
+test('tab: nothing when no one dialed today; non-admins ignore client dials', () => {
+  assert.equal(tab(at('9:43') + 864e5), '');
+  assert.equal(renderCallingTab({ clientCalls, acqCalls: [], names, nowMs: at('9:43'), admin: false }), '');
+});
+
+test('dot colour by minutes since last dial: live <5, yellow <60, orange <180, red after', () => {
+  assert.deepEqual([0, 5, 6, 59, 60, 179, 180, 600].map(dialAgeTier), ['live', 'live', 'yellow', 'yellow', 'orange', 'orange', 'red', 'red']);
+  const html = renderCallingNow({ clientCalls, acqCalls, names, nowMs: at('11:05'), admin: true });
+  assert.match(html, /cn-red"[^>]*><\/span> <b>Marcell<\/b> — last dial 8:00 AM \(client: Woodys - Housing\) · 3h 5m ago/);
+});
+
+test('rostered SDR with no dials today shows grey "no dials yet today" (admins)', () => {
+  const html = renderCallingNow({ clientCalls: [], acqCalls, names, nowMs: at('9:43'), admin: true, roster: [I, M] });
+  assert.match(html, /<span class="cn-dot"><\/span> <b>Marcell<\/b> — no dials yet today/);
+  assert.equal((html.match(/Ioannis Serafeim/g) || []).length, 1, 'a rostered SDR who dialed is not listed twice');
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
