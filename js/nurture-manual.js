@@ -5,11 +5,11 @@
 // (held or missed a demo, held a disco, or owned by MANUAL_OUTREACH_OWNER),
 // plus the deals already re-activated and mid-cadence. Actions reuse the
 // nurture handlers in rerun.js — this file only lays the list out.
-import { state } from './app.js?v=20261203090521';
-import { esc, getToday, fmtDate, svgIcon } from './utils.js?v=20261203090521';
-import { statCard } from './html-helpers.js?v=20261203090521';
-import { getNurtureItems, needsManualOutreach, getUrgencyBadge, ownerChip, demoHeldChip } from './rerun.js?v=20261203090521';
-import { journeyFor } from './archive-journey.js?v=20261203090521';
+import { state } from './app.js?v=20261203095047';
+import { esc, getToday, fmtDate, svgIcon } from './utils.js?v=20261203095047';
+import { statCard } from './html-helpers.js?v=20261203095047';
+import { getNurtureItems, needsManualOutreach, matchesNurtureIndustry, getUrgencyBadge, ownerChip, demoHeldChip } from './rerun.js?v=20261203095047';
+import { journeyFor } from './archive-journey.js?v=20261203095047';
 
 const BTN = 'font-size:10px;padding:2px 8px;border-radius:4px';
 const CALL_BTN = `${BTN};background:#eff6ff;color:#2563eb;border:1px solid #bfdbfe;text-decoration:none;display:inline-flex;align-items:center;gap:2px`;
@@ -99,10 +99,10 @@ export function renderManualReactivation() {
 
   const today = getToday();
   const byDate = (a, b) => String(a.followUpDate || '9999').localeCompare(String(b.followUpDate || '9999'));
-  const manual = getNurtureItems('not_now').filter(needsManualOutreach);
+  const manual = getNurtureItems('not_now').filter(r => needsManualOutreach(r) && matchesNurtureIndustry(r.dealId, r.campaignName));
   const due = manual.filter(r => r.followUpDate && r.followUpDate <= today).sort(byDate);
   const later = manual.filter(r => !(r.followUpDate && r.followUpDate <= today)).sort(byDate);
-  const inProgress = state.deals.filter(d => d.pipeline === 'Acquisition' && d.stage === 'Reactivating');
+  const inProgress = state.deals.filter(d => d.pipeline === 'Acquisition' && d.stage === 'Reactivating' && matchesNurtureIndustry(d.id, d.campaignName));
 
   return `<div class="rerun-stat-cards">
       ${statCard('In progress', inProgress.length, '#f59e0b')}

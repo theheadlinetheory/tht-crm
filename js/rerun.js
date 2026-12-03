@@ -1,19 +1,20 @@
 // ═══════════════════════════════════════════════════════════
 // NURTURE — Two-bucket nurture pipeline (Not Now + Service Area Taken)
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20261203090521';
-import { render } from './render.js?v=20261203090521';
-import { sbGetRerunQueue, sbAddToRerun, sbUpdateRerunItem, sbUpdateRerunStatus, sbUpdateDeal, sbUpdateActivity, sbArchiveDeal, sbDeleteDeal, camelToSnake, normalizeRow, invokeEdgeFunction } from './api.js?v=20261203090521';
-import { esc, getToday, fmtDate, svgIcon } from './utils.js?v=20261203090521';
-import { registerActions } from './delegate.js?v=20261203090521';
-import { statCard, filterSelect, modalWrap, modalHeader, modalFooter } from './html-helpers.js?v=20261203090521';
-import { NURTURE_NOT_NOW_SEQUENCE, ACQUISITION_STAGES, MANUAL_OUTREACH_OWNER } from './config.js?v=20261203090521';
-import { isAdmin, getOwnerNameForDeal, getOwnerColor, loadAssignableUsers } from './auth.js?v=20261203090521';
-import { dealHadDemo } from './demo-tracker.js?v=20261203090521';
-import { loadJourneys, journeyFor } from './archive-journey.js?v=20261203090521';
-import { assignReactivationSequence } from './activities.js?v=20261203090521';
-import { renderManualReactivation } from './nurture-manual.js?v=20261203090521';
-import { requestTrackerRemoval } from './tracker-removal.js?v=20261203090521';
+import { dealIndustry, INDUSTRIES } from './deal-industry.js?v=20261203095047';
+import { state, store, pendingWrites } from './app.js?v=20261203095047';
+import { render } from './render.js?v=20261203095047';
+import { sbGetRerunQueue, sbAddToRerun, sbUpdateRerunItem, sbUpdateRerunStatus, sbUpdateDeal, sbUpdateActivity, sbArchiveDeal, sbDeleteDeal, camelToSnake, normalizeRow, invokeEdgeFunction } from './api.js?v=20261203095047';
+import { esc, getToday, fmtDate, svgIcon } from './utils.js?v=20261203095047';
+import { registerActions } from './delegate.js?v=20261203095047';
+import { statCard, filterSelect, modalWrap, modalHeader, modalFooter } from './html-helpers.js?v=20261203095047';
+import { NURTURE_NOT_NOW_SEQUENCE, ACQUISITION_STAGES, MANUAL_OUTREACH_OWNER } from './config.js?v=20261203095047';
+import { isAdmin, getOwnerNameForDeal, getOwnerColor, loadAssignableUsers } from './auth.js?v=20261203095047';
+import { dealHadDemo } from './demo-tracker.js?v=20261203095047';
+import { loadJourneys, journeyFor } from './archive-journey.js?v=20261203095047';
+import { assignReactivationSequence } from './activities.js?v=20261203095047';
+import { renderManualReactivation } from './nurture-manual.js?v=20261203095047';
+import { requestTrackerRemoval } from './tracker-removal.js?v=20261203095047';
 
 // ─── Data Loading ───
 
@@ -45,8 +46,15 @@ export function getNurtureItems(bucket) {
   );
 }
 
+/** The Nurture industry filter: the deal's own vertical, else its campaign name. True when no filter is set. */
+export function matchesNurtureIndustry(dealId, campaignName) {
+  if (!state.nurtureFilterIndustry) return true;
+  const deal = state.deals.find(d => String(d.id) === String(dealId));
+  return dealIndustry({ vertical: deal?.vertical, campaignName: deal?.campaignName || campaignName }) === state.nurtureFilterIndustry;
+}
+
 export function getFilteredNurtureItems() {
-  let items = state.rerunQueue.filter(r => (r.status || '').toLowerCase() === 'active');
+  let items = state.rerunQueue.filter(r => (r.status || '').toLowerCase() === 'active' && matchesNurtureIndustry(r.dealId, r.campaignName));
   if (state.nurtureFilterBucket) {
     items = items.filter(r => (r.bucket || '').toLowerCase() === state.nurtureFilterBucket.toLowerCase());
   }
@@ -425,7 +433,8 @@ export function renderNurtureDropdown() {
 // decides which side a lead is on, so it only ever shows up in one.
 function nurtureSubTabBar(view) {
   const btn = (id, label) => `<button data-action="switchNurtureView" data-view="${id}" style="padding:4px 14px;font-size:11px;font-weight:600;font-family:var(--font);cursor:pointer;border:1px solid ${view === id ? 'var(--purple)' : 'var(--border)'};border-radius:6px;background:${view === id ? '#f3e8ff' : '#fff'};color:${view === id ? 'var(--purple)' : 'var(--text-muted)'}">${label}</button>`;
-  return `<div style="display:flex;gap:6px;margin-bottom:12px">${btn('manual', 'Manual')}${btn('automated', 'Automated')}</div>`;
+  return `<div style="display:flex;gap:6px;margin-bottom:12px;align-items:center">${btn('manual', 'Manual')}${btn('automated', 'Automated')}
+    <span style="margin-left:auto">${filterSelect('nurtureFilterIndustry', 'All industries', INDUSTRIES, state.nurtureFilterIndustry)}</span></div>`;
 }
 
 export function renderNurtureTab() {
@@ -760,6 +769,10 @@ registerActions({
   },
   nurtureFilterBucket(el) {
     state.nurtureFilterBucket = el.value;
+    render();
+  },
+  nurtureFilterIndustry(el) {
+    state.nurtureFilterIndustry = el.value;
     render();
   },
 

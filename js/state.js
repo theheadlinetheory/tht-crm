@@ -4,7 +4,7 @@
 // All mutations go through store.* methods to prevent direct
 // state tampering and ensure consistent re-renders.
 
-import { render, refreshModal } from './render.js?v=20261203090521';
+import { render, refreshModal } from './render.js?v=20261203095047';
 
 // ─── Raw State (private — modules should use store.*) ───
 export const state = {
@@ -38,6 +38,7 @@ export const state = {
   rerunLoading: false,
   nurtureFilterCampaign: '',
   nurtureFilterBucket: '',
+  nurtureFilterIndustry: '', // Nurture → Manual and Automated (deal-industry.js)
   satSelected: new Set(),
   satSelectAll: false,
   archiveData: [],
