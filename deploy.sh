@@ -52,6 +52,17 @@ BEHIND=$(git rev-list --count HEAD..origin/main 2>/dev/null || echo 0)
 if [ "$BEHIND" -gt 0 ]; then
   echo "  Someone pushed $BEHIND commit(s) while you were working. Comparing…"
 
+  # The reconcile below resets to origin/main and re-applies only UNCOMMITTED files, so any local commit not yet
+  # pushed would be silently dropped (happened 2026-12-02: three module commits lost, live app failed to load).
+  AHEAD=$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)
+  if [ "$AHEAD" -gt 0 ]; then
+    echo ""
+    echo "✗ You have $AHEAD local commit(s) not on GitHub yet, and a teammate pushed meanwhile."
+    echo "  Nothing was pushed. Run 'git rebase origin/main' (your commits don't touch ?v= tokens, so it"
+    echo "  should apply cleanly), then re-run deploy.sh."
+    exit 1
+  fi
+
   # What THEY really changed (tokens ignored).
   THEIRS=""
   for f in $(git diff --name-only HEAD origin/main); do
