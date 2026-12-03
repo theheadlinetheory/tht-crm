@@ -6,21 +6,21 @@
 // Every text field is state-backed (state.hiringDraft) because render()
 // rebuilds #app. Clicking outside, ✕ and Close all save pending edits.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261202160118';
-import { render } from './render.js?v=20261202160118';
-import { showToast } from './api.js?v=20261202160118';
-import { esc, str, svgIcon, fmtTimestamp, getToday, jsArg } from './utils.js?v=20261202160118';
-import { STAGES, CONTACT_TYPES, stageLabel, replyText, findCandidate, saveFields, moveCandidate, toggleStar } from './hiring.js?v=20261202160118';
-import { activitiesFor, loadActivities, addHiringActivity, updateHiringActivity, deleteHiringActivity, findActivity } from './hiring-activity.js?v=20261202160118';
-import { genderSelectHtml } from './hiring-gender.js?v=20261202160118';
-import { candidateChannel, channelSelectHtml } from './hiring-channel.js?v=20261202160118';
-import { refreshHiringUnread } from './hiring-unread.js?v=20261202160118';
-import { emailStatusHtml } from './hiring-email-box.js?v=20261202160118';
-import { videoButtonHtml } from './hiring-video.js?v=20261202160118';
-import { whatsappUrl } from './hiring-list.js?v=20261202160118';
-import { scorecardSectionHtml } from './hiring-scorecard.js?v=20261202160118';
-import { reasonSectionHtml } from './hiring-reasons.js?v=20261202160118';
-import { renderCandidateGmail } from './gmail-threads.js?v=20261202160118';
+import { state } from './app.js?v=20261202160402';
+import { render } from './render.js?v=20261202160402';
+import { showToast } from './api.js?v=20261202160402';
+import { esc, str, svgIcon, fmtTimestamp, getToday, jsArg } from './utils.js?v=20261202160402';
+import { STAGES, CONTACT_TYPES, stageLabel, replyText, findCandidate, saveFields, moveCandidate, toggleStar } from './hiring.js?v=20261202160402';
+import { activitiesFor, loadActivities, addHiringActivity, updateHiringActivity, deleteHiringActivity, findActivity } from './hiring-activity.js?v=20261202160402';
+import { genderSelectHtml } from './hiring-gender.js?v=20261202160402';
+import { candidateChannel, channelSelectHtml } from './hiring-channel.js?v=20261202160402';
+import { refreshHiringUnread } from './hiring-unread.js?v=20261202160402';
+import { emailStatusHtml } from './hiring-email-box.js?v=20261202160402';
+import { videoButtonHtml } from './hiring-video.js?v=20261202160402';
+import { whatsappUrl } from './hiring-list.js?v=20261202160402';
+import { scorecardSectionHtml } from './hiring-scorecard.js?v=20261202160402';
+import { reasonSectionHtml } from './hiring-reasons.js?v=20261202160402';
+import { renderCandidateGmail } from './gmail-threads.js?v=20261202160402';
 
 const LINK_STYLE = 'color:var(--purple);word-break:break-all';
 const INPUT_STYLE = 'padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)';
