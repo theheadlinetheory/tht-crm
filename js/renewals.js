@@ -20,10 +20,10 @@
 // Admin-only: it shows retainer amounts, and money is admin-gated per the
 // repo's role rule.
 // ═══════════════════════════════════════════════════════════
-import { esc, str, jsArg } from './utils.js?v=20261202161327';
-import { addMonths, prettyDate, prepaidThrough } from './retainer-billing.js?v=20261202161327';
-import { cadenceOf, daysLeft, monthlyEquivalent, termEnd } from './client-terms.js?v=20261202161327';
-import { extensionsFor, extensionsStatus, loadTermExtensions } from './term-extensions.js?v=20261202161327';
+import { esc, str, jsArg } from './utils.js?v=20261202162258';
+import { addMonths, prettyDate, prepaidThrough } from './retainer-billing.js?v=20261202162258';
+import { cadenceOf, daysLeft, monthlyEquivalent, termEnd } from './client-terms.js?v=20261202162258';
+import { extensionsFor, extensionsStatus, loadTermExtensions } from './term-extensions.js?v=20261202162258';
 
 const CURRENCY_SYMBOLS = { usd: '$', cad: 'CA$', aud: 'A$', gbp: '£', eur: '€' };
 const NOTICE_DAYS = [7, 3, 1];

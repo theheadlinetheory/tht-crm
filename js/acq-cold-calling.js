@@ -5,18 +5,18 @@
 // dialer time, sdr_time_daily) and the day's sessions. Math: acq-metrics.js, sdr-time.js, sdr-metrics.js.
 // Spec: docs/superpowers/specs/2026-12-02-acquisition-cold-calling-visibility-design.md
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261202161327';
-import { render } from './render.js?v=20261202161327';
-import { supabase } from './supabase-client.js?v=20261202161327';
-import { esc } from './utils.js?v=20261202161327';
-import { isAdmin } from './auth.js?v=20261202161327';
-import { registerActions } from './delegate.js?v=20261202161327';
-import { selectAllPages } from './paging.js?v=20261202161327';
-import { etDay, sessionsOf } from './sdr-metrics.js?v=20261202161327';
-import { timeForDay } from './sdr-time.js?v=20261202161327';
-import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261202161327';
-import { renderTimeline } from './sdr-timeline.js?v=20261202161327';
-import { section, th, td } from './cold-calling-tab.js?v=20261202161327';
+import { state } from './app.js?v=20261202162258';
+import { render } from './render.js?v=20261202162258';
+import { supabase } from './supabase-client.js?v=20261202162258';
+import { esc } from './utils.js?v=20261202162258';
+import { isAdmin } from './auth.js?v=20261202162258';
+import { registerActions } from './delegate.js?v=20261202162258';
+import { selectAllPages } from './paging.js?v=20261202162258';
+import { etDay, sessionsOf } from './sdr-metrics.js?v=20261202162258';
+import { timeForDay } from './sdr-time.js?v=20261202162258';
+import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261202162258';
+import { renderTimeline } from './sdr-timeline.js?v=20261202162258';
+import { section, th, td } from './cold-calling-tab.js?v=20261202162258';
 
 const LOOKBACK_DAYS = 365;
 const POLL_MS = 120000;
@@ -41,7 +41,8 @@ async function load() {
       selectAllPages(() => supabase.from('sdr_time_daily').select('*').eq('kind', 'acquisition').gte('day', since).order('day', { ascending: true })),
       supabase.from('profiles').select('email,name'),
     ]);
-    acq.calls = calls;
+    // Days are Eastern everywhere (call_date is the rep's local date); worked out once here, not per render.
+    acq.calls = calls.map((r) => ({ ...r, day: etDay(r.called_at) }));
     acq.time = time;
     acq.names = new Map((profiles.data || []).map((p) => [String(p.email || '').toLowerCase(), p.name || p.email]));
     // Targets live in sdr_seats, which only admins can read; Ioannis sees time without a target bar.
@@ -97,7 +98,7 @@ function timeRows(rows, from, to) {
   const byKey = new Map(acq.time.map((t) => [`${String(t.agent_email || '').toLowerCase()}|${t.day}`, t]));
   const callsByKey = new Map();
   for (const r of rows) {
-    const k = `${String(r.agent_email || '').toLowerCase()}|${r.call_date}`;
+    const k = `${String(r.agent_email || '').toLowerCase()}|${r.day}`;
     if (!callsByKey.has(k)) callsByKey.set(k, []);
     callsByKey.get(k).push({ calledAt: r.called_at, durationS: r.duration_sec || 0 });
   }
@@ -144,7 +145,7 @@ function timeHtml(times) {
 
 function timelineHtml(day) {
   const byName = new Map();
-  for (const r of acq.calls.filter((c) => c.call_date === day)) {
+  for (const r of acq.calls.filter((c) => c.day === day)) {
     const n = nameOf(String(r.agent_email || '').toLowerCase());
     if (!byName.has(n)) byName.set(n, []);
     byName.get(n).push({ calledAt: r.called_at, durationS: r.duration_sec || 0, kind: 'acquisition' });
@@ -158,7 +159,7 @@ export function renderAcquisitionTab() {
   if (acq.error) return section('Couldn\'t load acquisition calls', `<div style="font-size:12px;color:#dc2626">${esc(acq.error)}</div>`);
   const period = state.acqPeriod || 'today';
   const [from, to] = range(period);
-  const rows = acq.calls.filter((r) => r.call_date >= from && r.call_date <= to);
+  const rows = acq.calls.filter((r) => r.day >= from && r.day <= to);
   const times = timeRows(rows, from, to);
   const day = state.acqDay || etDay(new Date().toISOString());
   const picker = PERIODS.map((p) => `<button data-action="acqPeriod" data-p="${p.key}" style="padding:4px 10px;font-size:11px;font-weight:600;font-family:var(--font);cursor:pointer;border:none;border-radius:6px;margin-left:4px;background:${p.key === period ? 'var(--purple)' : '#e2e8f0'};color:${p.key === period ? '#fff' : '#475569'}">${p.label}</button>`).join('');

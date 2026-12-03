@@ -11,7 +11,7 @@ const test = (name, fn) => {
 };
 
 const calls = [{ calledAt: '2026-12-02T15:00:00Z', durationS: 60 }, { calledAt: '2026-12-02T15:10:00Z', durationS: 60 }];
-const row = (synced) => ({ in_campaign_s: 8900, paused_s: 4652, talk_s: 2928, after_call_s: 1312, synced_at: synced });
+const row = (synced, dials = 2) => ({ in_campaign_s: 8900, paused_s: 4652, talk_s: 2928, after_call_s: 1312, dials, synced_at: synced });
 
 test('JustCall figure once it synced after the last dial: active = in campaign − paused', () => {
   const t = timeForDay({ row: row('2026-12-02T20:00:00Z'), calls, targetHours: 6 });
@@ -23,6 +23,11 @@ test('stale JustCall row (synced before the last dial) -> dial estimate', () => 
   assert.equal(t.source, 'estimate');
   assert.equal(t.activeS, 660); // 15:00 -> 15:11
   assert.equal(t.pausedS, null);
+});
+
+test('JustCall row behind our call log (fewer dials: JustCall hasn\'t refreshed yet) -> estimate, even if we synced after the last dial', () => {
+  const t = timeForDay({ row: row('2026-12-02T20:00:00Z', 1), calls, targetHours: 6 });
+  assert.equal(t.source, 'estimate');
 });
 
 test('no JustCall row -> estimate', () => {

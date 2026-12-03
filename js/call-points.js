@@ -11,12 +11,12 @@
 // Offered only to clients with clients.share_call_points = true, so clients
 // that never asked do not start getting call details. Admins switch it on per
 // client from the card.
-import { state } from './app.js?v=20261202161327';
-import { supabase, sbUpdateClient, showToast } from './api.js?v=20261202161327';
-import { esc, jsArg, str } from './utils.js?v=20261202161327';
-import { refreshModal } from './render.js?v=20261202161327';
-import { isAdmin } from './auth.js?v=20261202161327';
-import { onScreenText } from './passoff-core.js?v=20261202161327';
+import { state } from './app.js?v=20261202162258';
+import { supabase, sbUpdateClient, showToast } from './api.js?v=20261202162258';
+import { esc, jsArg, str } from './utils.js?v=20261202162258';
+import { refreshModal } from './render.js?v=20261202162258';
+import { isAdmin } from './auth.js?v=20261202162258';
+import { onScreenText } from './passoff-core.js?v=20261202162258';
 
 const HEADING = 'From the call:';
 const loading = new Set(); // deal ids being fetched
