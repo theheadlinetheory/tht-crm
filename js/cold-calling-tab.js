@@ -42,21 +42,21 @@
 //   The same assignments can be changed per client from its row in Manager → Clients this week (the rep names under
 //   the client open a picker). Rules and the one save both views use: cold-call-assign.js + changeAssign().
 
-import { state } from './app.js?v=20261203153108';
-import { render } from './render.js?v=20261203153108';
-import { supabase } from './supabase-client.js?v=20261203153108';
-import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261203153108';
-import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261203153108';
-import { registerActions } from './delegate.js?v=20261203153108';
-import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261203153108';
-import { sortClientRows, repQueue, savedRepOrder, moveName, sortByAllMeetings, nextMeetingsSort, pinInRepOrders } from './cold-call-order.js?v=20261203153108';
-import { normalizeAssignment, coversClient, repClientState, toggleChosenClient, toggleListValue, toChosenClients, switchMode, applyRepChange } from './cold-call-assign.js?v=20261203153108';
-import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261203153108';
-import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261203153108';
-import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261203153108';
-import { renderMyPay, resetMyPay } from './my-pay.js?v=20261203153108';
-import { renderAcquisitionTab, ensureAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261203153108';
-import { renderCallingNow } from './calling-now.js?v=20261203153108';
+import { state } from './app.js?v=20261203153135';
+import { render } from './render.js?v=20261203153135';
+import { supabase } from './supabase-client.js?v=20261203153135';
+import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261203153135';
+import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261203153135';
+import { registerActions } from './delegate.js?v=20261203153135';
+import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261203153135';
+import { sortClientRows, repQueue, savedRepOrder, moveName, sortByAllMeetings, nextMeetingsSort, pinInRepOrders } from './cold-call-order.js?v=20261203153135';
+import { normalizeAssignment, coversClient, repClientState, toggleChosenClient, toggleListValue, toChosenClients, switchMode, applyRepChange } from './cold-call-assign.js?v=20261203153135';
+import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261203153135';
+import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261203153135';
+import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261203153135';
+import { renderMyPay, resetMyPay } from './my-pay.js?v=20261203153135';
+import { renderAcquisitionTab, ensureAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261203153135';
+import { renderCallingNow } from './calling-now.js?v=20261203153135';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
 
@@ -315,13 +315,13 @@ function snowBadge(r) {
 // ─── New client (first two weeks after onboarding) ───
 // For NEW_CLIENT_DAYS after a client is onboarded they sit at the top of every call queue (cold-call-order.js) and carry
 // a tag with the onboarding date (Lars 2026-12-03; replaces the 12-02 "S-tier only" tag).
-// Onboarded = the earlier of clients.activated_date (set when the client is activated) and launch_date (billing start).
+// The two weeks run from clients.launch_date (Lars 2026-12-03); activated_date only stands in while no launch date is set.
 // created_at is NOT used: older clients share a bulk-import timestamp and split clients (Timesavers Orlando) get a new row.
 const NEW_CLIENT_DAYS = 14;
 const fmtShort = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 /** {start, until} while the client is in its first NEW_CLIENT_DAYS days, else null. */
 function newClientFor(c) {
-  const start = [c && c.activatedDate, c && c.launchDate].map(d => str(d).slice(0, 10)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort()[0];
+  const start = [c && c.launchDate, c && c.activatedDate].map(d => str(d).slice(0, 10)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d))[0];
   if (!start) return null;
   const until = addDays(start, NEW_CLIENT_DAYS);
   const t = today();
@@ -330,7 +330,7 @@ function newClientFor(c) {
 function newClientBadge(r) {
   const n = r.newClient;
   if (!n) return '';
-  const tip = `Onboarded ${fmtDay(n.start)}. New clients are called first until ${fmtDay(n.until)}.`;
+  const tip = `Launched ${fmtDay(n.start)}. New clients are called first until ${fmtDay(n.until)}.`;
   return ` <span title="${esc(tip)}" style="font-size:10px;font-weight:800;color:#fff;background:#db2777;padding:2px 8px;border-radius:8px;letter-spacing:.3px;white-space:nowrap">⭐ NEW CLIENT · <span style="font-weight:600;letter-spacing:0">${esc(fmtShort(n.start))}</span></span>`;
 }
 
@@ -1402,7 +1402,7 @@ function passedHtml() {
 async function bringBack(id) {
   const r = Array.isArray(cc.passed) && cc.passed.find(x => x.id === id);
   if (!r) return;
-  const { bringBackDeal } = await import('./passed-off.js?v=20261203153108');
+  const { bringBackDeal } = await import('./passed-off.js?v=20261203153135');
   if (!(await bringBackDeal({ ...r, coldCall: true }))) return;
   cc.passed = cc.passed.filter(x => x.id !== id);
   cc.tracker = null;
@@ -1440,7 +1440,7 @@ async function removeBooking(dealId) {
   if (error) { alert('Could not update the meeting count, nothing was removed: ' + error.message); return; }
   for (const r of cc.calls || []) if (r.deal_id === dealId) r.not_counted = 'Removed: ' + reason;
   const [{ sbCreateInteraction }, { deleteDeal }] = await Promise.all([
-    import('./api.js?v=20261203153108'), import('./deals.js?v=20261203153108')]);
+    import('./api.js?v=20261203153135'), import('./deals.js?v=20261203153135')]);
   try { await sbCreateInteraction({ deal_id: dealId, type: 'Note', content: `Removed — cold-call appointment: ${reason} · ${(rows || []).length} dial(s) no longer counted · marked in the CRM` }); }
   catch (e) { console.warn('[removeBooking] note not saved', e && e.message); }
   await deleteDeal(dealId, 'Removed — ' + reason);
@@ -1514,7 +1514,7 @@ registerActions({
   async ccSync() {
     cc.syncing = true; cc.syncNote = ''; render();
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261203153108');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261203153135');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', {});
       // One sync at a time (audit A3 #4, 2026-11-13): a Refresh during the 2-minute cron's run is skipped.
       if (out.skipped) {
@@ -1533,7 +1533,7 @@ registerActions({
   ccOpenDeal(el) {
     const id = el.dataset.id;
     if (!state.deals.some(d => String(d.id) === String(id))) { alert('That card is no longer on the board (delivered or archived).'); return; }
-    import('./deal-modal.js?v=20261203153108').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261203153135').then(m => m.openDeal(id));
   },
   ccTrackerScope(el) { cc.trackerScope = el.dataset.scope; render(); },
   ccQueueAs(el, e) { if (e.type !== 'change') return; cc.queueAs = el.value; render(); },
@@ -1659,7 +1659,7 @@ registerActions({
   async ccTranscribe(el) {
     el.disabled = true; el.textContent = 'Transcribing…';
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261203153108');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261203153135');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', { action: 'transcribe', call_id: Number(el.dataset.id) });
       const box = document.createElement('div');
       box.style.cssText = 'white-space:pre-wrap;font-size:11px;max-height:260px;overflow:auto;background:#fff;border-radius:6px;padding:8px;margin-top:4px';
