@@ -3,6 +3,8 @@
 // Run: node scripts/test-calling-now.mjs
 import assert from 'node:assert/strict';
 
+process.env.TZ = 'America/New_York'; // times render in the viewer's zone; pin it so the expected clocks are stable
+
 globalThis.document = { createElement: () => { let t = ''; return {
   set textContent(v) { t = String(v); }, get innerHTML() { return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); } }; } };
 globalThis.window = globalThis;
@@ -22,14 +24,14 @@ const names = new Map([[I, 'Ioannis Serafeim'], [M, 'Marcell']]);
 const acqCalls = [c(I, '9:30', 'Acquisition - DC Landscaping - List 1'), c(I, '9:40', 'Acquisition - DC Landscaping - List 1')].map((x) => ({ ...x, kind: 'acquisition' }));
 const clientCalls = [c(M, '8:00', 'Woodys - Housing')].map((x) => ({ ...x, kind: 'client' }));
 
-test('calling line: name, campaign, dials since session start, minutes since last dial', () => {
+test('calling chip: pulsing dot, name, minutes ago; hover has campaign, dials since start, last dial', () => {
   const html = renderCallingNow({ clientCalls, acqCalls, names, nowMs: at('9:43'), admin: true });
-  assert.match(html, /<span class="cn-dot cn-live"[^>]*><\/span> <b>Ioannis Serafeim<\/b> — calling · Acquisition - DC Landscaping - List 1 · 2 dials since 9:30 · last dial 3 min ago/);
+  assert.match(html, /title="Calling now · acquisition: Acquisition - DC Landscaping - List 1 · 2 dials since 9:30 AM · last dial 9:40 AM"><span class="cn-dot cn-live"><\/span><b>Ioannis Serafeim<\/b> <span class="cn-ago">3m ago<\/span>/);
 });
 
-test('not calling line: last dial time and kind', () => {
+test('not calling chip: colour by age; hover has kind, campaign and last dial', () => {
   const html = renderCallingNow({ clientCalls, acqCalls, names, nowMs: at('9:43'), admin: true });
-  assert.match(html, /<span class="cn-dot cn-orange"[^>]*><\/span> <b>Marcell<\/b> — last dial 8:00 AM \(client: Woodys - Housing\)/);
+  assert.match(html, /title="Not calling · client: Woodys - Housing · last run: 1 dial from 8:00 AM · last dial 8:00 AM"><span class="cn-dot cn-orange"><\/span><b>Marcell<\/b> <span class="cn-ago">1h 43m ago<\/span>/);
   assert.ok(html.indexOf('Ioannis') < html.indexOf('Marcell'), 'calling first');
 });
 
@@ -71,12 +73,12 @@ test('tab: nothing when no one dialed today; non-admins ignore client dials', ()
 test('dot colour by minutes since last dial: live <5, yellow <60, orange <180, red after', () => {
   assert.deepEqual([0, 5, 6, 59, 60, 179, 180, 600].map(dialAgeTier), ['live', 'live', 'yellow', 'yellow', 'orange', 'orange', 'red', 'red']);
   const html = renderCallingNow({ clientCalls, acqCalls, names, nowMs: at('11:05'), admin: true });
-  assert.match(html, /cn-red"[^>]*><\/span> <b>Marcell<\/b> — last dial 8:00 AM \(client: Woodys - Housing\) · 3h 5m ago/);
+  assert.match(html, /cn-red"><\/span><b>Marcell<\/b> <span class="cn-ago">3h 5m ago<\/span>/);
 });
 
 test('rostered SDR with no dials today shows grey "no dials yet today" (admins)', () => {
   const html = renderCallingNow({ clientCalls: [], acqCalls, names, nowMs: at('9:43'), admin: true, roster: [I, M] });
-  assert.match(html, /<span class="cn-dot"><\/span> <b>Marcell<\/b> — no dials yet today/);
+  assert.match(html, /<span class="cn-dot"><\/span><b>Marcell<\/b> <span class="cn-ago">no dials today<\/span>/);
   assert.equal((html.match(/Ioannis Serafeim/g) || []).length, 1, 'a rostered SDR who dialed is not listed twice');
 });
 

@@ -3,12 +3,11 @@
 // earlier today. Built from the synced call log (every 2 min): "calling" = last dial ended within
 // CALLING_NOW_MIN (sdr-metrics callingNow). Admins see client + acquisition; Ioannis sees acquisition only.
 // ═══════════════════════════════════════════════════════════
-import { esc } from './utils.js?v=20261203095047';
-import { callingNow, CALLING_NOW_MIN } from './sdr-metrics.js?v=20261203095047';
+import { esc } from './utils.js?v=20261203105055';
+import { callingNow, CALLING_NOW_MIN } from './sdr-metrics.js?v=20261203105055';
 
-const ET_TIME = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
-const clock = (ms) => ET_TIME.format(new Date(ms));
-const shortClock = (ms) => clock(ms).replace(/\s?[AP]M$/, '');
+// Times show in the viewer's own time zone (the team is spread out), not Eastern.
+const clock = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
 function byAgent(calls, names) {
   const m = new Map();
@@ -34,13 +33,15 @@ const dot = (tier) => `<span class="cn-dot${tier ? ` cn-${tier}` : ''}"></span>`
 const minsSince = (nowMs, ms) => Math.max(0, Math.round((nowMs - ms) / 60000));
 const agoText = (m) => (m < 60 ? `${m}m ago` : `${Math.floor(m / 60)}h ${m % 60}m ago`);
 
-function line(r, nowMs) {
-  if (r.noDials) return `${dot('')} <b>${esc(r.agent)}</b> — no dials yet today`;
+// One compact chip per person: dot, name, how long since their last dial. The detail lives in the hover.
+function chip(r, nowMs) {
+  if (r.noDials) return `<span class="cn-chip" title="On the roster, no dials yet today">${dot('')}<b>${esc(r.agent)}</b> <span class="cn-ago">no dials today</span></span>`;
   const mins = minsSince(nowMs, r.lastMs);
-  if (r.calling) {
-    return `${dot('live')} <b>${esc(r.agent)}</b> — calling · ${esc(r.lastCampaign)} · ${r.sessionDials} dials since ${shortClock(r.sessionStartMs)} · last dial ${mins} min ago`;
-  }
-  return `${dot(dialAgeTier(mins))} <b>${esc(r.agent)}</b> — last dial ${clock(r.lastMs)} (${esc(r.lastKind)}: ${esc(r.lastCampaign)}) · ${agoText(mins)}`;
+  const tier = r.calling ? 'live' : dialAgeTier(mins);
+  const n = `${r.sessionDials} dial${r.sessionDials === 1 ? "" : "s"}`;
+  const run = r.calling ? `${n} since ${clock(r.sessionStartMs)}` : `last run: ${n} from ${clock(r.sessionStartMs)}`;
+  const title = `${r.calling ? 'Calling now' : 'Not calling'} · ${r.lastKind}: ${r.lastCampaign} · ${run} · last dial ${clock(r.lastMs)}`;
+  return `<span class="cn-chip" title="${esc(title)}">${dot(tier)}<b>${esc(r.agent)}</b> <span class="cn-ago">${agoText(mins)}</span></span>`;
 }
 
 /** calls: { agent_email, calledAt, durationS, kind, campaign }; names: Map<lowercased email, name>. '' when no one dialed today. */
@@ -54,8 +55,7 @@ export function renderCallingNow(input) {
   const idle = input.admin ? (input.roster || []).map((e) => input.names.get(String(e).toLowerCase()) || e)
     .filter((n) => !shown.has(n)).map((agent) => ({ agent, noDials: true })) : [];
   if (!rows.length && !idle.length) return '';
-  return `<div style="margin:0 20px 8px;padding:8px 12px;background:#fff;border:1px solid var(--border);border-radius:8px;font-size:12px;color:#334155;display:flex;flex-direction:column;gap:3px">
-    ${[...rows, ...idle].map((r) => `<div>${line(r, input.nowMs)}</div>`).join('')}</div>`;
+  return `<div class="cn-strip">${[...rows, ...idle].map((r) => chip(r, input.nowMs)).join('')}</div>`;
 }
 
 /** Badge for the Cold Calling nav tab: dot coloured by the latest dial across the team (pulsing while anyone is calling),

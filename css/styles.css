@@ -37,6 +37,9 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .cn-yellow { background:#eab308; }
 .cn-orange { background:#f97316; }
 .cn-red { background:#ef4444; }
+.cn-strip { margin:0 20px 8px; display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12px; color:#334155; }
+.cn-chip { cursor:default; white-space:nowrap; }
+.cn-ago { color:#64748b; }
 .cn-tab { margin-left:6px; font-size:10px; font-weight:600; color:#64748b; white-space:nowrap; }
 .tab-bubble { display:inline-flex; align-items:center; justify-content:center; min-width:16px; height:16px; padding:0 4px; margin-left:5px; border-radius:8px; background:#ef4444; color:#fff; font-size:10px; font-weight:700; line-height:1; vertical-align:middle; }
 .topbar-right { display: flex; align-items: center; gap: 10px; }

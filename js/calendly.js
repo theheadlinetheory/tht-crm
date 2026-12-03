@@ -1,15 +1,15 @@
 // ═══════════════════════════════════════════════════════════
 // CALENDLY — Calendly popup/inline widget integration
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20261203095047';
-import { TZ_TO_IANA, ACQ_CALENDLY_URLS } from './config.js?v=20261203095047';
-import { render, refreshModal } from './render.js?v=20261203095047';
-import { sbUpdateDeal, sbDeleteAppointment, camelToSnake, showToast, supabase } from './api.js?v=20261203095047';
-import { replaceDealAppointment, saveDealAppointmentRow } from './deal-appointment.js?v=20261203095047';
-import { esc, str, getToday, fmtTime12, uid } from './utils.js?v=20261203095047';
-import { lookupClientInfo, findClientForDeal } from './client-info.js?v=20261203095047';
-import { zonedDateTime } from './passoff-core.js?v=20261203095047';
-import { calendarClientNames } from './shared-calendar.js?v=20261203095047';
+import { state, store, pendingWrites } from './app.js?v=20261203105055';
+import { TZ_TO_IANA, ACQ_CALENDLY_URLS } from './config.js?v=20261203105055';
+import { render, refreshModal } from './render.js?v=20261203105055';
+import { sbUpdateDeal, sbDeleteAppointment, camelToSnake, showToast, supabase } from './api.js?v=20261203105055';
+import { replaceDealAppointment, saveDealAppointmentRow } from './deal-appointment.js?v=20261203105055';
+import { esc, str, getToday, fmtTime12, uid } from './utils.js?v=20261203105055';
+import { lookupClientInfo, findClientForDeal } from './client-info.js?v=20261203105055';
+import { zonedDateTime } from './passoff-core.js?v=20261203105055';
+import { calendarClientNames } from './shared-calendar.js?v=20261203105055';
 
 export function buildCalendlyUrl(baseUrl, deal){
   if(!baseUrl) return '';
