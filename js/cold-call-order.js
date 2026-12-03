@@ -4,7 +4,7 @@
 // Import-free so node can test it (scripts/test-cold-call-order.mjs). Both the Manager table and the rep's
 // "Who to call, in this order" card get their rows from repQueue, so the two can never disagree.
 //
-// Rules, strongest first: capped clients last; snowstorm clients first; retainers above pay-per-meeting; then the
+// Rules, strongest first: capped clients last; new clients (first two weeks) first; then snowstorm clients; retainers above pay-per-meeting; then the
 // manager's dragged order (clients not in it come after); then pinned; then fewest meetings this week; then name.
 // A rep's own dragged order (crm_settings cold_call_order_by_rep) replaces only the dragged-order step.
 
@@ -25,14 +25,14 @@ export function effectiveOrder(globalOrder, repOrder) {
   return [...repOrder, ...g.filter(n => !seen.has(n))];
 }
 
-/** Sort client rows ({name, capped, snow:{active}, retainer, pinned, bookedWeek}) into call order. Returns a new array. */
+/** Sort client rows ({name, capped, newClient, snow:{active}, retainer, pinned, bookedWeek}) into call order. Returns a new array. */
 export function sortClientRows(rows, order) {
   const at = new Map((order || []).map((n, i) => [n, i]));
   const pos = name => (at.has(name) ? at.get(name) : 1e6);
   // Once the manager has dragged, their order decides within each group (it already starts from the pins).
   const manual = at.size > 0;
   return [...rows].sort((a, b) =>
-    (a.capped - b.capped) || (b.snow.active - a.snow.active) || (b.retainer - a.retainer) ||
+    (a.capped - b.capped) || (!!b.newClient - !!a.newClient) || (b.snow.active - a.snow.active) || (b.retainer - a.retainer) ||
     (manual ? (pos(a.name) - pos(b.name)) : 0) || (b.pinned - a.pinned) ||
     (a.bookedWeek - b.bookedWeek) || a.name.localeCompare(b.name));
 }

@@ -57,6 +57,14 @@ test('retainers, snowstorms and caps still outrank a rep order', () => {
   assert.deepEqual(names(q), ['Snow', 'Ret', 'Echo', 'Alpha', 'Capped']);
 });
 
+test('a new client (first two weeks) goes to the top, above snowstorms and any dragged order; capped still sinks', () => {
+  const nc = { start: '2026-12-01', until: '2026-12-15' };
+  const rows = [row('Alpha'), row('Ret', { retainer: true }), row('Snow', { snow: { active: true } }), row('New', { newClient: nc }), row('NewCapped', { newClient: nc, capped: true }), row('Capped', { capped: true })];
+  assert.deepEqual(names(sortClientRows(rows, [])), ['New', 'Snow', 'Ret', 'Alpha', 'NewCapped', 'Capped']);
+  const q = repQueue(rows, { email: KRISHA, covers: () => true, order: [], orderByRep: { [KRISHA]: ['Alpha', 'Ret', 'Snow', 'New'] } });
+  assert.equal(q[0].name, 'New');
+});
+
 test('a client given to the rep after their order was saved still shows, behind the saved ones, in the all-clients order', () => {
   const cov = r => ['Alpha', 'Charlie', 'Echo', 'Bravo', 'Foxtrot'].includes(r.name);
   const q = repQueue(ROWS, { email: KRISHA, covers: cov, order: ['Foxtrot', 'Bravo', 'Alpha'], orderByRep: { [KRISHA]: ['Echo', 'Charlie', 'Alpha'] } });
