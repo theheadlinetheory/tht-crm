@@ -6,47 +6,47 @@
 // populated during the final migration. This module provides
 // the key functions other modules depend on.
 
-import { state, pendingWrites, pendingDealFields } from './app.js?v=20261202155426';
-import { flushRealtimeQueue, showToast } from './api.js?v=20261202155426';
-import { ACQUISITION_STAGES, NURTURE_STAGES, DEAL_VERTICALS, SOP_DAYS, REACTIVATION_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, SUPABASE_URL, SUPABASE_ANON_KEY, detectCountry, ACQ_STRATEGY_BOOKERS, ACQ_DEMO_BOOKERS } from './config.js?v=20261202155426';
-import { render, refreshModal } from './render.js?v=20261202155426';
-import { apiGet, invokeEdgeFunction, sbUpdateDeal, sbGetDealHeavyFields, camelToSnake, normalizeRow } from './api.js?v=20261202155426';
-import { supabase } from './supabase-client.js?v=20261202155426';
-import { casSave, liveUpdate, watchDeal } from './deal-cas.js?v=20261202155426';
-import { esc, escAttr, safeUrl, jsArg, str, getToday, TODAY, uid, svgIcon, brandIcon, fmtDate, fmtTime12, fmtTimestamp, stripHtml, applyTemplate, availabilitySummary } from './utils.js?v=20261202155426';
-import { DEFAULT_INSTRUCTIONS_TEMPLATE } from './settings.js?v=20261202155426';
-import { renderBookingSmsButton } from './booking-sms.js?v=20261202155426';
-import { renderColdCallEmailButton } from './cold-call-email.js?v=20261202155426';
-import { renderDemoHandoffSection } from './demo-handoff.js?v=20261202155426';
-import { coldCallHistoryHtml } from './cold-calling-tab.js?v=20261202155426';
-import { JUSTCALL_DISPOSITIONS, applyDisposition, isCallTouchpoint } from './call-touchpoints.js?v=20261202155426';
-import { HELD, NO_SHOW, OUTCOME_PREFIX, DEMO_OUTCOME_PREFIX, markDisco, markDemo, outcomeSelect, demoOutcomeSelect } from './disco-outcome.js?v=20261202155426';
-import { thirdCallSlotToMark, thirdCallOutcomeSelect, markThirdCall } from './third-call.js?v=20261202155426';
-import { renderDealInvoiceButton } from './deal-invoice.js?v=20261202155426';
-import { isAdmin, isEmployee, isSdr, loadAssignableUsers } from './auth.js?v=20261202155426';
-import { createDeal, moveDeal, deleteDeal as deleteDealFn, purgeDeal } from './deals.js?v=20261202155426';
-import { showAcquisitionRemovalPicker } from './removal-reason.js?v=20261202155426';
-import { renderNotALeadButton, isClientLead, openNotALead } from './not-a-lead.js?v=20261202155426';
-import { addActivity, assignSequence, getSopDays, renderUpcomingMeetings, generateAppointmentSequence, reschedulePreCallSequence, assignNoShowSequence } from './activities.js?v=20261202155426';
-import { addClient, findClientForDeal, lookupClientInfo, isRetainerClient, getWarmCallQA } from './client-info.js?v=20261202155426';
-import { getStagesForPipeline } from './dashboard.js?v=20261202155426';
-import { renderServiceAreaMap, findPolygonForClient, serviceAreaResults, geocodeCache, geocodeAndCheckDeal, serviceAreaBannerHtml } from './maps.js?v=20261202155426';
-import { loadSmartleadThread, renderSmartleadThread, renderThreadMessage, toggleFullThread, getThreadCache, openSendToClientPreview, doSendToClientThread } from './threads.js?v=20261202155426';
-import { renderGmailSection } from './gmail-threads.js?v=20261202155426';
-import { renderPassoffSection, startTranscriptPolling, stopTranscriptPolling } from './passoff.js?v=20261202155426';
-import * as passoffMod from './passoff.js?v=20261202155426';
-import { createDealSaveQueue } from './deal-save-queue.js?v=20261202155426';
-import './blooio.js?v=20261202155426';
-import './google-task.js?v=20261202155426';
-import './demo-tracker.js?v=20261202155426';
-import { renderClientPropertiesButton } from './client-properties.js?v=20261202155426';
-import { renderCallSheetLink } from './call-sheet.js?v=20261202155426';
-import { isAimfoxDeal, renderAimfoxSource } from './aimfox.js?v=20261202155426';
-import { isGhlSmsDeal, renderGhlSmsSource, renderGhlConversationLink } from './ghl-sms.js?v=20261202155426';
-import { renderInfoEmailButton } from './info-email.js?v=20261202155426'; // Send info email (brief 7 A, Tim 2026-11-18)
-import { authedFetch } from './edge-auth.js?v=20261202155426'; // session token, not the anon key (A2#2, S1, 2026-11-13)
-import { renderSdrOwnerField } from './cold-call-owner.js?v=20261202155426';
-import { pushEvents, mergeTimeline } from './deal-timeline.js?v=20261202155426';
+import { state, pendingWrites, pendingDealFields } from './app.js?v=20261202160032';
+import { flushRealtimeQueue, showToast } from './api.js?v=20261202160032';
+import { ACQUISITION_STAGES, NURTURE_STAGES, DEAL_VERTICALS, SOP_DAYS, REACTIVATION_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, SUPABASE_URL, SUPABASE_ANON_KEY, detectCountry, ACQ_STRATEGY_BOOKERS, ACQ_DEMO_BOOKERS } from './config.js?v=20261202160032';
+import { render, refreshModal } from './render.js?v=20261202160032';
+import { apiGet, invokeEdgeFunction, sbUpdateDeal, sbGetDealHeavyFields, camelToSnake, normalizeRow } from './api.js?v=20261202160032';
+import { supabase } from './supabase-client.js?v=20261202160032';
+import { casSave, liveUpdate, watchDeal } from './deal-cas.js?v=20261202160032';
+import { esc, escAttr, safeUrl, jsArg, str, getToday, TODAY, uid, svgIcon, brandIcon, fmtDate, fmtTime12, fmtTimestamp, stripHtml, applyTemplate, availabilitySummary } from './utils.js?v=20261202160032';
+import { DEFAULT_INSTRUCTIONS_TEMPLATE } from './settings.js?v=20261202160032';
+import { renderBookingSmsButton } from './booking-sms.js?v=20261202160032';
+import { renderColdCallEmailButton } from './cold-call-email.js?v=20261202160032';
+import { renderDemoHandoffSection } from './demo-handoff.js?v=20261202160032';
+import { coldCallHistoryHtml } from './cold-calling-tab.js?v=20261202160032';
+import { JUSTCALL_DISPOSITIONS, applyDisposition, isCallTouchpoint } from './call-touchpoints.js?v=20261202160032';
+import { HELD, NO_SHOW, OUTCOME_PREFIX, DEMO_OUTCOME_PREFIX, markDisco, markDemo, outcomeSelect, demoOutcomeSelect } from './disco-outcome.js?v=20261202160032';
+import { thirdCallSlotToMark, thirdCallOutcomeSelect, markThirdCall } from './third-call.js?v=20261202160032';
+import { renderDealInvoiceButton } from './deal-invoice.js?v=20261202160032';
+import { isAdmin, isEmployee, isSdr, loadAssignableUsers } from './auth.js?v=20261202160032';
+import { createDeal, moveDeal, deleteDeal as deleteDealFn, purgeDeal } from './deals.js?v=20261202160032';
+import { showAcquisitionRemovalPicker } from './removal-reason.js?v=20261202160032';
+import { renderNotALeadButton, isClientLead, openNotALead } from './not-a-lead.js?v=20261202160032';
+import { addActivity, assignSequence, getSopDays, renderUpcomingMeetings, generateAppointmentSequence, reschedulePreCallSequence, assignNoShowSequence } from './activities.js?v=20261202160032';
+import { addClient, findClientForDeal, lookupClientInfo, isRetainerClient, getWarmCallQA } from './client-info.js?v=20261202160032';
+import { getStagesForPipeline } from './dashboard.js?v=20261202160032';
+import { renderServiceAreaMap, findPolygonForClient, serviceAreaResults, geocodeCache, geocodeAndCheckDeal, serviceAreaBannerHtml } from './maps.js?v=20261202160032';
+import { loadSmartleadThread, renderSmartleadThread, renderThreadMessage, toggleFullThread, getThreadCache, openSendToClientPreview, doSendToClientThread } from './threads.js?v=20261202160032';
+import { renderGmailSection } from './gmail-threads.js?v=20261202160032';
+import { renderPassoffSection, startTranscriptPolling, stopTranscriptPolling } from './passoff.js?v=20261202160032';
+import * as passoffMod from './passoff.js?v=20261202160032';
+import { createDealSaveQueue } from './deal-save-queue.js?v=20261202160032';
+import './blooio.js?v=20261202160032';
+import './google-task.js?v=20261202160032';
+import './demo-tracker.js?v=20261202160032';
+import { renderClientPropertiesButton } from './client-properties.js?v=20261202160032';
+import { renderCallSheetLink } from './call-sheet.js?v=20261202160032';
+import { isAimfoxDeal, renderAimfoxSource } from './aimfox.js?v=20261202160032';
+import { isGhlSmsDeal, renderGhlSmsSource, renderGhlConversationLink } from './ghl-sms.js?v=20261202160032';
+import { renderInfoEmailButton } from './info-email.js?v=20261202160032'; // Send info email (brief 7 A, Tim 2026-11-18)
+import { authedFetch } from './edge-auth.js?v=20261202160032'; // session token, not the anon key (A2#2, S1, 2026-11-13)
+import { renderSdrOwnerField } from './cold-call-owner.js?v=20261202160032';
+import { pushEvents, mergeTimeline } from './deal-timeline.js?v=20261202160032';
 
 function actTypeClass(type){
   const t=(type||'').toLowerCase();
@@ -681,17 +681,17 @@ export async function doWonDrop(){
   // Client Won → push to Lead Tracker
   if(deal.pipeline==='Acquisition'){
     // Won-drop modal handles create + archive on success (or leaves the card in place on cancel)
-    const { openWonModal } = await import('./won-modal.js?v=20261202155426');
+    const { openWonModal } = await import('./won-modal.js?v=20261202160032');
     openWonModal(deal);
     return;
   }
 
   try {
-    const { deliverBookedLead } = await import('./booked-lead-routing.js?v=20261202155426');
+    const { deliverBookedLead } = await import('./booked-lead-routing.js?v=20261202160032');
     await deliverBookedLead(deal, clientName);
   } catch(e){
     console.error('Won drop action failed:', e);
-    const { showToast } = await import('./api.js?v=20261202155426');
+    const { showToast } = await import('./api.js?v=20261202160032');
     showToast('Won action failed: ' + e.message, 'error');
   }
 }
@@ -808,7 +808,7 @@ async function confirmPhoneAssign() {
   finally { pendingWrites.value--; }
   for (const k of Object.keys(updates)) clearPendingField(dealId, k, updates[k]);
 
-  const { showToast } = await import('./api.js?v=20261202155426');
+  const { showToast } = await import('./api.js?v=20261202160032');
   showToast('Phone number(s) saved', 'success');
 }
 
@@ -823,7 +823,7 @@ let _interactionsCache = {};
 
 async function loadInteractions(dealId) {
   try {
-    const { sbGetInteractions } = await import('./api.js?v=20261202155426');
+    const { sbGetInteractions } = await import('./api.js?v=20261202160032');
     const rows = await sbGetInteractions(dealId);
     _interactionsCache[dealId] = (rows || []).map(r => ({
       id: r.id, dealId: r.deal_id, type: r.type, content: r.content,
@@ -1082,7 +1082,7 @@ async function attachRecording(interactionId, dealId) {
   const input = document.getElementById('rec-' + interactionId);
   const url = input && input.value.trim();
   if (!url) return;
-  const { sbUpdateInteraction, showToast } = await import('./api.js?v=20261202155426');
+  const { sbUpdateInteraction, showToast } = await import('./api.js?v=20261202160032');
   if (!/^https?:\/\/\S+$/i.test(url)) {
     showToast('That does not look like a link — paste the full https:// URL.', 'warn');
     return;
@@ -1212,7 +1212,7 @@ async function addInteraction(dealId) {
 
   contentEl.value = '';
   if (dateEl) dateEl.value = '';
-  const { sbCreateInteraction } = await import('./api.js?v=20261202155426');
+  const { sbCreateInteraction } = await import('./api.js?v=20261202160032');
   const row = await sbCreateInteraction(fields);
   if (row) {
     if (!_interactionsCache[dealId]) _interactionsCache[dealId] = [];
@@ -1225,7 +1225,7 @@ async function addInteraction(dealId) {
 }
 
 async function deleteInteraction(id, dealId) {
-  const { sbDeleteInteraction } = await import('./api.js?v=20261202155426');
+  const { sbDeleteInteraction } = await import('./api.js?v=20261202160032');
   await sbDeleteInteraction(id);
   if (_interactionsCache[dealId]) {
     _interactionsCache[dealId] = _interactionsCache[dealId].filter(i => i.id !== id);
@@ -1246,7 +1246,7 @@ async function editInteractionDate(id, dealId) {
   const parsed = new Date(input);
   if (isNaN(parsed.getTime())) return;
 
-  const { sbUpdateInteraction } = await import('./api.js?v=20261202155426');
+  const { sbUpdateInteraction } = await import('./api.js?v=20261202160032');
   await sbUpdateInteraction(id, { created_at: parsed.toISOString() });
   item.createdAt = parsed.toISOString();
   closeTimelinePanel();
@@ -1276,7 +1276,7 @@ async function enrichLead(dealId) {
   const canEnrich = hasLinkedin || (hasContact && hasWebsite);
 
   if (!canEnrich) {
-    const { showToast } = await import('./api.js?v=20261202155426');
+    const { showToast } = await import('./api.js?v=20261202160032');
     showToast('Needs a LinkedIn URL or company name + website to enrich', 'warning');
     return;
   }
@@ -1288,7 +1288,7 @@ async function enrichLead(dealId) {
 
   try {
     const result = await invokeEdgeFunction('enrich-lead', { dealId });
-    const { showToast } = await import('./api.js?v=20261202155426');
+    const { showToast } = await import('./api.js?v=20261202160032');
     console.log('[enrich-lead] Response:', JSON.stringify(result));
 
     if (result.ok && result.phones && result.phones.length > 0) {
@@ -1304,7 +1304,7 @@ async function enrichLead(dealId) {
     }
   } catch (e) {
     showEnrichOverlay(false);
-    const { showToast } = await import('./api.js?v=20261202155426');
+    const { showToast } = await import('./api.js?v=20261202160032');
     console.error('[enrich-lead] Exception:', e);
     showToast('Enrichment failed: ' + e.message, 'error');
   }
@@ -1320,7 +1320,7 @@ async function enrichContact(dealId, contactIndex) {
   const hasDomain = website || email.includes('@');
 
   if (!name || !hasDomain) {
-    const { showToast } = await import('./api.js?v=20261202155426');
+    const { showToast } = await import('./api.js?v=20261202160032');
     showToast('Need contact name + company website or email to enrich', 'warning');
     return;
   }
@@ -1331,7 +1331,7 @@ async function enrichContact(dealId, contactIndex) {
 
   try {
     const result = await invokeEdgeFunction('enrich-lead', { dealId, contactIndex });
-    const { showToast } = await import('./api.js?v=20261202155426');
+    const { showToast } = await import('./api.js?v=20261202160032');
 
     if (result.ok && result.phones && result.phones.length > 0) {
       showEnrichOverlay(false);
@@ -1345,7 +1345,7 @@ async function enrichContact(dealId, contactIndex) {
     }
   } catch (e) {
     showEnrichOverlay(false);
-    const { showToast } = await import('./api.js?v=20261202155426');
+    const { showToast } = await import('./api.js?v=20261202160032');
     showToast('Enrichment failed: ' + e.message, 'error');
   }
 }
@@ -1367,7 +1367,7 @@ window.markAtYourConvenience = async (dealId) => {
   await updateDealField('bookedFor', 'AYC');
   const dateInput = document.getElementById('deal-bookedDate');
   if (dateInput) dateInput.value = today;
-  const { showToast: toast } = await import('./api.js?v=20261202155426');
+  const { showToast: toast } = await import('./api.js?v=20261202160032');
   toast('Marked as At Your Convenience', 'success');
   refreshModal();
 };
@@ -1398,24 +1398,8 @@ export function renderDealModal(deal){
   const pending=dealActs.filter(a=>!a.done&&String(a.done)!=="TRUE");
   const completed=dealActs.filter(a=>a.done||String(a.done)==="TRUE");
 
-  let h=`<div class="modal-overlay" onmousedown="this._mdownTarget=event.target" onclick="if(event.target===this&&this._mdownTarget===this)closeDealModal()">
-    <div class="modal" style="width:520px" onclick="event.stopPropagation()">
-      <div class="modal-header"><h3>Edit Deal</h3><button class="modal-close" onclick="closeDealModal()">×</button></div>
-      <div class="modal-body">
-        ${deal._archived?`<div style="background:#fef3c7;border:2px solid #f59e0b;border-radius:8px;padding:8px 12px;margin-bottom:12px">
-          <div style="font-size:13px;font-weight:700;color:#92400e">ARCHIVED${deal._archived.status?` · ${esc(deal._archived.status)}`:''}${deal._archived.at?` · ${esc(fmtDate(deal._archived.at)||'')}`:''}</div>
-          <div style="font-size:11px;color:#92400e">For looking at what happened. To record the outcome for the pipeline, use the yellow row on the Funnel tab — it is dated to the call or demo, not to today. Restore only if the deal is actually back in play.</div>
-        </div>`:''}
-        ${isRetainerClient(deal)?`<div style="background:#dbeafe;border:2px solid #3b82f6;border-radius:8px;padding:8px 12px;margin-bottom:12px;display:flex;align-items:center;gap:8px">
-          <span style="font-size:16px">${svgIcon('clipboard',16)}</span>
-          <div>
-            <div style="font-size:13px;font-weight:700;color:#1d4ed8">RETAINER CLIENT</div>
-            <div style="font-size:11px;color:#1e40af">No calling needed — categorize, check service area, and forward to client.</div>
-          </div>
-        </div>`:''}
-        ${renderSuggestedUpdates(deal)}
-        <div class="form-grid">
-          ${["company:Company","contact:Contact Name","email:Email","phone:Business Phone","mobilePhone:Mobile Phone","website:Website","jobTitle:Job Title","location:Address",...(isAdmin()?["value:Deal Value ($)"]:[])].map(f=>{
+  const dealFields=["company:Company","contact:Contact Name","email:Email","phone:Business Phone","mobilePhone:Mobile Phone","website:Website","jobTitle:Job Title","location:Address"];
+  const dealFieldHtml=f=>{
             const[k,label]=f.split(":");
             let extra='';
             if((k==='phone'||k==='mobilePhone') && deal[k]){
@@ -1442,12 +1426,33 @@ export function renderDealModal(deal){
             }
             const extraOninput = (k === 'location' && deal.pipeline === 'Client') ? ';onAddressFieldChange(\''+deal.id+'\',this.value)' : '';
             return'<div class="form-group"><label>'+label+'</label><input id="deal-'+k+'" value="'+esc(String(deal[k]||''))+'" oninput="updateDealField(\''+k+'\',this.value)'+extraOninput+'">'+extra+'</div>';
-          }).join("")}
-          `;
+          };
+
+  let h=`<div class="modal-overlay" onmousedown="this._mdownTarget=event.target" onclick="if(event.target===this&&this._mdownTarget===this)closeDealModal()">
+    <div class="modal" style="width:520px" onclick="event.stopPropagation()">
+      <div class="modal-header"><h3>Edit Deal</h3><button class="modal-close" onclick="closeDealModal()">×</button></div>
+      <div class="modal-body">
+        ${deal._archived?`<div style="background:#fef3c7;border:2px solid #f59e0b;border-radius:8px;padding:8px 12px;margin-bottom:12px">
+          <div style="font-size:13px;font-weight:700;color:#92400e">ARCHIVED${deal._archived.status?` · ${esc(deal._archived.status)}`:''}${deal._archived.at?` · ${esc(fmtDate(deal._archived.at)||'')}`:''}</div>
+          <div style="font-size:11px;color:#92400e">For looking at what happened. To record the outcome for the pipeline, use the yellow row on the Funnel tab — it is dated to the call or demo, not to today. Restore only if the deal is actually back in play.</div>
+        </div>`:''}
+        ${isRetainerClient(deal)?`<div style="background:#dbeafe;border:2px solid #3b82f6;border-radius:8px;padding:8px 12px;margin-bottom:12px;display:flex;align-items:center;gap:8px">
+          <span style="font-size:16px">${svgIcon('clipboard',16)}</span>
+          <div>
+            <div style="font-size:13px;font-weight:700;color:#1d4ed8">RETAINER CLIENT</div>
+            <div style="font-size:11px;color:#1e40af">No calling needed — categorize, check service area, and forward to client.</div>
+          </div>
+        </div>`:''}
+        ${renderSuggestedUpdates(deal)}
+        <div class="form-grid">
+          ${dealFields.map(dealFieldHtml).join("")}`;
   // The card is built as named sections (p); a layout function at the end puts them in order:
   // standardCardLayout for every card, coldCallCardLayout for a card opened from the Cold Calling tab.
   const p={clientContact:'',actionsTop:'',bookingBox:false,coldCallLead:deal.leadSource==='cold_call'};
   p.head=h;
+  // Admin-only money field; then the whitespace that sat between the fields and the next block.
+  p.valueField=(isAdmin()?dealFieldHtml("value:Deal Value ($)"):'')+`
+          `;
   p.clientRef=`${renderClientPropertiesButton(deal)}
           ${renderCallSheetLink(deal)}
           `;
@@ -1495,7 +1500,9 @@ export function renderDealModal(deal){
             const reason=!canEnrich?'Needs a LinkedIn URL or company name + website to enrich':'';
             return '<div class="form-group form-span2" style="margin-top:0"><button id="enrich-btn" onclick="enrichLead(\''+esc(deal.id)+'\')" style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:11px;font-weight:600;cursor:'+(canEnrich?'pointer':'not-allowed')+';border:1px solid '+(canEnrich?'#7c3aed':'#d1d5db')+';background:'+(canEnrich?'#f5f3ff':'#f9fafb')+';color:'+(canEnrich?'#7c3aed':'#9ca3af')+'" '+(canEnrich?'':'title="'+reason+'" ')+'>'+svgIcon('search',12,canEnrich?'#7c3aed':'#9ca3af')+' Enrich — Find Phone</button></div>';
           })()}
-          <div class="form-group">
+`;
+  p.contacts=h;
+  h=`          <div class="form-group">
             <label>Pipeline</label>
             <select id="deal-pipeline" onchange="changeDealPipeline(this.value)">
               <option value="Acquisition" ${deal.pipeline==='Acquisition'?'selected':''}>Acquisition</option>
@@ -1510,7 +1517,9 @@ export function renderDealModal(deal){
               ${stages.map(s=>`<option value="${esc(s.id)}" ${deal.stage===s.id?'selected':''}>${esc(s.label)}</option>`).join("")}
             </select>
           </div>
-          ${(deal.pipeline==='Acquisition'||deal.pipeline==='Nurture')&&(isAdmin()||isEmployee())?`<div class="form-group">
+          `;
+  p.pipelineStage=h;
+  h=`${(deal.pipeline==='Acquisition'||deal.pipeline==='Nurture')&&(isAdmin()||isEmployee())?`<div class="form-group">
             <label>Owner</label>
             <select id="deal-owner" onchange="changeDealOwner(this.value)">
               <option value="" ${!deal.ownerOverride?'selected':''}>Campaign Default${(()=>{const o=state.campaignAssignments[deal.campaignName];return o?' ('+o+')':'';})()}</option>
@@ -1530,17 +1539,24 @@ export function renderDealModal(deal){
           ${renderSdrOwnerField(deal)}
         </div>
         ${renderDealInvoiceButton(deal)}
-        <div class="form-group form-span2" style="margin-bottom:8px">
+        `;
+  p.owners=h;   // owner / channel / rep, the end of the field grid, the invoice button
+  const linkedinLink=safeUrl(deal.linkedinUrl)?`<a href="${escAttr(safeUrl(deal.linkedinUrl))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;padding:6px 14px;background:#0a66c2;color:#fff;border-radius:6px;font-size:12px;font-weight:600;text-decoration:none">${svgIcon('external-link',12,'#fff')} LinkedIn Profile</a>`:'';
+  // Cold-call card: LinkedIn is a labelled field in the grid (the slot Deal Value has on other cards).
+  p.linkedinField=`<div class="form-group"><label>LinkedIn</label>${linkedinLink||`<input id="deal-linkedinUrl" value="" placeholder="LinkedIn profile URL" oninput="updateDealField('linkedinUrl',this.value)">`}</div>
+          `;
+  p.linkedin=`<div class="form-group form-span2" style="margin-bottom:8px">
           ${safeUrl(deal.linkedinUrl)?`<a href="${escAttr(safeUrl(deal.linkedinUrl))}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;padding:6px 14px;background:#0a66c2;color:#fff;border-radius:6px;font-size:12px;font-weight:600;text-decoration:none">${svgIcon('external-link',12,'#fff')} LinkedIn Profile</a>`
           :`<input id="deal-linkedinUrl" value="" placeholder="LinkedIn profile URL" oninput="updateDealField('linkedinUrl',this.value)"
             style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:var(--font);width:100%;box-sizing:border-box">`}
         </div>
-        <div class="form-group form-span2" style="margin-bottom:16px">
+        `;
+  h=`<div class="form-group form-span2" style="margin-bottom:16px">
           <label>Notes</label>
           <textarea id="deal-notes" rows="2" oninput="updateDealField('notes',this.value)">${esc(deal.notes||'')}</textarea>
         </div>
         `;
-  p.details=h;
+  p.notes=h;
   p.timeline=`<div class="form-group form-span2" style="margin-bottom:16px">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
             <label style="margin:0">Timeline</label>
@@ -2129,7 +2145,7 @@ function renderJustCallSource(deal){
 
 // Every card except the cold-call one. Order unchanged since before the sections were named.
 function standardCardLayout(p){
-  return p.head+p.clientRef+p.details+p.timeline+p.passoff+p.callHistory+p.meeting+p.sourceTop+p.sourceBox+p.source
+  return p.head+p.valueField+p.clientRef+p.contacts+p.pipelineStage+p.owners+p.linkedin+p.notes+p.timeline+p.passoff+p.callHistory+p.meeting+p.sourceTop+p.sourceBox+p.source
     +p.clientContact+p.actionsTop+p.actions+p.acquisition+p.map+p.leadTimeline+p.activities+p.footer;
 }
 
@@ -2142,10 +2158,12 @@ function standardCardLayout(p){
 //   - no "Meeting Date & Time" row: the booking box sets the meeting. Kept only when the card has no
 //     booking box (no client matched), or there would be no way to set a time at all
 //   - a cold-call lead (lead_source 'cold_call') shows its JustCall campaign, not a Smartlead box
+//   - no Deal Value field (the stored value is untouched); LinkedIn is a labelled field in that grid slot
+//   - Pipeline and Stage are the last thing in the card body
 function coldCallCardLayout(p){
-  return p.head+p.details+p.timeline+`<div style="margin-bottom:16px">`+p.activities+`</div>`+p.callHistory+(p.bookingBox?'':p.meeting)
+  return p.head+p.linkedinField+p.contacts+p.owners+p.notes+p.timeline+`<div style="margin-bottom:16px">`+p.activities+`</div>`+p.callHistory+(p.bookingBox?'':p.meeting)
     +p.sourceTop+(p.coldCallLead?p.justCallSource:p.sourceBox)+p.source
-    +p.actionsTop+p.passoff+p.actions+p.acquisition+p.map+p.footer;
+    +p.actionsTop+p.passoff+p.actions+p.acquisition+p.map+`<div class="form-grid">`+p.pipelineStage+`</div>`+p.footer;
 }
 
 export function renderNewDealModal(stages){
@@ -2256,7 +2274,7 @@ export function confirmScheduleAndCopy(){
   if(window.fillPassoffAppointment) window.fillPassoffAppointment(dealId, deal);
   const client=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
   if(client && dateVal){
-    import('./calendly.js?v=20261202155426').then(mod=>{
+    import('./calendly.js?v=20261202160032').then(mod=>{
       const apptAddr=(deal.address||deal.location||'').trim();
       mod.saveAppointment(client.name, deal.company||deal.contact||'Unknown', dateVal, timeVal, '', apptAddr, deal.id); // deal_id: rebook replaces, archive clears (round 2, T)
     });
@@ -2414,7 +2432,7 @@ window.pushToClientSheet = async function(dealId) {
     if (!result || result.error || result.ok === false) throw new Error((result && result.error) || 'No response from server');
     if (result.alreadyPushed) {
       btn.innerHTML = origText; btn.disabled = false;
-      const { showToast: t0 } = await import('./api.js?v=20261202155426');
+      const { showToast: t0 } = await import('./api.js?v=20261202160032');
       t0('Already on ' + (result.client || 'the client') + "'s sheet, nothing added", 'info');
       return;
     }
@@ -2428,7 +2446,7 @@ window.pushToClientSheet = async function(dealId) {
     btn.innerHTML = svgIcon('check',14)+' Pushed to Client Sheet';
     btn.className = 'btn btn-ghost';
     btn.style.cssText = 'width:100%;justify-content:center;gap:6px;font-size:13px';
-    const { showToast: toast } = await import('./api.js?v=20261202155426');
+    const { showToast: toast } = await import('./api.js?v=20261202160032');
     toast('Pushed to ' + (result.client || 'client') + "'s sheet", 'success');
     // The row is on the sheet but something after it failed (e.g. the pass_offs record): say so (T's NEEDS, 2026-11-13).
     if (result.warning) toast('Pushed, but: ' + result.warning, 'error');
@@ -2437,7 +2455,7 @@ window.pushToClientSheet = async function(dealId) {
     const msg = e.name === 'AbortError' ? 'Request timed out' : (e.message || 'Unknown error');
     btn.innerHTML = origText;
     btn.disabled = false;
-    const { showToast: toast2 } = await import('./api.js?v=20261202155426');
+    const { showToast: toast2 } = await import('./api.js?v=20261202160032');
     toast2('Push failed: ' + msg, 'error');
     alert('Client sheet push failed: ' + msg);
   }
@@ -2471,7 +2489,7 @@ window.pushToGhl = async function(dealId) {
     }
     btn.innerHTML = '<span style="color:#059669">✓ Pushed to GHL</span>';
     btn.disabled = true;
-    const { showToast: toast } = await import('./api.js?v=20261202155426');
+    const { showToast: toast } = await import('./api.js?v=20261202160032');
     const client = findClientForDeal(d) || {};
     toast('Pushed to ' + (client.name || 'GHL'), 'success');
     setTimeout(() => refreshModal(true), 800);

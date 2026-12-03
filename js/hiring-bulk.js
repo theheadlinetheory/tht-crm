@@ -3,13 +3,13 @@
 // (Aidan, 2026-11-16). Moving to Invited or Not a Fit opens the editable
 // email box (hiring-email-box.js) for everyone ticked; other stages just move.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261202155426';
-import { render } from './render.js?v=20261202155426';
-import { showToast } from './api.js?v=20261202155426';
-import { esc, jsArg } from './utils.js?v=20261202155426';
-import { STAGES, stageLabel, findCandidate, applyMove } from './hiring.js?v=20261202155426';
-import { STAGE_EMAILS, REJECT_STAGE, openEmailBox } from './hiring-email-box.js?v=20261202155426';
-import { REASONS, openReasonBox } from './hiring-reasons.js?v=20261202155426';
+import { state } from './app.js?v=20261202160032';
+import { render } from './render.js?v=20261202160032';
+import { showToast } from './api.js?v=20261202160032';
+import { esc, jsArg } from './utils.js?v=20261202160032';
+import { STAGES, stageLabel, findCandidate, applyMove } from './hiring.js?v=20261202160032';
+import { STAGE_EMAILS, REJECT_STAGE, openEmailBox } from './hiring-email-box.js?v=20261202160032';
+import { REASONS, openReasonBox } from './hiring-reasons.js?v=20261202160032';
 
 const _selected = new Set();
 
