@@ -1,12 +1,12 @@
 // ═══════════════════════════════════════════════════════════
 // AUTH — Supabase Auth (Google OAuth), roles, campaign assignments
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261203110052';
-import { state } from './app.js?v=20261203110052';
-import { render } from './render.js?v=20261203110052';
-import { getVisiblePipelinesWithArchive } from './search.js?v=20261203110052';
-import { esc, svgIcon } from './utils.js?v=20261203110052';
-import { resolveRoutingOwner } from './routing-rules.js?v=20261203110052';
+import { supabase } from './supabase-client.js?v=20261203110837';
+import { state } from './app.js?v=20261203110837';
+import { render } from './render.js?v=20261203110837';
+import { getVisiblePipelinesWithArchive } from './search.js?v=20261203110837';
+import { esc, svgIcon } from './utils.js?v=20261203110837';
+import { resolveRoutingOwner } from './routing-rules.js?v=20261203110837';
 
 export let currentUser = null;
 
@@ -218,7 +218,7 @@ async function persistAssignment(campaignName, userName){
     state.campaignAssignments = current;
   } catch(e){
     console.warn('Failed to save campaign assignment:', e);
-    import('./api.js?v=20261203110052').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
+    import('./api.js?v=20261203110837').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
   }
 }
 export async function saveCampaignAssignment(campaignName, userName){
