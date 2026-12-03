@@ -51,15 +51,15 @@ test('an unknown login shows its email', () => {
 // Badge on the Cold Calling nav tab: pulsing dot while anyone is calling + when the latest dial was.
 const tab = (nowMs, admin = true) => renderCallingTab({ clientCalls, acqCalls, names, nowMs, admin });
 
-test('tab: pulsing dot + minutes since the latest dial while someone is calling; hover names who', () => {
+test('tab: just the dot (pulsing while someone is calling); hover names who and when', () => {
   const html = tab(at('9:43'));
-  assert.match(html, /<span class="cn-dot cn-live"><\/span>3m ago/);
+  assert.match(html, /<span class="cn-dot cn-live"><\/span><\/span>$/);
   assert.match(html, /title="Calling now: Ioannis Serafeim · last dial 9:40 AM \(Ioannis Serafeim\)"/);
 });
 
-test('tab: grey dot when no one is calling; minutes under an hour, clock time after', () => {
-  assert.match(tab(at('10:30')), /<span class="cn-dot cn-yellow"><\/span>50m ago/);
-  assert.match(tab(at('11:00')), /<span class="cn-dot cn-orange"><\/span>9:40 AM/);
+test('tab: dot colour by the latest dial when no one is calling, no text', () => {
+  assert.match(tab(at('10:30')), /<span class="cn-dot cn-yellow"><\/span><\/span>$/);
+  assert.match(tab(at('11:00')), /<span class="cn-dot cn-orange"><\/span><\/span>$/);
   assert.match(tab(at('11:00')), /title="No one calling · last dial 9:40 AM \(Ioannis Serafeim\)"/);
 });
 

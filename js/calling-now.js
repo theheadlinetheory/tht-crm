@@ -3,8 +3,8 @@
 // earlier today. Built from the synced call log (every 2 min): "calling" = last dial ended within
 // CALLING_NOW_MIN (sdr-metrics callingNow). Admins see client + acquisition; Ioannis sees acquisition only.
 // ═══════════════════════════════════════════════════════════
-import { esc } from './utils.js?v=20261203085806';
-import { callingNow, CALLING_NOW_MIN } from './sdr-metrics.js?v=20261203085806';
+import { esc } from './utils.js?v=20261203090521';
+import { callingNow, CALLING_NOW_MIN } from './sdr-metrics.js?v=20261203090521';
 
 const ET_TIME = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
 const clock = (ms) => ET_TIME.format(new Date(ms));
@@ -59,7 +59,7 @@ export function renderCallingNow(input) {
 }
 
 /** Badge for the Cold Calling nav tab: dot coloured by the latest dial across the team (pulsing while anyone is calling),
- *  then when that dial was ("3m ago" under an hour, clock time after). Hover names who is calling. '' when no one dialed today. */
+ *  no text. Hover names who is calling and when the latest dial was. '' when no one dialed today. */
 export function renderCallingTab(input) {
   const rows = rowsFor(input);
   if (!rows.length) return '';
@@ -67,5 +67,5 @@ export function renderCallingTab(input) {
   const mins = minsSince(input.nowMs, latest.lastMs);
   const live = rows.filter((r) => r.calling).map((r) => r.agent);
   const title = `${live.length ? `Calling now: ${live.join(', ')}` : 'No one calling'} · last dial ${clock(latest.lastMs)} (${latest.agent})`;
-  return `<span class="cn-tab" title="${esc(title)}">${dot(live.length ? 'live' : dialAgeTier(mins))}${mins < 60 ? `${mins}m ago` : clock(latest.lastMs)}</span>`;
+  return `<span class="cn-tab" title="${esc(title)}">${dot(live.length ? 'live' : dialAgeTier(mins))}</span>`;
 }
