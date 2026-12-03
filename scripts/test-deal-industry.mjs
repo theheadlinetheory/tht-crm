@@ -2,7 +2,7 @@
 // Unit tests for js/deal-industry.js — a deal's industry for the Nurture filter.
 // Run: node scripts/test-deal-industry.mjs
 import assert from 'node:assert/strict';
-const { dealIndustry, INDUSTRIES } = await import('../js/deal-industry.js');
+const { dealIndustry, INDUSTRIES, INDUSTRY_CHOICES, industryChoice } = await import('../js/deal-industry.js');
 
 let passed = 0;
 const test = (name, fn) => {
@@ -28,6 +28,15 @@ test('nothing to go on -> Other; every result is a listed option', () => {
   assert.equal(dealIndustry({ vertical: 'Other', campaignName: 'SMS Reply Move To CRM' }), 'Other');
   assert.equal(dealIndustry({}), 'Other');
   assert.ok(['HVAC', 'Landscaping', 'Snow Removal', 'Holiday Lighting', 'Cleaning', 'Plumbing', 'Other'].every((x) => INDUSTRIES.includes(x)));
+});
+
+test('"Other trade" pins a lead out of its campaign\'s industry; the modal shows what the filter uses', () => {
+  const sunrise = { vertical: 'Other trade', campaignName: 'AI-ark Landscaping list 1 acquisition' };
+  assert.equal(dealIndustry(sunrise), 'Other');
+  assert.equal(industryChoice(sunrise), 'Other trade');
+  assert.equal(industryChoice({ vertical: 'Other', campaignName: 'AI-ark Landscaping list 1 acquisition' }), 'Landscaping');
+  assert.equal(industryChoice({ vertical: 'Other', campaignName: 'SMS Reply' }), 'Other trade');
+  assert.ok(INDUSTRY_CHOICES.includes('Other trade') && !INDUSTRY_CHOICES.includes('Other'));
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
