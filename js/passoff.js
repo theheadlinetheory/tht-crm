@@ -2,14 +2,14 @@
 // PASSOFF — Passoff instructions generator + transcript polling
 // ═══════════════════════════════════════════════════════════
 
-import { state, pendingWrites } from './app.js?v=20261202162258';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261202162258';
-import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261202162258';
-import { refreshModal } from './render.js?v=20261202162258';
-import { isAdmin, isEmployee } from './auth.js?v=20261202162258';
-import { renderCallPoints } from './call-points.js?v=20261202162258';
-import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261202162258'; // brief 7 B
-import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, bookingPhrases, fillAppointmentTime } from './passoff-core.js?v=20261202162258';
+import { state, pendingWrites } from './app.js?v=20261203071718';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261203071718';
+import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261203071718';
+import { refreshModal } from './render.js?v=20261203071718';
+import { isAdmin, isEmployee } from './auth.js?v=20261203071718';
+import { renderCallPoints } from './call-points.js?v=20261203071718';
+import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261203071718'; // brief 7 B
+import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, bookingPhrases, fillAppointmentTime } from './passoff-core.js?v=20261203071718';
 
 // passoffInFlight (passoff-core.js): what is running per deal + action (generate / revise / send /
 // gmail-draft). Renders draw the buttons from it, so a re-render mid-request can no longer bring them

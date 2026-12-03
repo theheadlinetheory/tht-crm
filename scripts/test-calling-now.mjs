@@ -24,12 +24,12 @@ const clientCalls = [c(M, '8:00', 'Woodys - Housing')].map((x) => ({ ...x, kind:
 
 test('calling line: name, campaign, dials since session start, minutes since last dial', () => {
   const html = renderCallingNow({ clientCalls, acqCalls, names, nowMs: at('9:43'), admin: true });
-  assert.match(html, /🟢 <b>Ioannis Serafeim<\/b> — calling · Acquisition - DC Landscaping - List 1 · 2 dials since 9:30 · last dial 3 min ago/);
+  assert.match(html, /<span class="cn-dot cn-live"[^>]*><\/span> <b>Ioannis Serafeim<\/b> — calling · Acquisition - DC Landscaping - List 1 · 2 dials since 9:30 · last dial 3 min ago/);
 });
 
 test('not calling line: last dial time and kind', () => {
   const html = renderCallingNow({ clientCalls, acqCalls, names, nowMs: at('9:43'), admin: true });
-  assert.match(html, /⚪ <b>Marcell<\/b> — last dial 8:00 AM \(client: Woodys - Housing\)/);
+  assert.match(html, /<span class="cn-dot"[^>]*><\/span> <b>Marcell<\/b> — last dial 8:00 AM \(client: Woodys - Housing\)/);
   assert.ok(html.indexOf('Ioannis') < html.indexOf('Marcell'), 'calling first');
 });
 

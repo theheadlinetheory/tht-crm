@@ -1,16 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // LEAD TRACKER — Editable grid view for lead billing & status
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20261202162258';
-import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20261202162258';
-import { isAdmin, isEmployee } from './auth.js?v=20261202162258';
-import { esc, jsArg, svgIcon, str } from './utils.js?v=20261202162258';
-import { render } from './render.js?v=20261202162258';
-import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20261202162258';
-import { dealChannel } from './acquisition-channel.js?v=20261202162258';
-import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20261202162258';
-import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20261202162258';
-import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20261202162258';
+import { state, store, pendingWrites } from './app.js?v=20261203071718';
+import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20261203071718';
+import { isAdmin, isEmployee } from './auth.js?v=20261203071718';
+import { esc, jsArg, svgIcon, str } from './utils.js?v=20261203071718';
+import { render } from './render.js?v=20261203071718';
+import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20261203071718';
+import { dealChannel } from './acquisition-channel.js?v=20261203071718';
+import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20261203071718';
+import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20261203071718';
+import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20261203071718';
 
 // ─── Column Definitions ───
 // The billing "Month" ('July/26') is deliberately not a column — the sheet shows

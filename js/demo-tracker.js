@@ -1,12 +1,12 @@
 // ═══════════════════════════════════════════════════════════
 // DEMO TRACKER — SDR commission tracking for acquisition calls
 // ═══════════════════════════════════════════════════════════
-import { state, pendingWrites, pendingDealFields } from './app.js?v=20261202162258';
-import { sbCreateDemoEntry, sbUpdateDemoEntry, sbDeleteDemoEntry, sbUpdateDeal, camelToSnake, normalizeRow, showToast } from './api.js?v=20261202162258';
-import { render, refreshModal } from './render.js?v=20261202162258';
-import { isAdmin, isEmployee } from './auth.js?v=20261202162258';
-import { markDemo } from './disco-outcome.js?v=20261202162258';
-import { esc, str, svgIcon } from './utils.js?v=20261202162258';
+import { state, pendingWrites, pendingDealFields } from './app.js?v=20261203071718';
+import { sbCreateDemoEntry, sbUpdateDemoEntry, sbDeleteDemoEntry, sbUpdateDeal, camelToSnake, normalizeRow, showToast } from './api.js?v=20261203071718';
+import { render, refreshModal } from './render.js?v=20261203071718';
+import { isAdmin, isEmployee } from './auth.js?v=20261203071718';
+import { markDemo } from './disco-outcome.js?v=20261203071718';
+import { esc, str, svgIcon } from './utils.js?v=20261203071718';
 
 const DEMO_BASE_PAYOUT = 100;
 const DEMO_CLOSE_BONUS = 50;

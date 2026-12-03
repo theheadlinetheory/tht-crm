@@ -4,7 +4,7 @@
 // All mutations go through store.* methods to prevent direct
 // state tampering and ensure consistent re-renders.
 
-import { render, refreshModal } from './render.js?v=20261202162258';
+import { render, refreshModal } from './render.js?v=20261203071718';
 
 // ─── Raw State (private — modules should use store.*) ───
 export const state = {
