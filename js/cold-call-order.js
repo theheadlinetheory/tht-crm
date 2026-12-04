@@ -4,8 +4,11 @@
 // Import-free so node can test it (scripts/test-cold-call-order.mjs). Both the Manager table and the rep's
 // "Who to call, in this order" card get their rows from repQueue, so the two can never disagree.
 //
-// Rules, strongest first: capped clients last; new clients (first two weeks) first; then snowstorm clients; retainers above pay-per-meeting; then the
-// manager's dragged order (clients not in it come after); then pinned; then fewest meetings this week; then name.
+// Rules: snowstorm clients first (the manager ends that with the row's snow button). Then, when a dragged order is
+// saved, that order and nothing else: any client can sit anywhere, capped or retainer included (Lars 2026-12-04, capped
+// clients used to sink to the bottom and retainers stayed above pay-per-meeting). A client not in the dragged order yet
+// goes in front of it while it is a new client (first two weeks), otherwise behind it. With no dragged order, and among
+// clients not in it: new clients, retainers, pinned, fewest meetings this week, name.
 // A rep's own dragged order (crm_settings cold_call_order_by_rep) replaces only the dragged-order step.
 
 const key = email => String(email || '').toLowerCase().trim();
@@ -28,12 +31,11 @@ export function effectiveOrder(globalOrder, repOrder) {
 /** Sort client rows ({name, capped, newClient, snow:{active}, retainer, pinned, bookedWeek}) into call order. Returns a new array. */
 export function sortClientRows(rows, order) {
   const at = new Map((order || []).map((n, i) => [n, i]));
-  const pos = name => (at.has(name) ? at.get(name) : 1e6);
-  // Once the manager has dragged, their order decides within each group (it already starts from the pins).
   const manual = at.size > 0;
+  const pos = r => (at.has(r.name) ? at.get(r.name) : r.newClient ? -1 : 1e6);
   return [...rows].sort((a, b) =>
-    (a.capped - b.capped) || (!!b.newClient - !!a.newClient) || (b.snow.active - a.snow.active) || (b.retainer - a.retainer) ||
-    (manual ? (pos(a.name) - pos(b.name)) : 0) || (b.pinned - a.pinned) ||
+    (b.snow.active - a.snow.active) || (manual ? (pos(a) - pos(b)) : 0) ||
+    (!!b.newClient - !!a.newClient) || (b.retainer - a.retainer) || (b.pinned - a.pinned) ||
     (a.bookedWeek - b.bookedWeek) || a.name.localeCompare(b.name));
 }
 
@@ -68,8 +70,8 @@ export function pinInRepOrders(orderByRep, name, coversFor) {
 
 /** View-only sort of the Manager table by its "All meetings" number. `dir` 'asc' = fewest first, 'desc' = most first,
  *  anything else = the rows as given. Ties keep the order they came in (the call order); a missing number counts as 0.
- *  Returns a new array and saves nothing. To keep it, save the names as a dragged order: sortClientRows then applies
- *  the usual rules (capped last, snowstorm first, retainers above pay-per-meeting) on top of it. */
+ *  Returns a new array and saves nothing. To keep it, save the names as a dragged order: sortClientRows then keeps
+ *  that order as it is (only snowstorm clients still jump to the top). */
 export function sortByAllMeetings(rows, totalOf, dir) {
   if (dir !== 'asc' && dir !== 'desc') return [...rows];
   const n = r => Number(totalOf(r)) || 0;

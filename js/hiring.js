@@ -18,23 +18,23 @@
 // red count on the Hiring tab (hiring-unread.js). The detail modal, timeline
 // and follow-ups live in hiring-modal.js / hiring-activity.js.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261205010709';
-import { render } from './render.js?v=20261205010709';
-import { supabase } from './supabase-client.js?v=20261205010709';
-import { showToast } from './api.js?v=20261205010709';
-import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261205010709';
-import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261205010709';
-import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261205010709';
-import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261205010709';
-import { onHiringChange } from './hiring-unread.js?v=20261205010709';
-import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261205010709';
-import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261205010709';
-import { genderMarkHtml } from './hiring-gender.js?v=20261205010709';
-import { videoButtonHtml } from './hiring-video.js?v=20261205010709';
-import { renderHiringList } from './hiring-list.js?v=20261205010709';
-import { renderHiringStats } from './hiring-stats.js?v=20261205010709';
-import { needsReason, openReasonBox, renderReasonBox } from './hiring-reasons.js?v=20261205010709';
-import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, noShowTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261205010709';
+import { state } from './app.js?v=20261204132957';
+import { render } from './render.js?v=20261204132957';
+import { supabase } from './supabase-client.js?v=20261204132957';
+import { showToast } from './api.js?v=20261204132957';
+import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261204132957';
+import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261204132957';
+import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261204132957';
+import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261204132957';
+import { onHiringChange } from './hiring-unread.js?v=20261204132957';
+import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261204132957';
+import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261204132957';
+import { genderMarkHtml } from './hiring-gender.js?v=20261204132957';
+import { videoButtonHtml } from './hiring-video.js?v=20261204132957';
+import { renderHiringList } from './hiring-list.js?v=20261204132957';
+import { renderHiringStats } from './hiring-stats.js?v=20261204132957';
+import { needsReason, openReasonBox, renderReasonBox } from './hiring-reasons.js?v=20261204132957';
+import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, noShowTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261204132957';
 
 // Applicants want a job with us; partners are companies that hire (recruiting
 // partners who could send us candidates). Each gets its own board.

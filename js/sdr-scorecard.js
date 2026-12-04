@@ -8,16 +8,16 @@
 // their daily dial minimum (150; no hours target). Bookings come from the Lead Tracker
 // (cold-call rows, by setter; blank setter = Ioannis). Math: sdr-metrics.js.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261205010709';
-import { render } from './render.js?v=20261205010709';
-import { esc } from './utils.js?v=20261205010709';
-import { registerActions } from './delegate.js?v=20261205010709';
-import { supabase } from './supabase-client.js?v=20261205010709';
-import { selectAllPages } from './paging.js?v=20261205010709';
-import { scorecard, etDay, GAP_MIN, sessionsOf } from './sdr-metrics.js?v=20261205010709';
-import { timeForDay, timeTotals } from './sdr-time.js?v=20261205010709';
-import { renderTimeline } from './sdr-timeline.js?v=20261205010709';
-import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20261205010709';
+import { state } from './app.js?v=20261204132957';
+import { render } from './render.js?v=20261204132957';
+import { esc } from './utils.js?v=20261204132957';
+import { registerActions } from './delegate.js?v=20261204132957';
+import { supabase } from './supabase-client.js?v=20261204132957';
+import { selectAllPages } from './paging.js?v=20261204132957';
+import { scorecard, etDay, GAP_MIN, sessionsOf } from './sdr-metrics.js?v=20261204132957';
+import { timeForDay, timeTotals } from './sdr-time.js?v=20261204132957';
+import { renderTimeline } from './sdr-timeline.js?v=20261204132957';
+import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20261204132957';
 
 const PERIODS = [{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }];
 const DEFAULT_SETTER = 'Ioannis';

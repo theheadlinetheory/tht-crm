@@ -16,13 +16,12 @@ const ROWS = [row('Alpha'), row('Bravo', { bookedWeek: 1 }), row('Charlie'), row
 const KRISHA = 'krisha@x.com';
 const mine = new Set(['Alpha', 'Charlie', 'Echo']);
 const covers = r => mine.has(r.name);
-// The comparator exactly as it stood in rankedClients() before the per-rep order (2026-11-30), kept here as the reference.
+// Reference comparator for rows with no snowstorm and no new client: the dragged order as it is, then retainers, pins, fewest meetings, name.
 const legacy = (rows, order) => {
   const pos = name => { const i = order.indexOf(name); return i < 0 ? 1e6 : i; };
   const manual = order.length > 0;
   return [...rows].sort((a, b) =>
-    (a.capped - b.capped) || (b.snow.active - a.snow.active) || (b.retainer - a.retainer) ||
-    (manual ? (pos(a.name) - pos(b.name)) : 0) || (b.pinned - a.pinned) ||
+    (manual ? (pos(a.name) - pos(b.name)) : 0) || (b.retainer - a.retainer) || (b.pinned - a.pinned) ||
     (a.bookedWeek - b.bookedWeek) || a.name.localeCompare(b.name));
 };
 
@@ -51,18 +50,23 @@ test('the rep email is matched whatever its case', () => {
   assert.deepEqual(savedRepOrder(null, KRISHA), []);
 });
 
-test('retainers, snowstorms and caps still outrank a rep order', () => {
+test('a dragged order is kept exactly: capped and pay-per-meeting clients can sit anywhere, only a snowstorm jumps it', () => {
   const rows = [row('Alpha'), row('Ret', { retainer: true }), row('Snow', { snow: { active: true } }), row('Capped', { capped: true }), row('Echo')];
   const q = repQueue(rows, { email: KRISHA, covers: () => true, order: [], orderByRep: { [KRISHA]: ['Capped', 'Echo', 'Alpha', 'Ret', 'Snow'] } });
-  assert.deepEqual(names(q), ['Snow', 'Ret', 'Echo', 'Alpha', 'Capped']);
+  assert.deepEqual(names(q), ['Snow', 'Capped', 'Echo', 'Alpha', 'Ret']);
 });
 
-test('a new client (first two weeks) goes to the top, above snowstorms and any dragged order; capped still sinks', () => {
+test('capped clients no longer sink in the automatic order either', () => {
+  const rows = [row('Zed'), row('Capped', { capped: true })];
+  assert.deepEqual(names(sortClientRows(rows, [])), ['Capped', 'Zed']);
+});
+
+test('a new client (first two weeks) starts on top, in front of a dragged order it is not in yet, and can then be dragged anywhere', () => {
   const nc = { start: '2026-12-01', until: '2026-12-15' };
-  const rows = [row('Alpha'), row('Ret', { retainer: true }), row('Snow', { snow: { active: true } }), row('New', { newClient: nc }), row('NewCapped', { newClient: nc, capped: true }), row('Capped', { capped: true })];
-  assert.deepEqual(names(sortClientRows(rows, [])), ['New', 'Snow', 'Ret', 'Alpha', 'NewCapped', 'Capped']);
-  const q = repQueue(rows, { email: KRISHA, covers: () => true, order: [], orderByRep: { [KRISHA]: ['Alpha', 'Ret', 'Snow', 'New'] } });
-  assert.equal(q[0].name, 'New');
+  const rows = [row('Alpha'), row('Ret', { retainer: true }), row('Snow', { snow: { active: true } }), row('New', { newClient: nc })];
+  assert.deepEqual(names(sortClientRows(rows, [])), ['Snow', 'New', 'Ret', 'Alpha']);
+  assert.deepEqual(names(sortClientRows(rows, ['Alpha', 'Ret'])), ['Snow', 'New', 'Alpha', 'Ret']);
+  assert.deepEqual(names(sortClientRows(rows, ['Alpha', 'New', 'Ret'])), ['Snow', 'Alpha', 'New', 'Ret']);
 });
 
 test('a client given to the rep after their order was saved still shows, behind the saved ones, in the all-clients order', () => {
@@ -135,8 +139,8 @@ test('sorted view saved as the order: the queue is that order with the rules on 
   const current = sortClientRows(rows, []);
   const view = names(sortByAllMeetings(current, r => t[r.name], 'asc'));
   assert.deepEqual(view, ['Capped', 'Echo', 'Alpha', 'Ret', 'Pin', 'Snow']);
-  // Saved as the dragged order: snowstorm first, retainer next, capped last; the rest exactly as sorted (a pin no longer lifts).
-  assert.deepEqual(names(sortClientRows(rows, view)), ['Snow', 'Ret', 'Echo', 'Alpha', 'Pin', 'Capped']);
+  // Saved as the dragged order: snowstorm first, the rest exactly as sorted.
+  assert.deepEqual(names(sortClientRows(rows, view)), ['Snow', 'Capped', 'Echo', 'Alpha', 'Ret', 'Pin']);
   // With no rule in play the saved queue is the sorted view itself.
   const plain = sortClientRows(ROWS.filter(r => !r.retainer), []);
   const plainView = names(sortByAllMeetings(plain, totalOf, 'asc'));
