@@ -3,8 +3,8 @@
 // earlier today. Built from the synced call log (every 2 min): "calling" = last dial ended within
 // CALLING_NOW_MIN (sdr-metrics callingNow). Admins see client + acquisition; Ioannis sees acquisition only.
 // ═══════════════════════════════════════════════════════════
-import { esc } from './utils.js?v=20261203220852';
-import { callingNow, CALLING_NOW_MIN } from './sdr-metrics.js?v=20261203220852';
+import { esc } from './utils.js?v=20261204081459';
+import { callingNow, CALLING_NOW_MIN } from './sdr-metrics.js?v=20261204081459';
 
 // Times show in the viewer's own time zone (the team is spread out), not Eastern.
 const clock = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -33,7 +33,7 @@ const dot = (tier) => `<span class="cn-dot${tier ? ` cn-${tier}` : ''}"></span>`
 const minsSince = (nowMs, ms) => Math.max(0, Math.round((nowMs - ms) / 60000));
 const agoText = (m) => (m < 60 ? `${m}m ago` : `${Math.floor(m / 60)}h ${m % 60}m ago`);
 
-// One compact chip per person: dot, name, how long since their last dial. The detail lives in the hover.
+// One compact chip per person: dot, name, the JustCall campaign of their last dial (back on the chip, Lars 2026-12-04), how long since that dial. The rest lives in the hover.
 function chip(r, nowMs) {
   if (r.noDials) return `<span class="cn-chip" title="On the roster, no dials yet today">${dot('')}<b>${esc(r.agent)}</b> <span class="cn-ago">no dials today</span></span>`;
   const mins = minsSince(nowMs, r.lastMs);
@@ -41,7 +41,7 @@ function chip(r, nowMs) {
   const n = `${r.sessionDials} dial${r.sessionDials === 1 ? "" : "s"}`;
   const run = r.calling ? `${n} since ${clock(r.sessionStartMs)}` : `last run: ${n} from ${clock(r.sessionStartMs)}`;
   const title = `${r.calling ? 'Calling now' : 'Not calling'} · ${r.lastKind}: ${r.lastCampaign} · ${run} · last dial ${clock(r.lastMs)}`;
-  return `<span class="cn-chip" title="${esc(title)}">${dot(tier)}<b>${esc(r.agent)}</b> <span class="cn-ago">${agoText(mins)}</span></span>`;
+  return `<span class="cn-chip" title="${esc(title)}">${dot(tier)}<b>${esc(r.agent)}</b> <span class="cn-ago">${r.lastCampaign ? esc(r.lastCampaign) + ' · ' : ''}${agoText(mins)}</span></span>`;
 }
 
 /** calls: { agent_email, calledAt, durationS, kind, campaign }; names: Map<lowercased email, name>. '' when no one dialed today. */
