@@ -20,15 +20,18 @@ export const ACQ_OUTCOME_LABELS = {
   acq_gatekeeper: 'Gatekeeper - owner unavailable',
   acq_wrong_person: 'Wrong person/owner left',
   acq_dnc: 'Do not call',
+  acq_dm_spoke: 'Spoke to decision maker',
+  acq_desk_dq: 'Desk DQ',
   no_answer: 'No answer',
   voicemail: 'Left voicemail',
   bad_number: 'Bad number',
   picked_up: 'Picked up (no disposition)',
 };
 
-const NOT_CONNECTED = new Set(['no_answer', 'voicemail', 'bad_number']);
-/** Not a decision maker on the line even though someone picked up. */
-const NOT_DM = new Set(['acq_gatekeeper', 'acq_wrong_person']);
+/** Nobody picked up, or the company was ruled out from its site with no conversation (desk DQ). */
+const NOT_CONNECTED = new Set(['no_answer', 'voicemail', 'bad_number', 'acq_desk_dq']);
+/** Someone picked up but not the decider (same rule as the Funnel, backend _shared/cold-call-channel.ts). */
+const NOT_DM = new Set(['acq_gatekeeper', 'acq_wrong_person', 'acq_dnc', 'picked_up']);
 const NOT_INTERESTED = new Set(['acq_ni_enough_work', 'acq_ni_has_marketing', 'acq_ni_other']);
 const WARM = new Set(['acq_callback', 'acq_disco', 'acq_demo']);
 
@@ -36,6 +39,10 @@ export const isConnect = (outcome) => !NOT_CONNECTED.has(outcome);
 
 const ratio = (a, b) => (b ? a / b : 0);
 const countOf = (rows, pred) => rows.filter((r) => pred(r.outcome)).length;
+/** "Roche Landscaping (1/2)" and "roche landscaping" are one company. */
+const companyKey = (r) => String(r.company || r.phone10 || '').replace(/\s*\(\d+\/\d+\)\s*$/, '').trim().toLowerCase();
+/** Decision-maker conversations: each company whose decider we spoke to, once. */
+const dmCompanies = (rows) => new Set(rows.filter((r) => isConnect(r.outcome) && !NOT_DM.has(r.outcome)).map(companyKey)).size;
 function groupBy(rows, keyOf) {
   const m = new Map();
   for (const r of rows) { const k = keyOf(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
@@ -49,7 +56,7 @@ export function acqLeaderboard(rows, names) {
     return {
       email, name: names.get(email) || email, dials: mine.length, connects, connectRate: ratio(connects, mine.length),
       gatekeepers: countOf(mine, (o) => o === 'acq_gatekeeper'),
-      dmConversations: countOf(mine, (o) => isConnect(o) && !NOT_DM.has(o)),
+      dmConversations: dmCompanies(mine),
       discos: countOf(mine, (o) => o === 'acq_disco'),
       demos: countOf(mine, (o) => o === 'acq_demo'),
       callbacks: countOf(mine, (o) => o === 'acq_callback'),
@@ -73,6 +80,7 @@ export function listFeedback(rows) {
       badNumber: share((o) => o === 'bad_number'),
       gatekeeper: share((o) => o === 'acq_gatekeeper'),
       wrongPerson: share((o) => o === 'acq_wrong_person'),
+      deskDq: share((o) => o === 'acq_desk_dq'),
       dq: {
         residential: share((o) => o === 'acq_dq_residential'),
         install: share((o) => o === 'acq_dq_install'),

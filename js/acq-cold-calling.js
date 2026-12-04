@@ -5,18 +5,18 @@
 // dialer time, sdr_time_daily) and the day's sessions. Math: acq-metrics.js, sdr-time.js, sdr-metrics.js.
 // Spec: docs/superpowers/specs/2026-12-02-acquisition-cold-calling-visibility-design.md
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261204141539';
-import { render } from './render.js?v=20261204141539';
-import { supabase } from './supabase-client.js?v=20261204141539';
-import { esc } from './utils.js?v=20261204141539';
-import { isAdmin } from './auth.js?v=20261204141539';
-import { registerActions } from './delegate.js?v=20261204141539';
-import { selectAllPages } from './paging.js?v=20261204141539';
-import { etDay, sessionsOf } from './sdr-metrics.js?v=20261204141539';
-import { timeForDay } from './sdr-time.js?v=20261204141539';
-import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261204141539';
-import { renderTimeline } from './sdr-timeline.js?v=20261204141539';
-import { section, th, td } from './cold-calling-tab.js?v=20261204141539';
+import { state } from './app.js?v=20261204142214';
+import { render } from './render.js?v=20261204142214';
+import { supabase } from './supabase-client.js?v=20261204142214';
+import { esc } from './utils.js?v=20261204142214';
+import { isAdmin } from './auth.js?v=20261204142214';
+import { registerActions } from './delegate.js?v=20261204142214';
+import { selectAllPages } from './paging.js?v=20261204142214';
+import { etDay, sessionsOf } from './sdr-metrics.js?v=20261204142214';
+import { timeForDay } from './sdr-time.js?v=20261204142214';
+import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261204142214';
+import { renderTimeline } from './sdr-timeline.js?v=20261204142214';
+import { section, th, td } from './cold-calling-tab.js?v=20261204142214';
 
 const LOOKBACK_DAYS = 365;
 const POLL_MS = 120000;
@@ -118,7 +118,7 @@ function leaderboardHtml(rows, times) {
   for (const t of times) active.set(t.email, (active.get(t.email) || 0) + t.activeS);
   const board = acqLeaderboard(rows, acq.names);
   if (!board.length) return '<div style="font-size:12px;color:#94a3b8">No acquisition dials in this period.</div>';
-  return table(['Caller', 'Dials', 'Connects', 'Connect %', 'Gatekeepers', 'Owner convos', 'Discos', 'Demos', 'Callbacks', 'Time put in'],
+  return table(['Caller', 'Dials', 'Connects', 'Connect %', 'Gatekeepers', 'DM convos', 'Discos', 'Demos', 'Callbacks', 'Time put in'],
     board.map((b) => `<tr><td style="${td}"><b>${esc(b.name)}</b></td>${num(b.dials)}${num(b.connects)}${num(pctTxt(b.connectRate))}${num(b.gatekeepers)}${num(b.dmConversations)}${num(b.discos)}${num(b.demos)}${num(b.callbacks)}${num(hm(active.get(b.email) ?? null))}</tr>`).join(''));
 }
 
@@ -131,8 +131,8 @@ function outcomesHtml(rows) {
 function listFeedbackHtml(rows) {
   const lists = listFeedback(rows);
   if (!lists.length) return '<div style="font-size:12px;color:#94a3b8">No dials.</div>';
-  return table(['List', 'Dials', 'Companies', 'Bad #', 'Gatekeeper', 'Wrong person', 'Residential', 'Install only', 'Too small', 'Wrong trade', 'Not interested', 'Warm'],
-    lists.map((l) => `<tr><td style="${td}"><b>${esc(l.list)}</b></td>${num(l.dials)}${num(l.companies)}${num(pctTxt(l.badNumber))}${num(pctTxt(l.gatekeeper))}${num(pctTxt(l.wrongPerson))}${num(pctTxt(l.dq.residential))}${num(pctTxt(l.dq.install))}${num(pctTxt(l.dq.tooSmall))}${num(pctTxt(l.dq.wrongTrade))}${num(pctTxt(l.notInterested))}${num(pctTxt(l.warm))}</tr>`).join(''))
+  return table(['List', 'Dials', 'Companies', 'Bad #', 'Gatekeeper', 'Wrong person', 'Desk DQ', 'Residential', 'Install only', 'Too small', 'Wrong trade', 'Not interested', 'Warm'],
+    lists.map((l) => `<tr><td style="${td}"><b>${esc(l.list)}</b></td>${num(l.dials)}${num(l.companies)}${num(pctTxt(l.badNumber))}${num(pctTxt(l.gatekeeper))}${num(pctTxt(l.wrongPerson))}${num(pctTxt(l.deskDq))}${num(pctTxt(l.dq.residential))}${num(pctTxt(l.dq.install))}${num(pctTxt(l.dq.tooSmall))}${num(pctTxt(l.dq.wrongTrade))}${num(pctTxt(l.notInterested))}${num(pctTxt(l.warm))}</tr>`).join(''))
     + '<div style="font-size:11px;color:#94a3b8;margin-top:6px">Shares of each list\'s dials. Warm = call back + disco + demo. High bad-number, gatekeeper or DQ shares say the list needs work.</div>';
 }
 

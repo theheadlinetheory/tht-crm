@@ -21,7 +21,7 @@ const NAMES = new Map([[I, 'Ioannis Serafeim']]);
 
 test('labels cover every acquisition outcome', () => {
   for (const o of ['acq_demo', 'acq_disco', 'acq_callback', 'acq_not_now', 'acq_ni_enough_work', 'acq_ni_has_marketing', 'acq_ni_other',
-    'acq_dq_residential', 'acq_dq_install', 'acq_dq_too_small', 'acq_dq_wrong_trade', 'acq_gatekeeper', 'acq_wrong_person', 'acq_dnc',
+    'acq_dq_residential', 'acq_dq_install', 'acq_dq_too_small', 'acq_dq_wrong_trade', 'acq_gatekeeper', 'acq_wrong_person', 'acq_dnc', 'acq_dm_spoke', 'acq_desk_dq',
     'no_answer', 'voicemail', 'bad_number', 'picked_up']) assert.ok(ACQ_OUTCOME_LABELS[o], o);
   assert.equal(ACQ_OUTCOME_LABELS.acq_disco, 'Disco booked');
 });
@@ -30,6 +30,13 @@ test('connect = everything but no answer, voicemail, bad number', () => {
   assert.equal(isConnect('acq_gatekeeper'), true);
   assert.equal(isConnect('voicemail'), false);
   assert.equal(isConnect('bad_number'), false);
+  assert.equal(isConnect('acq_desk_dq'), false);
+});
+
+test('DM conversations: each company once; gatekeeper, wrong person, do-not-call, desk DQ are not one', () => {
+  const rows = [r(I, L1, 'Roche (1/2)', 'acq_dm_spoke'), r(I, L1, 'roche', 'acq_disco'), r(I, L1, 'X', 'acq_dnc'),
+    r(I, L1, 'Y', 'acq_desk_dq'), r(I, L1, 'Z', 'picked_up'), r(I, L1, 'W', 'acq_dq_too_small')];
+  assert.equal(acqLeaderboard(rows, NAMES)[0].dmConversations, 2);
 });
 
 test('leaderboard per caller, by dials; unknown login shows its email', () => {
