@@ -276,10 +276,13 @@ export function availabilitySummary(rules) {
     if (!grouped[key]) grouped[key] = { start: w.start, end: w.end, slots: w.slots, days: [] };
     grouped[key].days.push(w.day);
   }
-  return Object.values(grouped).map(g => {
+  const lines = Object.values(grouped).map(g => {
     const days = g.days.sort((a, b) => dayOrder.indexOf(a) - dayOrder.indexOf(b)).map(d => dayLabel[d] || d).join(', ');
     return days + ': ' + (g.slots ? g.slots.map(fmt12).join(', ') : fmt12(g.start) + ' – ' + fmt12(g.end));
   });
+  // rules.note: a preference inside the hours ("Ideally 10 AM – 3 PM"), shown as its own line.
+  if (lines.length && rules.note) lines.push(String(rules.note));
+  return lines;
 }
 
 // Expose to inline HTML handlers
