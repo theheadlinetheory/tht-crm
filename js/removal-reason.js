@@ -24,10 +24,10 @@
 // acquisition deals here (deal-modal.js, deals.js). Everything is read from the
 // deal's Timeline at click time — nothing new is stored.
 
-import { state } from './app.js?v=20261204081512';
-import { esc } from './utils.js?v=20261204081512';
-import { sbCreateInteraction, sbGetInteractions, showToast } from './api.js?v=20261204081512';
-import { markDisco, markDemo, openNurture, OUTCOME_PREFIX, DEMO_OUTCOME_PREFIX, HELD, DISCO_OUTCOMES, DEMO_OUTCOMES } from './disco-outcome.js?v=20261204081512';
+import { state } from './app.js?v=20261205010709';
+import { esc } from './utils.js?v=20261205010709';
+import { sbCreateInteraction, sbGetInteractions, showToast } from './api.js?v=20261205010709';
+import { markDisco, markDemo, openNurture, OUTCOME_PREFIX, DEMO_OUTCOME_PREFIX, HELD, DISCO_OUTCOMES, DEMO_OUTCOMES } from './disco-outcome.js?v=20261205010709';
 
 export const REMOVAL_PREFIX = 'Removed — ';
 
