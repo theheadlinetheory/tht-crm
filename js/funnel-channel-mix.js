@@ -49,19 +49,44 @@ export function donutHtml(shares, stageLabel) {
   let a = 0, paths = '';
   for (const s of shares) {
     const sweep = s.share * 2 * Math.PI;
+    // Hover names the slice, its count and its share (Aidan, 2026-12-03): funnelMixHover below.
+    const hover = `class="funnel-mix-slice" data-key="${s.key}" style="cursor:pointer;transition:opacity .12s" onmousemove="funnelMixHover(event,'${s.key}')" onmouseleave="funnelMixLeave()"`;
     paths += shares.length === 1
-      ? `<circle cx="${C}" cy="${C}" r="${(R + r) / 2}" fill="none" stroke="${s.color}" stroke-width="${R - r}"><title>${s.label}: ${s.total}</title></circle>`
-      : `<path d="${arc(a, a + sweep)}" fill="${s.color}" stroke="#fff" stroke-width="1.5"><title>${s.label}: ${s.total} (${Math.round(s.share * 100)}%)</title></path>`;
+      ? `<circle ${hover} cx="${C}" cy="${C}" r="${(R + r) / 2}" fill="none" stroke="${s.color}" stroke-width="${R - r}"/>`
+      : `<path ${hover} d="${arc(a, a + sweep)}" fill="${s.color}" stroke="#fff" stroke-width="1.5"/>`;
     a += sweep;
   }
+  _shares = shares; _stage = stageLabel;
   if (!all) paths = `<circle cx="${C}" cy="${C}" r="${(R + r) / 2}" fill="none" stroke="#eef0f3" stroke-width="${R - r}"/>`;
-  const legend = shares.map(s => `<div style="display:grid;grid-template-columns:10px 1fr auto auto;gap:6px;align-items:center;font-size:12px;color:#374151" title="${s.hint}">
+  const legend = shares.map(s => `<div class="funnel-mix-slice" data-key="${s.key}" onmousemove="funnelMixHover(event,'${s.key}')" onmouseleave="funnelMixLeave()" style="cursor:default;display:grid;grid-template-columns:10px 1fr auto auto;gap:6px;align-items:center;font-size:12px;color:#374151" title="${s.hint}">
       <span style="width:9px;height:9px;border-radius:50%;background:${s.color}"></span><span>${s.label}</span>
       <span style="font-weight:700;color:#1f2937;font-variant-numeric:tabular-nums;text-align:right">${s.total}</span>
       <span style="color:#6b7280;font-variant-numeric:tabular-nums;text-align:right;min-width:34px">${Math.round(s.share * 100)}%</span></div>`).join('');
-  return `<div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+  return `<div id="funnel-mix" style="position:relative;display:flex;flex-direction:column;align-items:center;gap:8px">
+    <div id="funnel-mix-tip" style="display:none;position:absolute;pointer-events:none;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.12);padding:7px 10px;font-size:12px;white-space:nowrap;z-index:6"></div>
     <svg viewBox="0 0 180 180" style="width:170px;height:170px">${paths}
       <text x="${C}" y="${C + 2}" text-anchor="middle" font-size="24" font-weight="800" fill="#1e1b4b">${all}</text>
       <text x="${C}" y="${C + 18}" text-anchor="middle" font-size="10" fill="#9ca3af">${all ? 'share by channel' : 'none in range'}</text></svg>
     <div style="display:flex;flex-direction:column;gap:3px;width:100%" aria-label="${stageLabel} by channel">${legend}</div></div>`;
+}
+
+// ── Hover: the slice (or its legend row) under the mouse lights up, the others dim, a tooltip names it ──
+let _shares = [], _stage = '';
+if (typeof window !== 'undefined') {
+  window.funnelMixHover = (ev, key) => {
+    const s = _shares.find(x => x.key === key), wrap = document.getElementById('funnel-mix'), tip = document.getElementById('funnel-mix-tip');
+    if (!s || !wrap || !tip) return;
+    wrap.querySelectorAll('.funnel-mix-slice').forEach(el => { el.style.opacity = el.dataset.key === key ? '1' : '0.35'; });
+    tip.innerHTML = `<div style="display:flex;align-items:center;gap:6px;font-weight:700;color:#1f2937"><span style="width:9px;height:9px;border-radius:50%;background:${s.color}"></span>${s.label}</div>
+      <div style="margin-top:3px;color:#374151"><b style="font-size:15px;color:#1e1b4b">${(s.share * 100).toFixed(1)}%</b> of ${_stage.toLowerCase()}</div>
+      <div style="color:#6b7280">${s.total} of ${_shares.reduce((n, x) => n + x.total, 0)}</div>`;
+    const b = wrap.getBoundingClientRect();
+    tip.style.display = '';
+    tip.style.left = `${Math.min(ev.clientX - b.left + 12, b.width - 40)}px`;
+    tip.style.top = `${ev.clientY - b.top + 12}px`;
+  };
+  window.funnelMixLeave = () => {
+    document.querySelectorAll('#funnel-mix .funnel-mix-slice').forEach(el => { el.style.opacity = '1'; });
+    const tip = document.getElementById('funnel-mix-tip'); if (tip) tip.style.display = 'none';
+  };
 }
