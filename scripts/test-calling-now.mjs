@@ -26,12 +26,12 @@ const clientCalls = [c(M, '8:00', 'Woodys - Housing')].map((x) => ({ ...x, kind:
 
 test('calling chip: pulsing dot, name, minutes ago; hover has campaign, dials since start, last dial', () => {
   const html = renderCallingNow({ clientCalls, acqCalls, names, nowMs: at('9:43'), admin: true });
-  assert.match(html, /title="Calling now · acquisition: Acquisition - DC Landscaping - List 1 · 2 dials since 9:30 AM · last dial 9:40 AM"><span class="cn-dot cn-live"><\/span><b>Ioannis Serafeim<\/b> <span class="cn-ago">3m ago<\/span>/);
+  assert.match(html, /title="Calling now · acquisition: Acquisition - DC Landscaping - List 1 · 2 dials since 9:30 AM · last dial 9:40 AM"><span class="cn-dot cn-live"><\/span><b>Ioannis Serafeim<\/b> <span class="cn-ago">Acquisition - DC Landscaping - List 1 · 3m ago<\/span>/);
 });
 
 test('not calling chip: colour by age; hover has kind, campaign and last dial', () => {
   const html = renderCallingNow({ clientCalls, acqCalls, names, nowMs: at('9:43'), admin: true });
-  assert.match(html, /title="Not calling · client: Woodys - Housing · last run: 1 dial from 8:00 AM · last dial 8:00 AM"><span class="cn-dot cn-orange"><\/span><b>Marcell<\/b> <span class="cn-ago">1h 43m ago<\/span>/);
+  assert.match(html, /title="Not calling · client: Woodys - Housing · last run: 1 dial from 8:00 AM · last dial 8:00 AM"><span class="cn-dot cn-orange"><\/span><b>Marcell<\/b> <span class="cn-ago">Woodys - Housing · 1h 43m ago<\/span>/);
   assert.ok(html.indexOf('Ioannis') < html.indexOf('Marcell'), 'calling first');
 });
 
@@ -73,7 +73,7 @@ test('tab: nothing when no one dialed today; non-admins ignore client dials', ()
 test('dot colour by minutes since last dial: live <5, yellow <60, orange <180, red after', () => {
   assert.deepEqual([0, 5, 6, 59, 60, 179, 180, 600].map(dialAgeTier), ['live', 'live', 'yellow', 'yellow', 'orange', 'orange', 'red', 'red']);
   const html = renderCallingNow({ clientCalls, acqCalls, names, nowMs: at('11:05'), admin: true });
-  assert.match(html, /cn-red"><\/span><b>Marcell<\/b> <span class="cn-ago">3h 5m ago<\/span>/);
+  assert.match(html, /cn-red"><\/span><b>Marcell<\/b> <span class="cn-ago">Woodys - Housing · 3h 5m ago<\/span>/);
 });
 
 test('rostered SDR with no dials today shows grey "no dials yet today" (admins)', () => {
