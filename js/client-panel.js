@@ -19,26 +19,26 @@
 //      reachable only from a deal card, so a client with no deals meant dragging
 //      another client's deal onto it just to see the map.
 //   4. On the Cold Calling board the panel is tabbed and carries the whole call sheet (client-call-card.js):
-//      Important Info, Map, Services, Properties, Questions, Quick lines, Who we want, Client info, Appointments, Cold calling.
+//      Important Info, Map, Services, Properties, Client info, Appointments, Cold calling.
 //
 // The panel is appended to <body>, NOT to #app, so render() cannot destroy it
 // mid-edit. Edits save straight to Supabase (debounced) and patch the affected
 // DOM nodes in place — the panel is never wholesale re-rendered while open.
 
-import { state } from './app.js?v=20261204143525';
-import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261204143525';
-import { isAdmin, isEmployee } from './auth.js?v=20261204143525';
-import { lookupClientInfo } from './client-info.js?v=20261204143525';
-import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261204143525';
-import { registerActions } from './delegate.js?v=20261204143525';
-import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261204143525';
-import { parseProperties, areaOf, copyBtn } from './client-properties.js?v=20261204143525';
-import { renderCallSheetLink } from './call-sheet.js?v=20261204143525';
-import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261204143525';
-import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261204143525';
-import { clientColdCallStatsHtml, clientUnderContractHtml } from './cold-calling-tab.js?v=20261204143525';
-import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261204143525';
-import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261204143525';
+import { state } from './app.js?v=20261204144216';
+import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261204144216';
+import { isAdmin, isEmployee } from './auth.js?v=20261204144216';
+import { lookupClientInfo } from './client-info.js?v=20261204144216';
+import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261204144216';
+import { registerActions } from './delegate.js?v=20261204144216';
+import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261204144216';
+import { parseProperties, areaOf, copyBtn } from './client-properties.js?v=20261204144216';
+import { renderCallSheetLink } from './call-sheet.js?v=20261204144216';
+import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261204144216';
+import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261204144216';
+import { clientColdCallStatsHtml, clientUnderContractHtml } from './cold-calling-tab.js?v=20261204144216';
+import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261204144216';
+import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261204144216';
 
 const OVERLAY_ID = 'client-info-overlay';
 const MAP_KEY = 'client-panel'; // activeMapInstances key for the panel's map (no deal behind it)
@@ -381,7 +381,7 @@ export function openClientInfoPanel(clientName, mode = 'client_leads') {
 
   if (coldCalling) {
     h += callCardHtml(cl, {
-      editable: editableBlock, questions: questionsBlock, contact: contactHtml, map: mapHtml, serviceAreaLink,
+      editable: editableBlock, contact: contactHtml, map: mapHtml, serviceAreaLink,
       billing: billingHtml, callSheetLink: renderCallSheetLink(cl),
       stats: clientColdCallStatsHtml(clientName), underContract: clientUnderContractHtml(clientName), coldCalls: coldCallsSectionHtml(),
     });
@@ -479,7 +479,7 @@ registerActions({
     const field = el.dataset.field;
     const box = document.getElementById(`cp-edit-${field}`);
     if (!box) return;
-    const pane = box.closest('[data-cp-pane]'); // tabbed card: a Common Questions fix link opens the field's tab
+    const pane = box.closest('[data-cp-pane]'); // tabbed card: make sure the field's tab is the one showing
     if (pane) showPane(pane.dataset.cpPane);
     box.hidden = false;
     const input = document.getElementById(`cp-input-${field}`);

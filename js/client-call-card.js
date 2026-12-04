@@ -4,20 +4,20 @@
 //
 // Ioannis, 2026-11-04: the call sheet (Google Doc) and the client card were two places to look, and finding an
 // answer mid-call meant scrolling. So on the Cold Calling board the card IS the call sheet, one tab per thing a
-// caller looks for: Important Info, Map, Services, Properties, Questions, Quick lines, Who we want, Client info, Appointments,
+// caller looks for: Important Info, Map, Services, Properties, Client info, Appointments,
 // Calendar, Cold calling. Every call sheet field (clients.call_*) shows here and edits in place; an edit rebuilds the doc
 // within a minute (the clients trigger), so the doc stays in step for anyone still using it.
 //
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20261204143525';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261204143525';
-import { supabase } from './supabase-client.js?v=20261204143525';
-import { registerActions } from './delegate.js?v=20261204143525';
-import { lookupClientInfo } from './client-info.js?v=20261204143525';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261204143525';
-import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261204143525';
+import { state } from './app.js?v=20261204144216';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261204144216';
+import { supabase } from './supabase-client.js?v=20261204144216';
+import { registerActions } from './delegate.js?v=20261204144216';
+import { lookupClientInfo } from './client-info.js?v=20261204144216';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261204144216';
+import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261204144216';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
@@ -37,14 +37,9 @@ const CALL_FIELD_DEFS = {
   call_caller_id: field('Caller ID', 'JustCall number we dial from'),
   call_booking_notes: field('Booking notes', 'One per line', true),
   call_coverage: field('Covers (service area in words)', 'Further lines print under it, e.g. a separate snow area', true),
-  call_min_job_size: field('Size (minimum job)', 'e.g. nothing under about $1,000/month'),
   call_areas_avoid: field('Not in area', 'e.g. Kennesaw or anything west of Marietta', true),
-  call_property_types_want: field('Who we want', 'e.g. HOAs · apartments · office parks', true),
-  call_property_types_avoid: field('Do NOT pitch', 'e.g. single-family homes · one-off small jobs', true),
-  call_do_not_call: field('Do NOT call (named companies)', 'Current customers or open deals we must never call', true),
   call_reference_note: field('Note under the properties', 'e.g. 79 accounts in total (Mike\'s list)', true),
   call_services_not: field('Not (services they don\'t do)', 'e.g. tree work over 12 ft'),
-  call_quick_lines: field('Quick lines', 'One selling point per line', true),
   call_get_extra: field('Extra to get before hanging up', 'One per line. A line starting like a standard item replaces it.', true),
   // Aidan/Ioannis, 2026-11-16: client caveats a caller must know, e.g. "can't take over current snow contracts,
   // can do next season's". Added as the team learns them, so it is its own tab, first in the row.
@@ -59,9 +54,6 @@ const TABS = [
   { id: 'map', label: 'Map' },
   { id: 'services', label: 'Services' },
   { id: 'properties', label: 'Properties' },
-  { id: 'questions', label: 'Questions' },
-  { id: 'quick', label: 'Quick lines' },
-  { id: 'want', label: 'Who we want' },
   { id: 'info', label: 'Client info' },
   { id: 'appointments', label: 'Appointments' },
   { id: 'calendar', label: 'Calendar' },
@@ -97,7 +89,7 @@ const heading = (t, color = '#64748b') => `<div style="font-size:11px;font-weigh
 const fact = (label, value) => `<div style="font-size:13px;color:#334155;margin-bottom:4px"><b>${esc(label)}:</b> ${value}</div>`;
 
 /**
- * The tabbed body. `parts` comes from client-panel.js: editable(field, opts), questions, contact, stats, map,
+ * The tabbed body. `parts` comes from client-panel.js: editable(field, opts), contact, stats, map,
  * coldCalls, callSheetLink, serviceAreaLink, billing (the calendar has its own Calendar tab) (HTML strings or a function for editable blocks).
  */
 export function callCardHtml(cl, parts) {
@@ -115,9 +107,6 @@ export function callCardHtml(cl, parts) {
     map: parts.map + ed('call_coverage', cl, blue) + ed('serviceAreaCities', cl) + ed('call_areas_avoid', cl, red) + parts.serviceAreaLink,
     services: ed('services', cl, green) + ed('call_services_not', cl, red),
     properties: ed('managedProperties', cl, teal) + ed('call_reference_note', cl),
-    questions: parts.questions,
-    quick: ed('call_quick_lines', cl, green) + ed('warmCallNotesText', cl),
-    want: ed('call_property_types_want', cl, green) + ed('call_property_types_avoid', cl, red) + ed('call_min_job_size', cl) + ed('call_do_not_call', cl, red),
     info: box(heading('On the call') + fact('You are', esc(`${CALLER}, ${displayName(cl)}`))
         + fact('Get before hanging up', esc(getBeforeHangingUp(cl).join(' · '))))
       + ed('call_booking_notes', cl)
@@ -130,7 +119,7 @@ export function callCardHtml(cl, parts) {
     cold: parts.stats + parts.coldCalls,
     contract: parts.underContract || '',
   };
-  if (!TABS.some(t => t.id === _tab)) _tab = 'map';
+  if (!TABS.some(t => t.id === _tab)) _tab = TABS[0].id;
   // A red dot on the tab when the client has notes, so a caller sees there is something to read before dialing.
   const hasImportant = !!str(cl.call_important_info).trim();
   const pill = 'padding:5px 11px;font-size:12px;font-weight:600;font-family:var(--font);cursor:pointer;border:none;border-radius:6px';
@@ -340,6 +329,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20261204143525').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261204144216').then(m => m.openDeal(id));
   },
 });
