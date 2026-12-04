@@ -1582,7 +1582,7 @@ export function renderDealModal(deal){
           return '';
         })()}
         `;
-  p.callHistory=`${deal.pipeline==='Client'?coldCallHistoryHtml(deal):''}
+  p.callHistory=`${['Client','Acquisition','Nurture'].includes(deal.pipeline)?coldCallHistoryHtml(deal):''}
         `;
   h=`<div class="form-group form-span2" style="margin-bottom:16px">
           <label>${svgIcon('calendar',14)} Meeting Date & Time</label>
