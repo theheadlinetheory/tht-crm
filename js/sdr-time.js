@@ -4,7 +4,7 @@
 // last dial that day and counts all that day's dials, the dial-based estimate (sdr-metrics dayStats, 15-min gap rule) stands in, labelled.
 // Pure; tested by scripts/test-sdr-time.mjs.
 // ═══════════════════════════════════════════════════════════
-import { dayStats } from './sdr-metrics.js?v=20261204135800';
+import { dayStats } from './sdr-metrics.js?v=20261204140524';
 
 const lastDialMs = (calls) => calls.reduce((m, c) => Math.max(m, Date.parse(c.calledAt) + (c.durationS || 0) * 1000), 0);
 
