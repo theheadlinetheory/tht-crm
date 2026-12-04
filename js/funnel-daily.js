@@ -13,14 +13,14 @@
 // months are the same day rows grouped in the browser (funnel-trend-group.js,
 // tested). The offer and channel chips on the Funnel tab apply here too.
 
-import { esc } from './utils.js?v=20261204140524';
-import { state } from './app.js?v=20261204140524';
-import { multiFilterDropdown } from './html-helpers.js?v=20261204140524';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261204140524';
-import { todayYmdLA, addDays } from './funnel-period.js?v=20261204140524';
-import { groupDays, avgComplete, dowOf, shortDay } from './funnel-trend-group.js?v=20261204140524';
-import { authedFetch } from './edge-auth.js?v=20261204140524';
-import { CHANNEL_SERIES, channelDayRows, channelShares, donutHtml } from './funnel-channel-mix.js?v=20261204140524'; // session token, not the anon key (A2#2, S1, 2026-11-13)
+import { esc } from './utils.js?v=20261204140717';
+import { state } from './app.js?v=20261204140717';
+import { multiFilterDropdown } from './html-helpers.js?v=20261204140717';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261204140717';
+import { todayYmdLA, addDays } from './funnel-period.js?v=20261204140717';
+import { groupDays, avgComplete, dowOf, shortDay } from './funnel-trend-group.js?v=20261204140717';
+import { authedFetch } from './edge-auth.js?v=20261204140717';
+import { CHANNEL_SERIES, channelDayRows, channelShares, donutHtml } from './funnel-channel-mix.js?v=20261204140717'; // session token, not the anon key (A2#2, S1, 2026-11-13)
 
 // The stages, in funnel order, each with its own colour for good (a stage keeps its colour whatever else is picked —
 // palette validated with the dataviz checks, 2026-11-10). `hint` is the counting rule in one line.
@@ -88,7 +88,7 @@ function fetchDaily(offer, channel, rerender, niche) {
 /** Forget every cached answer (the Refresh button). */
 export function clearFunnelDaily() { for (const k of Object.keys(_cache)) delete _cache[k]; }
 
-const rerenderNow = () => import('./render.js?v=20261204140524').then(m => m.render());
+const rerenderNow = () => import('./render.js?v=20261204140717').then(m => m.render());
 window.setFunnelDailyRange = (key) => { _range = key; lsSet(RANGE_KEY, key); rerenderNow(); };
 window.setFunnelDailyGran = (key) => { if (GRANS.some(g => g.key === key)) { _gran = key; lsSet(GRAN_KEY, key); rerenderNow(); } };
 window.toggleFunnelDailyStacked = () => { _stacked = !_stacked; lsSet(STACK_KEY, _stacked ? '1' : ''); rerenderNow(); };
@@ -243,8 +243,10 @@ function tableHtml(groups, sel) {
 
 const chip = (on, onclick, label) => `<button onclick="${onclick}" style="padding:4px 11px;border:1px solid ${on ? '#1e1b4b' : 'var(--border)'};border-radius:999px;background:${on ? '#1e1b4b' : 'var(--card)'};color:${on ? '#fff' : 'var(--text)'};font-size:11px;font-weight:600;cursor:pointer">${label}</button>`;
 
-/** The panel. `filterLabel` names the active offer/channel/niche chips for the subtitle. */
-export function renderFunnelDaily(offer, channel, filterLabel, niche) {
+/** The panel. `filterLabel` names the active offer/channel/niche chips for the subtitle; `labelNoChannel` the same
+ *  without the channel. By channel ignores the channel chip so the pie always splits every channel (Aidan, 2026-12-04). */
+export function renderFunnelDaily(offer, channel, filterLabel, niche, labelNoChannel) {
+  if (_byChannel) { channel = ''; filterLabel = labelNoChannel; }
   const key = cacheKey(offer, channel, niche);
   const c = _cache[key];
   const fresh = c && Date.now() - c.at < TTL_MS && (!c.data || c.data.to === todayYmdLA());

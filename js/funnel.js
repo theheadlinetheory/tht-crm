@@ -19,13 +19,13 @@
 //   detail  the scope and caveats, stored beside the number rather than in a
 //           doc, so a rate can never be read without the conditions on it.
 
-import { esc, svgIcon, jsArg } from './utils.js?v=20261204140524';
-import { supabase } from './supabase-client.js?v=20261204140524';
-import { PERIODS, periods, pinKey, periodRange, fetchPeriod, rangeLabel, rangeDays, todayYmdLA, requestExactSends } from './funnel-period.js?v=20261204140524';
-import { leadsTable } from './funnel-leads.js?v=20261204140524';
-import { renderFunnelDaily, clearFunnelDaily } from './funnel-daily.js?v=20261204140524';
-import { renderAcqStageGrid } from './dashboard.js?v=20261204140524';
-import { renderFunnelMap } from './funnel-map.js?v=20261204140524';
+import { esc, svgIcon, jsArg } from './utils.js?v=20261204140717';
+import { supabase } from './supabase-client.js?v=20261204140717';
+import { PERIODS, periods, pinKey, periodRange, fetchPeriod, rangeLabel, rangeDays, todayYmdLA, requestExactSends } from './funnel-period.js?v=20261204140717';
+import { leadsTable } from './funnel-leads.js?v=20261204140717';
+import { renderFunnelDaily, clearFunnelDaily } from './funnel-daily.js?v=20261204140717';
+import { renderAcqStageGrid } from './dashboard.js?v=20261204140717';
+import { renderFunnelMap } from './funnel-map.js?v=20261204140717';
 
 let _levels = null;      // null = not loaded, [] = loaded and empty
 const _open = new Set(); // levels whose Details section is expanded (survives re-renders)
@@ -53,7 +53,7 @@ let _channel = (() => { try { const v = localStorage.getItem(CHANNEL_KEY) || '';
 const NICHE_KEY = 'funnelNiche';
 const NICHES = [{ key: '', label: 'All niches' }, { key: 'landscaping', label: 'Landscaping' }, { key: 'hvac', label: 'HVAC' }, { key: 'cleaning', label: 'Cleaning' }, { key: 'snow', label: 'Snow removal' }, { key: 'holiday', label: 'Holiday lighting' }];
 let _niche = (() => { try { const v = localStorage.getItem(NICHE_KEY) || ''; return NICHES.some(n => n.key === v) ? v : ''; } catch (_) { return ''; } })();
-const filterLabel = () => [_offer === 'ppm' ? 'PPM' : _offer === 'retainer' ? 'retainer' : '', (CHANNELS.find(c => c.key === _channel) || {}).label || '', _niche ? (NICHES.find(n => n.key === _niche) || {}).label || '' : ''].filter(Boolean).join(' · ');
+const filterLabel = (withChannel = true) => [_offer === 'ppm' ? 'PPM' : _offer === 'retainer' ? 'retainer' : '', withChannel ? (CHANNELS.find(c => c.key === _channel) || {}).label || '' : '', _niche ? (NICHES.find(n => n.key === _niche) || {}).label || '' : ''].filter(Boolean).join(' · ');
 const ck = (key) => (_offer || _channel || _niche) ? `${key}@${_offer}@${_channel}@${_niche}` : key; // cache key: a period under a filter is its own entry
 /** The earliest Monday the levels cover — from the level 01 card when loaded, else the constant in funnel-period.js. */
 function backfillStart() {
@@ -126,7 +126,7 @@ export function reloadFunnel(rerender) {
 
 function loadPeriod(key, rerender) {
   if (periodRows(key) || _periodLoading === key) return;
-  if (!rerender) rerender = () => import('./render.js?v=20261204140524').then(m => m.render());
+  if (!rerender) rerender = () => import('./render.js?v=20261204140717').then(m => m.render());
   _periodLoading = key;
   const g = (_gen[ck(key)] = (_gen[ck(key)] || 0) + 1);
   fetchPeriod(periodRange(key), _levels || [], _offer, _channel, _niche).then(rows => {
@@ -161,28 +161,28 @@ window.setFunnelPeriod = (key) => {
     };
     setTimeout(whenLoaded, 500);
   }
-  import('./render.js?v=20261204140524').then(m => { if (key !== 'all') loadPeriod(key, m.render); m.render(); });
+  import('./render.js?v=20261204140717').then(m => { if (key !== 'all') loadPeriod(key, m.render); m.render(); });
 };
 
 window.setFunnelOffer = (offer) => {
   _offer = offer === 'ppm' || offer === 'retainer' ? offer : '';
   try { localStorage.setItem(OFFER_KEY, _offer); } catch (_) { /* private mode */ }
-  import('./render.js?v=20261204140524').then(m => { if (_period !== 'all') loadPeriod(_period, m.render); m.render(); });
+  import('./render.js?v=20261204140717').then(m => { if (_period !== 'all') loadPeriod(_period, m.render); m.render(); });
 };
 window.setFunnelNiche = (niche) => {
   _niche = NICHES.some(n => n.key === niche) ? niche : '';
   try { localStorage.setItem(NICHE_KEY, _niche); } catch (_) { /* private mode */ }
-  import('./render.js?v=20261204140524').then(m => { if (_period !== 'all') loadPeriod(_period, m.render); m.render(); });
+  import('./render.js?v=20261204140717').then(m => { if (_period !== 'all') loadPeriod(_period, m.render); m.render(); });
 };
 window.setFunnelChannel = (channel) => {
   _channel = CHANNELS.some(c => c.key === channel) ? channel : '';
   try { localStorage.setItem(CHANNEL_KEY, _channel); } catch (_) { /* private mode */ }
-  import('./render.js?v=20261204140524').then(m => { if (_period !== 'all') loadPeriod(_period, m.render); m.render(); });
+  import('./render.js?v=20261204140717').then(m => { if (_period !== 'all') loadPeriod(_period, m.render); m.render(); });
 };
 
 // ── The calendar: pick any stretch of days (Lars, 2026-09-18) ──
 const _pick = { open: false, month: null, start: null, end: null }; // month 'YYYY-MM'; start/end 'YYYY-MM-DD' while choosing
-const rerenderNow = () => import('./render.js?v=20261204140524').then(m => m.render());
+const rerenderNow = () => import('./render.js?v=20261204140717').then(m => m.render());
 window.funnelPickToggle = () => {
   _pick.open = !_pick.open;
   if (_pick.open) { const r = periodRange(_period); _pick.month = (r ? r.to : todayYmdLA()).slice(0, 7); _pick.start = null; _pick.end = null; }
@@ -567,7 +567,7 @@ export function renderFunnel() {
   if (_view === 'map') return h + renderFunnelMap(_levels) + `</div>`; // the map: every statistic, its source, timing and owner (Aidan, 2026-11-17)
   h += periodBar();
   // The trend line: qualified positives per day, under the same offer/channel chips (Lars, 2026-11-10: "start really simple").
-  try { h += renderFunnelDaily(_offer, _channel, filterLabel(), _niche); } catch (e) { h += `<div style="padding:10px 0;color:#b91c1c;font-size:12px">Daily line could not render: ${esc(e && e.message || e)}</div>`; }
+  try { h += renderFunnelDaily(_offer, _channel, filterLabel(), _niche, filterLabel(false)); } catch (e) { h += `<div style="padding:10px 0;color:#b91c1c;font-size:12px">Daily line could not render: ${esc(e && e.message || e)}</div>`; }
   h += `<div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">`;
   // One level's bad answer must not take the screen down: a card that throws renders as its own error card.
   const safeCard = (r) => { try { return r.error ? levelError(r) : levelCard(r); } catch (e) { return levelError({ ...r, error: 'could not render: ' + (e && e.message || e) }); } };
@@ -605,5 +605,5 @@ export function renderFunnel() {
 }
 
 window.refreshFunnel = () => {
-  import('./render.js?v=20261204140524').then(m => reloadFunnel(m.render));
+  import('./render.js?v=20261204140717').then(m => reloadFunnel(m.render));
 };
