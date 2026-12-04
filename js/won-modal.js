@@ -5,16 +5,16 @@
 // inbox when ticked). Ordered, with Retry.
 // Body-level overlay (survives render()).
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261204144513';
-import { str, esc, jsArg, getToday } from './utils.js?v=20261204144513';
-import { createClientRecord, deriveTimezone } from './client-info.js?v=20261204144513';
-import { ensureLeadTrackerSheet } from './lead-tracker-sheet.js?v=20261204144513';
-import { invokeEdgeFunction, showToast } from './api.js?v=20261204144513';
-import { isAdmin } from './auth.js?v=20261204144513';
-import { prepaidNote } from './retainer-billing.js?v=20261204144513';
-import { createSmartleadPortal } from './smartlead-portal.js?v=20261204144513';
-import { createColdCallInbox } from './cold-call-inbox.js?v=20261204144513';
-import { PAYMENT_CADENCES, TERM_UNITS } from './client-terms.js?v=20261204144513';
+import { state } from './app.js?v=20261204145438';
+import { str, esc, jsArg, getToday } from './utils.js?v=20261204145438';
+import { createClientRecord, deriveTimezone } from './client-info.js?v=20261204145438';
+import { ensureLeadTrackerSheet } from './lead-tracker-sheet.js?v=20261204145438';
+import { invokeEdgeFunction, showToast } from './api.js?v=20261204145438';
+import { isAdmin } from './auth.js?v=20261204145438';
+import { prepaidNote } from './retainer-billing.js?v=20261204145438';
+import { createSmartleadPortal } from './smartlead-portal.js?v=20261204145438';
+import { createColdCallInbox } from './cold-call-inbox.js?v=20261204145438';
+import { PAYMENT_CADENCES, TERM_UNITS } from './client-terms.js?v=20261204145438';
 
 let _w = null; // { deal, clientId, archived, sheetId, tagsDone, portal, coldInbox }
 const CURRENCIES = ['USD', 'AUD', 'CAD'];
@@ -326,6 +326,18 @@ export async function wonModalRetry() {
   await runSteps(buildFields(), nextStep());
 }
 
+// The bi-weekly check-in series: booked on Aidan's calendar after the Monday block with only Aidan + Lars on it, so
+// the client hears nothing; moved and given their emails on the onboarding call. Never blocks onboarding.
+async function bookCheckinPlaceholder(clientId) {
+  try {
+    const r = await invokeEdgeFunction('checkin-placeholder', { clientId });
+    if (!r?.ok) throw new Error(r?.error || 'no answer');
+    if (!r.existing) showToast(`Check-in call held for ${new Date(r.start).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' })} PT — move it on the onboarding call`, 'success');
+  } catch (e) {
+    showToast('Check-in call not booked (' + (e?.message || e) + ') — add it to the calendar by hand', 'warning');
+  }
+}
+
 async function runSteps(f, startIdx) {
   _w.steps = stepsFor(f);
   try {
@@ -341,7 +353,7 @@ async function runSteps(f, startIdx) {
       // client, then removes it from `deals` — that is what clears the card.
       // The overlay lives on document.body, so it survives the render() this
       // triggers and the remaining steps keep reporting into it.
-      const { deleteDeal } = await import('./deals.js?v=20261204144513');
+      const { deleteDeal } = await import('./deals.js?v=20261204145438');
       await deleteDeal(_w.deal.id, 'Closed Won', f.name, { asOf: _w.closedDate || getToday() });
       _w.archived = true;
     }
@@ -382,6 +394,7 @@ async function runSteps(f, startIdx) {
       _w.coldInbox = await createColdCallInbox(row);
     }
     setFooterProgress(_w.steps.length, null);
+    await bookCheckinPlaceholder(_w.clientId);
     const clientName = f.name;
     const portal = _w.portal;
     const coldInbox = _w.coldInbox;
@@ -438,7 +451,7 @@ export function wonPortalCopy() {
 export async function wonModalLink(existingName) {
   const dealId = _w.deal.id;
   wonModalDismiss();
-  const { deleteDeal } = await import('./deals.js?v=20261204144513');
+  const { deleteDeal } = await import('./deals.js?v=20261204145438');
   deleteDeal(dealId, 'Closed Won', existingName);
   showToast(`Deal linked to existing client "${existingName}"`, 'success');
 }
