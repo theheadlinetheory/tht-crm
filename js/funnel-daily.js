@@ -13,13 +13,14 @@
 // months are the same day rows grouped in the browser (funnel-trend-group.js,
 // tested). The offer and channel chips on the Funnel tab apply here too.
 
-import { esc } from './utils.js?v=20261203153531';
-import { state } from './app.js?v=20261203153531';
-import { multiFilterDropdown } from './html-helpers.js?v=20261203153531';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261203153531';
-import { todayYmdLA, addDays } from './funnel-period.js?v=20261203153531';
-import { groupDays, avgComplete, dowOf, shortDay } from './funnel-trend-group.js?v=20261203153531';
-import { authedFetch } from './edge-auth.js?v=20261203153531'; // session token, not the anon key (A2#2, S1, 2026-11-13)
+import { esc } from './utils.js?v=20261203214514';
+import { state } from './app.js?v=20261203214514';
+import { multiFilterDropdown } from './html-helpers.js?v=20261203214514';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261203214514';
+import { todayYmdLA, addDays } from './funnel-period.js?v=20261203214514';
+import { groupDays, avgComplete, dowOf, shortDay } from './funnel-trend-group.js?v=20261203214514';
+import { authedFetch } from './edge-auth.js?v=20261203214514';
+import { CHANNEL_SERIES, channelDayRows, channelShares, donutHtml } from './funnel-channel-mix.js?v=20261203214514'; // session token, not the anon key (A2#2, S1, 2026-11-13)
 
 // The stages, in funnel order, each with its own colour for good (a stage keeps its colour whatever else is picked —
 // palette validated with the dataviz checks, 2026-11-10). `hint` is the counting rule in one line.
@@ -45,6 +46,11 @@ let _gran = GRANS.some(g => g.key === lsGet(GRAN_KEY, 'day')) ? lsGet(GRAN_KEY, 
 let _range = lsGet(RANGE_KEY, '8w');
 let _stacked = lsGet(STACK_KEY, '') === '1';
 let _table = false;
+// By channel (Aidan, 2026-12-03): one line per channel for ONE stage, plus a donut of each channel's share of it.
+const MODE_KEY = 'funnelDailyByChannel', MIX_KEY = 'funnelDailyMixMetric';
+let _byChannel = lsGet(MODE_KEY, '') === '1';
+let _mixMetric = METRICS.some(m => m.key === lsGet(MIX_KEY, '')) ? lsGet(MIX_KEY, '') : 'qualified';
+let _sel = [];       // the series on screen (stages, or channels), for the hover
 // The picked stages live on the shared state so the CRM's own multi-select dropdown (html-helpers) can drive them.
 state.funnelMetrics = (() => { try { const v = JSON.parse(lsGet(METRICS_KEY, '')); return Array.isArray(v) ? v.filter(l => METRICS.some(m => m.label === l)) : null; } catch (_) { return null; } })() || [METRICS[0].label];
 state.showFunnelMetricsDropdown = false;
@@ -63,14 +69,14 @@ const TTL_MS = 15 * 60e3;
 /** The range chip in force. */
 const rangeDef = () => RANGES.find(r => r.key === _range) || RANGES.find(r => r.key === '8w');
 const rangeOf = () => { const r = rangeDef(), to = todayYmdLA(); return { from: r.days ? addDays(to, -(r.days - 1)) : WINDOW_START, to }; };
-const cacheKey = (offer, channel, niche) => `${rangeDef().days}@${offer || ''}@${channel || ''}@${niche || ''}`;
+const cacheKey = (offer, channel, niche) => `${rangeDef().days}@${offer || ''}@${channel || ''}@${niche || ''}${_byChannel ? '@split' : ''}`;
 
 function fetchDaily(offer, channel, rerender, niche) {
   const key = cacheKey(offer, channel, niche);
   if (_loading === key) return;
   _loading = key;
   const headers = { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY };
-  const payload = { ...rangeOf(), ...(offer ? { offer } : {}), ...(channel ? { channel } : {}), ...(niche ? { niche } : {}) };
+  const payload = { ...rangeOf(), ...(offer ? { offer } : {}), ...(channel ? { channel } : {}), ...(niche ? { niche } : {}), ...(_byChannel ? { split: 'channel' } : {}) };
   authedFetch(`${SUPABASE_URL}/functions/v1/pipeline-daily`, { method: 'POST', headers, body: JSON.stringify(payload) })
     .then(async r => { const text = await r.text(); let j = null; try { j = JSON.parse(text); } catch (_) { /* not JSON */ }
       if (!r.ok || !j || j.ok === false) throw new Error((j && (j.error || j.message)) || ('HTTP ' + r.status));
@@ -82,17 +88,19 @@ function fetchDaily(offer, channel, rerender, niche) {
 /** Forget every cached answer (the Refresh button). */
 export function clearFunnelDaily() { for (const k of Object.keys(_cache)) delete _cache[k]; }
 
-const rerenderNow = () => import('./render.js?v=20261203153531').then(m => m.render());
+const rerenderNow = () => import('./render.js?v=20261203214514').then(m => m.render());
 window.setFunnelDailyRange = (key) => { _range = key; lsSet(RANGE_KEY, key); rerenderNow(); };
 window.setFunnelDailyGran = (key) => { if (GRANS.some(g => g.key === key)) { _gran = key; lsSet(GRAN_KEY, key); rerenderNow(); } };
 window.toggleFunnelDailyStacked = () => { _stacked = !_stacked; lsSet(STACK_KEY, _stacked ? '1' : ''); rerenderNow(); };
 window.toggleFunnelDailyTable = () => { _table = !_table; rerenderNow(); };
+window.setFunnelDailyByChannel = (on) => { _byChannel = !!on; lsSet(MODE_KEY, _byChannel ? '1' : ''); rerenderNow(); };
+window.setFunnelDailyMixMetric = (key) => { if (METRICS.some(m => m.key === key)) { _mixMetric = key; lsSet(MIX_KEY, key); rerenderNow(); } };
 
 // ── Charts ──
 const W = 1400, L = 34, R = 14, T = 16; // viewBox units; the svg scales to its column, so the hover maths divide by W
 const XB = 26, NB = 6;                   // bottom margin with / without the date labels
 let _groups = [], _xs = [], _ys = {};    // what is on screen, for the shared hover layer
-const colorOf = (key) => (METRICS.find(m => m.key === key) || METRICS[0]).color;
+const colorOf = (key) => (CHANNEL_SERIES.find(c => c.key === key) || METRICS.find(m => m.key === key) || METRICS[0]).color;
 
 function yScale(groups, keys, H, bottom, maxLines) {
   const max = Math.max(1, ...groups.map(g => Math.max(...keys.map(k => g[k] || 0))));
@@ -176,7 +184,7 @@ window.funnelDailyHover = (ev) => {
   const tip = document.getElementById('funnel-daily-tip'); if (!tip) return;
   const title = _gran === 'day' ? `${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dowOf(g.key)]} ${g.label}` : g.label;
   const partial = g.partial && _gran !== 'day' ? `<div style="color:#9ca3af;margin-top:1px">partial · ${g.days} of ${g.expected} days</div>` : '';
-  const sel = picked(), removed = (g.positives || 0) - (g.qualified || 0);
+  const sel = _sel, removed = (g.positives || 0) - (g.qualified || 0);
   tip.innerHTML = `<div style="font-weight:700;color:#1f2937">${esc(title)}</div>${partial}
     <table style="border-collapse:collapse;margin-top:4px">${sel.map(m => `<tr style="color:#374151"><td style="padding:1px 6px 1px 0"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${m.color}"></span></td><td style="padding:1px 10px 1px 0">${esc(m.label)}</td><td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:700;color:#1f2937">${g[m.key] || 0}</td></tr>`).join('')}</table>
     ${sel.some(m => m.key === 'qualified') && removed ? `<div style="color:#9ca3af;margin-top:3px">${g.positives} positives in all, ${removed} removed by reps</div>` : ''}`;
@@ -242,21 +250,26 @@ export function renderFunnelDaily(offer, channel, filterLabel, niche) {
   const fresh = c && Date.now() - c.at < TTL_MS && (!c.data || c.data.to === todayYmdLA());
   if (!fresh) fetchDaily(offer, channel, rerenderNow, niche);
   lsSet(METRICS_KEY, JSON.stringify(state.funnelMetrics)); // the dropdown writes state; remember it here
-  const sel = picked(), several = sel.length > 1;
+  const mix = METRICS.find(m => m.key === _mixMetric) || METRICS[0];
+  let sel = picked(), several = sel.length > 1;
 
   let body;
   if (c && c.error) body = `<div style="padding:14px 0;color:#b91c1c;font-size:12px">Could not load the trend: ${esc(c.error)}</div>`;
   else if (!c || !c.data) body = `<div style="padding:14px 0;color:#9ca3af;font-size:12px">Counting each day…</div>`;
   else {
-    const groups = groupDays(c.data.days || [], _gran, todayYmdLA()), n = groups.length;
-    _groups = groups; _ys = {};
+    const rows = _byChannel ? channelDayRows(c.data.by_channel, mix.key) : (c.data.days || []);
+    const groups = groupDays(rows, _gran, todayYmdLA()), n = groups.length;
+    const shares = _byChannel ? channelShares(groups) : [];
+    if (_byChannel) { sel = shares.length ? CHANNEL_SERIES.filter(s => shares.some(x => x.key === s.key)) : [CHANNEL_SERIES[0]]; several = sel.length > 1; }
+    _groups = groups; _ys = {}; _sel = sel;
     _xs = groups.map((_, i) => _gran === 'day' ? (n === 1 ? (L + W - R) / 2 : L + (i / (n - 1)) * (W - L - R)) : L + ((W - L - R) / n) * (i + 0.5));
-    body = `<div id="funnel-daily-charts" style="position:relative">${several && _stacked ? stackedRows(groups, sel) : oneChart(groups, sel)}
+    const charts = several && _stacked ? stackedRows(groups, sel) : oneChart(groups, sel);
+    body = `<div id="funnel-daily-charts" style="position:relative">${_byChannel ? `<div style="display:grid;grid-template-columns:200px 1fr;gap:18px;align-items:start;margin-top:6px">${donutHtml(shares, mix.label)}<div style="min-width:0">${charts}</div></div>` : charts}
       <div id="funnel-daily-tip" style="display:none;position:absolute;pointer-events:none;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.12);padding:8px 10px;font-size:11px;min-width:220px;z-index:5"></div></div>`
       + (_table ? tableHtml(groups, sel) : '');
   }
   const unit = _gran === 'day' ? 'day' : _gran === 'week' ? 'week' : 'month';
-  const title = (several ? 'Pipeline' : esc(sel[0].label)) + ` per ${unit}` + (filterLabel ? ` · ${esc(filterLabel)}` : '');
+  const title = (_byChannel ? `${esc(mix.label)} by channel` : several ? 'Pipeline' : esc(sel[0].label)) + ` per ${unit}` + (filterLabel ? ` · ${esc(filterLabel)}` : '');
   // Every control is always on the row, in the same place: the dropdown has a fixed width, Stacked is greyed rather
   // than hidden with one stage, the range chips are the same set for day, week and month.
   const stackChip = `<button onclick="${several ? 'toggleFunnelDailyStacked()' : ''}" ${several ? '' : 'disabled'} style="padding:4px 11px;border:1px solid ${several && _stacked ? '#1e1b4b' : 'var(--border)'};border-radius:999px;background:${several && _stacked ? '#1e1b4b' : 'var(--card)'};color:${several && _stacked ? '#fff' : several ? 'var(--text)' : '#c4c8d0'};font-size:11px;font-weight:600;cursor:${several ? 'pointer' : 'default'}">Stacked</button>`;
@@ -264,7 +277,11 @@ export function renderFunnelDaily(offer, channel, filterLabel, niche) {
     <style>#funnel-daily-controls .acq-filter-wrap{width:220px}#funnel-daily-controls .acq-filter-toggle{width:100%;justify-content:space-between;white-space:nowrap;overflow:hidden}</style>
     <div style="font-size:14px;font-weight:700;color:#1e1b4b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${title}</div>
     <div id="funnel-daily-controls" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px">
-      ${multiFilterDropdown(state, 'funnelMetrics', 'showFunnelMetricsDropdown', 'All stages', 'stages', METRICS.map(m => m.label))}
+      ${chip(!_byChannel, 'setFunnelDailyByChannel(false)', 'By stage')}${chip(_byChannel, 'setFunnelDailyByChannel(true)', 'By channel')}
+      <span style="width:6px"></span>
+      ${_byChannel
+        ? `<select onchange="setFunnelDailyMixMetric(this.value)" style="width:220px;padding:4px 8px;border:1px solid var(--border);border-radius:8px;font-size:12px;background:var(--card);color:var(--text)">${METRICS.map(m => `<option value="${m.key}"${m.key === mix.key ? ' selected' : ''}>${esc(m.label)}</option>`).join('')}</select>`
+        : multiFilterDropdown(state, 'funnelMetrics', 'showFunnelMetricsDropdown', 'All stages', 'stages', METRICS.map(m => m.label))}
       ${stackChip}
       <span style="width:6px"></span>
       ${GRANS.map(g => chip(_gran === g.key, `setFunnelDailyGran('${g.key}')`, g.label)).join('')}
