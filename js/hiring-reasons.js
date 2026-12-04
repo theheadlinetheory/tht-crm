@@ -10,9 +10,9 @@
 // Reasons are INTERNAL: they never go into any email. Hiring Stats breaks
 // them down. The card modal shows and edits the current stage's reason.
 // ═══════════════════════════════════════════════════════════
-import { render } from './render.js?v=20261204151646';
-import { esc, escAttr, jsArg, str } from './utils.js?v=20261204151646';
-import { STAGES, stageLabel, findCandidate, applyMove, saveFields } from './hiring.js?v=20261204151646';
+import { render } from './render.js?v=20261204155721';
+import { esc, escAttr, jsArg, str } from './utils.js?v=20261204155721';
+import { STAGES, stageLabel, findCandidate, applyMove, saveFields } from './hiring.js?v=20261204155721';
 
 export const REASONS = {
   Declined: {
