@@ -6,21 +6,21 @@
 // Every text field is state-backed (state.hiringDraft) because render()
 // rebuilds #app. Clicking outside, ✕ and Close all save pending edits.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261203220715';
-import { render } from './render.js?v=20261203220715';
-import { showToast } from './api.js?v=20261203220715';
-import { esc, str, svgIcon, fmtTimestamp, getToday, jsArg } from './utils.js?v=20261203220715';
-import { STAGES, CONTACT_TYPES, stageLabel, replyText, findCandidate, saveFields, moveCandidate, toggleStar } from './hiring.js?v=20261203220715';
-import { activitiesFor, loadActivities, addHiringActivity, updateHiringActivity, deleteHiringActivity, findActivity } from './hiring-activity.js?v=20261203220715';
-import { genderSelectHtml } from './hiring-gender.js?v=20261203220715';
-import { candidateChannel, channelSelectHtml } from './hiring-channel.js?v=20261203220715';
-import { refreshHiringUnread } from './hiring-unread.js?v=20261203220715';
-import { emailStatusHtml } from './hiring-email-box.js?v=20261203220715';
-import { videoButtonHtml } from './hiring-video.js?v=20261203220715';
-import { whatsappUrl } from './hiring-list.js?v=20261203220715';
-import { scorecardSectionHtml } from './hiring-scorecard.js?v=20261203220715';
-import { reasonSectionHtml } from './hiring-reasons.js?v=20261203220715';
-import { renderCandidateGmail } from './gmail-threads.js?v=20261203220715';
+import { state } from './app.js?v=20261203220852';
+import { render } from './render.js?v=20261203220852';
+import { showToast } from './api.js?v=20261203220852';
+import { esc, str, svgIcon, fmtTimestamp, getToday, jsArg } from './utils.js?v=20261203220852';
+import { STAGES, CONTACT_TYPES, stageLabel, replyText, findCandidate, saveFields, moveCandidate, toggleStar } from './hiring.js?v=20261203220852';
+import { activitiesFor, loadActivities, addHiringActivity, updateHiringActivity, deleteHiringActivity, findActivity } from './hiring-activity.js?v=20261203220852';
+import { genderSelectHtml } from './hiring-gender.js?v=20261203220852';
+import { candidateChannel, channelSelectHtml } from './hiring-channel.js?v=20261203220852';
+import { refreshHiringUnread } from './hiring-unread.js?v=20261203220852';
+import { emailStatusHtml } from './hiring-email-box.js?v=20261203220852';
+import { videoButtonHtml } from './hiring-video.js?v=20261203220852';
+import { whatsappUrl } from './hiring-list.js?v=20261203220852';
+import { scorecardSectionHtml } from './hiring-scorecard.js?v=20261203220852';
+import { reasonSectionHtml } from './hiring-reasons.js?v=20261203220852';
+import { renderCandidateGmail } from './gmail-threads.js?v=20261203220852';
 
 const LINK_STYLE = 'color:var(--purple);word-break:break-all';
 const INPUT_STYLE = 'padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)';
@@ -230,7 +230,7 @@ export function renderHiringModal() {
   const rows = activitiesFor(c.id);
   const id = esc(c.id);
   keepScroll();
-  return `<div class="modal-overlay">
+  return `<div class="modal-overlay" onmousedown="hiringOverlayDown(event)" onclick="hiringOverlayClick(event)">
     <div class="modal" id="hiring-modal" style="width:640px;max-width:95vw" onscroll="hiringModalScroll(this.scrollTop)">
       <div class="modal-header"><h3>${esc(c.name || c.email)} ${c.kind === 'partner' ? '<span class="deal-tag" style="background:#ecfeff;color:#0e7490">Partner</span>' : ''}</h3>
         <button class="modal-close" onclick="hiringClose()">×</button></div>
@@ -269,8 +269,18 @@ function keepScroll() {
 }
 window.hiringModalScroll = (top) => { _scrollTop = top; };
 
-// It closes only with ✕, Close, Save or Esc: an outside click used to close it
-// and the next click landed on the board behind.
+// An outside click closes it like ✕ (Aidan, 2026-12-03) — but only a click that both starts and ends on the
+// backdrop: a text selection dragged out of a field must not close it, and the click is stopped so it never
+// lands on the board behind (why outside-close was once removed).
+let _downOnBackdrop = false;
+window.hiringOverlayDown = (e) => { _downOnBackdrop = e.target === e.currentTarget; };
+window.hiringOverlayClick = (e) => {
+  const onBackdrop = _downOnBackdrop && e.target === e.currentTarget;
+  _downOnBackdrop = false;
+  if (!onBackdrop) return;
+  e.stopPropagation(); e.preventDefault();
+  closeHiringCard();
+};
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && state.hiringOpenId && !document.querySelector('.modal-overlay ~ .modal-overlay')) closeHiringCard();
 });

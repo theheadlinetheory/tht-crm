@@ -6,11 +6,11 @@
 // column best-first, and can be edited later from the card modal.
 // Interview times come from Calendly (hiring-interview-sync, backend).
 // ═══════════════════════════════════════════════════════════
-import { render } from './render.js?v=20261203220715';
-import { esc, escAttr, jsArg, safeUrl } from './utils.js?v=20261203220715';
-import { findCandidate, applyMove, saveFields, NO_SHOW_STAGE } from './hiring.js?v=20261203220715';
-import { openEmailBox } from './hiring-email-box.js?v=20261203220715';
-import { addHiringActivity } from './hiring-activity.js?v=20261203220715';
+import { render } from './render.js?v=20261203220852';
+import { esc, escAttr, jsArg, safeUrl } from './utils.js?v=20261203220852';
+import { findCandidate, applyMove, saveFields, NO_SHOW_STAGE } from './hiring.js?v=20261203220852';
+import { openEmailBox } from './hiring-email-box.js?v=20261203220852';
+import { addHiringActivity } from './hiring-activity.js?v=20261203220852';
 
 export const INTERVIEWED_STAGE = 'Interviewed';
 export const BOOKED_STAGE = 'Interview Booked';
