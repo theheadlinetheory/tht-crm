@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   createInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft,
   mayHaveFinished, recoveredDrafts, isAlreadySent, sendOnce, zonedDateTime, BUSY_LABELS,
-  leadInfoBlock, calNotesAfterEdit, calNotesUntouched,
+  leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS,
   appointmentPhrase, bookingPhrases, fillAppointmentTime,
 } from '../js/passoff-core.js';
 // utils.js hangs its click handlers on window; passoff-core.js above is already loaded without one.
@@ -199,6 +199,34 @@ await test('a new draft fills the Calendly box only when nobody typed there', ()
   assert.equal(calNotesUntouched(BLOCK + '\n', PASSOFF), true, 'still mirrors the pass-off (also after a reload)');
   assert.equal(calNotesUntouched('Claude block', '', 'Claude block'), true, 'still what we last put in');
   assert.equal(calNotesUntouched(BLOCK + '\nBring a ladder.', PASSOFF), false, 'typed in the Calendly box');
+});
+
+await test('renaming the contact on the card renames it in the saved notes (Marcell, 2026-12-04)', () => {
+  const notes = 'Business: Acme Lawn\nEmail: old@acme.com\nContact email: second@acme.com\nBusiness Phone: 555-0100\nContact: Old Name\nInstructions: Gate is open.';
+  assert.equal(relabelInfoLine(notes, CARD_FIELD_LABELS.contact, 'Old Name', 'New Name '), notes.replace('Old Name', 'New Name'));
+  assert.equal(relabelInfoLine(notes, CARD_FIELD_LABELS.email, 'old@acme.com', 'new@acme.com'), notes.replace('old@acme.com', 'new@acme.com'), '"Contact email:" is another line');
+  assert.equal(relabelInfoLine(notes, CARD_FIELD_LABELS.phone, '555-0100', '555-0199'), notes.replace('555-0100', '555-0199'));
+  // Typing goes key by key, through an empty field too.
+  let t = notes;
+  for (const [a, b] of [['Old Name', ''], ['', 'N'], ['N', 'Ne']]) t = relabelInfoLine(t, 'Contact', a, b);
+  assert.equal(t, notes.replace('Old Name', 'Ne'));
+  assert.equal(relabelInfoLine(notes, 'Contact', 'Somebody Else', 'New Name'), null, 'the line holds another name: left alone');
+  assert.equal(relabelInfoLine('Instructions: Ask for Old Name.', 'Contact', 'Old Name', 'New Name'), null, 'no Contact line: nothing rewritten');
+  assert.equal(relabelInfoLine(notes, 'Contact', 'Old Name', 'Old Name'), null);
+  assert.equal(relabelInfoLine(null, 'Contact', 'a', 'b'), null);
+  // The pass-off carries the same block after its greeting; Claude adds the title after the name.
+  assert.equal(relabelInfoLine(PASSOFF, 'Contact', 'Dana Reyes', 'Dana Ruiz'), PASSOFF.replace('Contact: Dana Reyes,', 'Contact: Dana Ruiz,'));
+  assert.equal(leadInfoBlock(relabelInfoLine(PASSOFF, 'Contact', 'Dana Reyes', 'Dana Ruiz')), BLOCK.replace('Contact: Dana Reyes,', 'Contact: Dana Ruiz,'));
+  assert.equal(relabelInfoLine(PASSOFF, 'Contact', 'Dana', 'John'), null, 'a first name is not the whole name on the line');
+  assert.equal(relabelInfoLine(PASSOFF, 'Contact', '', 'John'), null, 'an empty card field never matches a filled line');
+});
+
+await test('Guest Name / Email follow the card until someone types another value there', () => {
+  assert.equal(prefillAfterCardEdit('', 'Old Name', 'New Name'), 'New Name');
+  assert.equal(prefillAfterCardEdit(null, 'Old Name', 'New Name'), 'New Name');
+  assert.equal(prefillAfterCardEdit('Old Name', 'Old Name', 'New Name'), 'New Name', 'saved, but still the card value');
+  assert.equal(prefillAfterCardEdit('Typed By Hand', 'Old Name', 'New Name'), null);
+  assert.equal(prefillAfterCardEdit('', 'Same', 'Same'), null);
 });
 
 // ─── [APPOINTMENT TIME] fills itself once the meeting is booked (Aidan, 2026-12-02) ───

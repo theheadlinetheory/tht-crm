@@ -8,15 +8,15 @@
 // Gated per-client on clients.sms_enabled. Sends via Blooio,
 // the same account already used to text leads.
 
-import { state, pendingWrites } from './app.js?v=20261204145438';
-import { showToast, sbUpdateDeal, camelToSnake } from './api.js?v=20261204145438';
-import { registerActions } from './delegate.js?v=20261204145438';
-import { modalHeader } from './html-helpers.js?v=20261204145438';
-import { esc, str, applyTemplate, svgIcon, fmtDate, jsArg } from './utils.js?v=20261204145438';
-import { isAdmin, isEmployee } from './auth.js?v=20261204145438';
-import { sendBlooioText, formatDisplay } from './blooio.js?v=20261204145438';
-import { findClientForDeal } from './client-info.js?v=20261204145438';
-import { refreshModal } from './render.js?v=20261204145438';
+import { state, pendingWrites } from './app.js?v=20261204151449';
+import { showToast, sbUpdateDeal, camelToSnake } from './api.js?v=20261204151449';
+import { registerActions } from './delegate.js?v=20261204151449';
+import { modalHeader } from './html-helpers.js?v=20261204151449';
+import { esc, str, applyTemplate, svgIcon, fmtDate, jsArg } from './utils.js?v=20261204151449';
+import { isAdmin, isEmployee } from './auth.js?v=20261204151449';
+import { sendBlooioText, formatDisplay } from './blooio.js?v=20261204151449';
+import { findClientForDeal } from './client-info.js?v=20261204151449';
+import { refreshModal } from './render.js?v=20261204151449';
 
 // Note: no line may end in a bare colon. applyTemplate() treats a trailing-colon
 // line as an empty label and deletes it, which silently ate the greeting.

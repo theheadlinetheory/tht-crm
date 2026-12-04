@@ -100,6 +100,37 @@ export function calNotesUntouched(calNotes, passoffBefore, lastAuto) {
   return !cur || cur === leadInfoBlock(passoffBefore) || cur === s(lastAuto).trim();
 }
 
+// ─── A card field edited after the notes were written (Marcell, 2026-12-04) ───
+// The Calendly notes and the pass-off are saved text, written once from the card. Renaming the
+// contact on the card afterwards left "Contact: <old name>" in both, and the booking went out with it.
+
+/** The card field -> its label in the lead-info block. */
+export const CARD_FIELD_LABELS = { company: 'Business', website: 'Website', location: 'Address', email: 'Email', phone: 'Business Phone', contact: 'Contact', mobilePhone: 'Mobile Phone' };
+
+/** `text` with its "<label>: <oldVal>" line now reading newVal. null = nothing to change: no such
+ *  line, or it no longer starts with the card's old value (someone typed another one there on purpose). */
+export function relabelInfoLine(text, label, oldVal, newVal) {
+  const was = s(oldVal).trim(), now = s(newVal).trim();
+  if (!label || was === now) return null;
+  const t = s(text);
+  const m = new RegExp('^([ \\t]*' + label + ':[ \\t]*)(.*)$', 'im').exec(t);
+  if (!m) return null;
+  // Claude's drafts write "Contact: Dana Reyes, Property Manager": the title after the name stays.
+  const cur = m[2].trim();
+  const rest = was && cur.startsWith(was) ? cur.slice(was.length) : null;
+  if (cur !== was && !(rest && /^\s*[,;(|\/–—-]/.test(rest))) return null;
+  return t.slice(0, m.index) + m[1].replace(/[ \t]*$/, ' ') + now + (rest || '') + t.slice(m.index + m[0].length);
+}
+
+/** What the Guest Name / Guest Email box shows after the card changed: the card's new value while the
+ *  box is empty or still holds the card's old one, null when another value was typed there. */
+export function prefillAfterCardEdit(saved, shownBefore, shownNow) {
+  const cur = s(saved).trim();
+  if (s(shownBefore).trim() === s(shownNow).trim()) return null;
+  if (cur && cur !== s(shownBefore).trim()) return null;
+  return s(shownNow).trim();
+}
+
 // ─── [APPOINTMENT TIME] fills itself once the meeting is booked (Aidan, 2026-12-02) ───
 // A draft made before the booking carries the placeholder; the caller then booked and still had to
 // type the time into the pass-off by hand.

@@ -2,14 +2,14 @@
 // PASSOFF — Passoff instructions generator + transcript polling
 // ═══════════════════════════════════════════════════════════
 
-import { state, pendingWrites } from './app.js?v=20261204145438';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261204145438';
-import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261204145438';
-import { refreshModal } from './render.js?v=20261204145438';
-import { isAdmin, isEmployee } from './auth.js?v=20261204145438';
-import { renderCallPoints } from './call-points.js?v=20261204145438';
-import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261204145438'; // brief 7 B
-import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, bookingPhrases, fillAppointmentTime } from './passoff-core.js?v=20261204145438';
+import { state, pendingWrites } from './app.js?v=20261204151449';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261204151449';
+import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261204151449';
+import { refreshModal } from './render.js?v=20261204151449';
+import { isAdmin, isEmployee } from './auth.js?v=20261204151449';
+import { renderCallPoints } from './call-points.js?v=20261204151449';
+import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261204151449'; // brief 7 B
+import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS, bookingPhrases, fillAppointmentTime } from './passoff-core.js?v=20261204151449';
 
 // passoffInFlight (passoff-core.js): what is running per deal + action (generate / revise / send /
 // gmail-draft). Renders draw the buttons from it, so a re-render mid-request can no longer bring them
@@ -261,6 +261,55 @@ function savePassoffText(dealId, text) {
 function saveLeadMessage(dealId, text) {
   setLocal(dealId, 'passoffLeadMessage', text);
   queueSave(dealId, 'passoffLeadMessage', text);
+}
+
+// ─── A card field edited after the notes were written (Marcell, 2026-12-04) ───
+// Guest Name / Guest Email, the Calendly notes and the pass-off are their own text, drawn or saved
+// before the edit: a contact renamed on the card still went to Calendly under the old name. Each
+// keystroke in a card field now carries into them, while they still hold the card's old value
+// (rules in passoff-core.js). An emptied field changes nothing; the next value replaces the old one.
+const cardEditFrom = new Map(); // "dealId|field" -> the value the notes still carry while the field is empty
+
+function followCard(dealId, field, boxId, before, now) {
+  const saved = state.selectedDeal[field];
+  const next = prefillAfterCardEdit(saved, before, now);
+  if (next === null) return;
+  const el = document.getElementById(boxId);
+  if (el) el.value = next;
+  if (str(saved).trim()) window.savePrefillField(dealId, field, next);
+}
+
+export function cardFieldEdited(dealId, key, prevVal, val) {
+  if (!isOpen(dealId)) return;
+  const deal = state.selectedDeal;
+  if (key === 'contact') followCard(dealId, 'calName', 'cal-prefill-name', prevVal || deal.company, val || deal.company);
+  if (key === 'company') followCard(dealId, 'calName', 'cal-prefill-name', deal.contact || prevVal, deal.contact || val);
+  if (key === 'email') followCard(dealId, 'calEmail', 'cal-prefill-email', prevVal, val);
+  const label = CARD_FIELD_LABELS[key];
+  if (!label) return;
+  const k = String(dealId) + '|' + key;
+  const was = cardEditFrom.has(k) ? cardEditFrom.get(k) : prevVal;
+  if (!str(val).trim()) { cardEditFrom.set(k, was); return; }
+  cardEditFrom.delete(k);
+  // The pass-off first: its lead-info part is the one copy, and the Calendly notes follow it.
+  if (!textLocked(passoffInFlight, dealId) && (isAdmin() || isEmployee())) {
+    const box = document.getElementById('passoff-text');
+    const text = onScreenText(box ? box.value : '', currentCopy(dealId, 'passoffInstructions'));
+    const next = relabelInfoLine(text, label, was, val);
+    if (next !== null) { if (box) box.value = next; savePassoffText(dealId, next); }
+  }
+  const boxes = ['cal-prefill-notes', 'send-instructions-notes'].map(id => document.getElementById(id)).filter(Boolean);
+  const saved = str(deal.calNotes);
+  if (saved.trim()) {
+    const next = relabelInfoLine(saved, label, was, val);
+    if (next === null) return;
+    if (lastAutoCalNotes.get(String(dealId)) === saved.trim()) lastAutoCalNotes.set(String(dealId), next.trim());
+    for (const el of boxes) el.value = next;
+    window.savePrefillField(dealId, 'calNotes', next);
+    return;
+  }
+  // Nothing saved yet: the boxes hold the template as it was drawn from the card.
+  for (const el of boxes) { const next = relabelInfoLine(el.value, label, was, val); if (next !== null) el.value = next; }
 }
 
 // ─── [APPOINTMENT TIME] → the booked time ───
