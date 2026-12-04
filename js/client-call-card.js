@@ -11,13 +11,13 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20261204144216';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261204144216';
-import { supabase } from './supabase-client.js?v=20261204144216';
-import { registerActions } from './delegate.js?v=20261204144216';
-import { lookupClientInfo } from './client-info.js?v=20261204144216';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261204144216';
-import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261204144216';
+import { state } from './app.js?v=20261204144513';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261204144513';
+import { supabase } from './supabase-client.js?v=20261204144513';
+import { registerActions } from './delegate.js?v=20261204144513';
+import { lookupClientInfo } from './client-info.js?v=20261204144513';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261204144513';
+import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261204144513';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
@@ -38,6 +38,7 @@ const CALL_FIELD_DEFS = {
   call_booking_notes: field('Booking notes', 'One per line', true),
   call_coverage: field('Covers (service area in words)', 'Further lines print under it, e.g. a separate snow area', true),
   call_areas_avoid: field('Not in area', 'e.g. Kennesaw or anything west of Marietta', true),
+  call_do_not_call: field('Do NOT call (named companies)', 'Current customers or open deals we must never call', true),
   call_reference_note: field('Note under the properties', 'e.g. 79 accounts in total (Mike\'s list)', true),
   call_services_not: field('Not (services they don\'t do)', 'e.g. tree work over 12 ft'),
   call_get_extra: field('Extra to get before hanging up', 'One per line. A line starting like a standard item replaces it.', true),
@@ -106,7 +107,7 @@ export function callCardHtml(cl, parts) {
     important: ed('call_important_info', cl, amber),
     map: parts.map + ed('call_coverage', cl, blue) + ed('serviceAreaCities', cl) + ed('call_areas_avoid', cl, red) + parts.serviceAreaLink,
     services: ed('services', cl, green) + ed('call_services_not', cl, red),
-    properties: ed('managedProperties', cl, teal) + ed('call_reference_note', cl),
+    properties: ed('managedProperties', cl, teal) + ed('call_reference_note', cl) + ed('call_do_not_call', cl, red),
     info: box(heading('On the call') + fact('You are', esc(`${CALLER}, ${displayName(cl)}`))
         + fact('Get before hanging up', esc(getBeforeHangingUp(cl).join(' · '))))
       + ed('call_booking_notes', cl)
@@ -329,6 +330,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20261204144216').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261204144513').then(m => m.openDeal(id));
   },
 });
