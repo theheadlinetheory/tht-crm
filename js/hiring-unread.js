@@ -5,8 +5,8 @@
 // live through a hiring_candidates realtime channel. Reads nothing but
 // hiring_candidates: no other tab's counts, banners or stats are touched.
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261205143348';
-import { isAdmin } from './auth.js?v=20261205143348';
+import { supabase } from './supabase-client.js?v=20261205144018';
+import { isAdmin } from './auth.js?v=20261205144018';
 
 const DEBOUNCE_MS = 800;
 let _count = 0;
