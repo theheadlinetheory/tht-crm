@@ -68,7 +68,7 @@ export function pinInRepOrders(orderByRep, name, coversFor) {
   return changed ? out : orderByRep;
 }
 
-/** View-only sort of the Manager table by its "All meetings" number. `dir` 'asc' = fewest first, 'desc' = most first,
+/** View-only sort of the Manager table by its "Week meetings" number. `dir` 'asc' = fewest first, 'desc' = most first,
  *  anything else = the rows as given. Ties keep the order they came in (the call order); a missing number counts as 0.
  *  Returns a new array and saves nothing. To keep it, save the names as a dragged order: sortClientRows then keeps
  *  that order as it is (only snowstorm clients still jump to the top). */

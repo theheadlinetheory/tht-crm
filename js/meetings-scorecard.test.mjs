@@ -117,3 +117,17 @@ test('all meetings: one rep\'s subset gives the same numbers as the all-clients 
   assert.equal(JSON.stringify(all), frozen);
   assert.equal(allMeetingsThisWeek({ clients: [], entries, isEmail, today: now }).size, 0);
 });
+
+test('month meetings = cold-call booked this month (bookedMonth) + email this month (scorecard emailMonth)', () => {
+  const now = new Date(2026, 11, 9); // Wed Dec 9 2026, week Mon Dec 7 – Sun Dec 13
+  const entries = [
+    { clientName: 'A', dateAdded: '12/1/26' },                               // this month, last week
+    { clientName: 'A', dateAdded: '12/8/26' },                               // this month, this week
+    { clientName: 'A', dateAdded: '11/30/26' },                              // last month
+    { clientName: 'A', dateAdded: '12/20/26' },                              // future-dated, ignored
+    { clientName: 'A', dateAdded: '12/2/26', leadSource: 'cold_call' },      // pushed cold call: already in bookedMonth
+  ];
+  const out = allMeetingsThisWeek({ clients: [{ name: 'A', bookedWeek: 1, bookedMonth: 3 }, { name: 'B', bookedWeek: 0 }], entries, isEmail, today: now });
+  assert.deepEqual(out.get('A'), { coldCall: 1, email: 1, total: 2, coldCallMonth: 3, emailMonth: 2, totalMonth: 5 });
+  assert.deepEqual(out.get('B'), { coldCall: 0, email: 0, total: 0, coldCallMonth: 0, emailMonth: 0, totalMonth: 0 });
+});
