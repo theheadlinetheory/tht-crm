@@ -13,13 +13,13 @@
 //   cold-call lead → Cold Calling → Callbacks under its client (it never shows on Client Leads)
 // The meeting it was delivered for stays counted; a new booking counts again (Tim, 2026-11-17).
 // A few old archives have no deal row left: those fall back to the normal Restore.
-import { state } from './app.js?v=20261204155721';
-import { render } from './render.js?v=20261204155721';
-import { supabase } from './supabase-client.js?v=20261204155721';
-import { esc, str, getToday } from './utils.js?v=20261204155721';
-import { currentUser } from './auth.js?v=20261204155721';
-import { registerActions } from './delegate.js?v=20261204155721';
-import { selectAllPages } from './paging.js?v=20261204155721';
+import { state } from './app.js?v=20261204160409';
+import { render } from './render.js?v=20261204160409';
+import { supabase } from './supabase-client.js?v=20261204160409';
+import { esc, str, getToday } from './utils.js?v=20261204160409';
+import { currentUser } from './auth.js?v=20261204160409';
+import { registerActions } from './delegate.js?v=20261204160409';
+import { selectAllPages } from './paging.js?v=20261204160409';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
 export const DELIVERED = new Set(['Meeting Booked', 'Passed Off']);
@@ -32,10 +32,10 @@ export async function bringBackDeal(r) {
   if (!due) return false;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || isNaN(new Date(due + 'T12:00:00'))) { alert('Use a date like ' + today + '.'); return false; }
   const who = (currentUser && (currentUser.name || currentUser.email)) || 'CRM';
-  const { deletedDealIds } = await import('./app.js?v=20261204155721');
+  const { deletedDealIds } = await import('./app.js?v=20261204160409');
   deletedDealIds.delete(String(r.id));
   try { localStorage.setItem('tht_deletedDeals', JSON.stringify([...deletedDealIds])); } catch {}
-  const api = await import('./api.js?v=20261204155721');
+  const api = await import('./api.js?v=20261204160409');
 
   const { data: row, error: readErr } = await supabase.from('deals').select('id').eq('id', r.id).maybeSingle();
   if (readErr) { alert('Could not bring it back: ' + readErr.message); return false; }
