@@ -8,16 +8,17 @@
 // their daily dial minimum (150; no hours target). Bookings come from the Lead Tracker
 // (cold-call rows, by setter; blank setter = Ioannis). Math: sdr-metrics.js.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261204161026';
-import { render } from './render.js?v=20261204161026';
-import { esc } from './utils.js?v=20261204161026';
-import { registerActions } from './delegate.js?v=20261204161026';
-import { supabase } from './supabase-client.js?v=20261204161026';
-import { selectAllPages } from './paging.js?v=20261204161026';
-import { scorecard, etDay, GAP_MIN, sessionsOf } from './sdr-metrics.js?v=20261204161026';
-import { timeForDay, timeTotals } from './sdr-time.js?v=20261204161026';
-import { renderTimeline } from './sdr-timeline.js?v=20261204161026';
-import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20261204161026';
+import { state } from './app.js?v=20261204162403';
+import { render } from './render.js?v=20261204162403';
+import { esc } from './utils.js?v=20261204162403';
+import { registerActions } from './delegate.js?v=20261204162403';
+import { supabase } from './supabase-client.js?v=20261204162403';
+import { selectAllPages } from './paging.js?v=20261204162403';
+import { scorecard, etDay, GAP_MIN, sessionsOf } from './sdr-metrics.js?v=20261204162403';
+import { timeForDay, timeTotals } from './sdr-time.js?v=20261204162403';
+import { renderTimeline } from './sdr-timeline.js?v=20261204162403';
+import { renderTeamView } from './sdr-team-view.js?v=20261204162403';
+import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20261204162403';
 
 const PERIODS = [{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }];
 const DEFAULT_SETTER = 'Ioannis';
@@ -268,6 +269,13 @@ function shell(controlsHtml, body) {
   </div>`;
 }
 
+// The plain-words team summary on top; the last 30 days (to today) as its average, when loaded.
+function teamView(cards, p, range, bookings) {
+  const d = state.sdrData, avgFrom = addDays(today(), -29);
+  const avg = avgFrom >= d.from ? scorecard({ calls: d.calls, seats: d.seats, bookings, from: avgFrom, to: today() }) : null;
+  return renderTeamView(cards, periodLabel(p, range), avg);
+}
+
 export function renderSdrScorecard() {
   const p = period(), iso = anchor(), range = rangeOf(iso, p);
   const action = ensureLoaded(neededFrom(iso, p, today()));
@@ -281,6 +289,6 @@ export function renderSdrScorecard() {
   const empty = cards.every((s) => !s.days.length);
   const body = empty
     ? `<div style="${CARD};text-align:center;color:var(--text-muted);font-size:12px">No dials or bookings in this period.</div>`
-    : comparisonTable(cards, p, range) + (p === 'day' ? timelineHtml(cards, range.from) : dailyTable(cards));
+    : teamView(cards, p, range, bookings) + comparisonTable(cards, p, range) + (p === 'day' ? timelineHtml(cards, range.from) : dailyTable(cards));
   return shell(ctl, body + trend(d.seats, d.calls, bookings, iso, p));
 }
