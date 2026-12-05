@@ -25,19 +25,19 @@
 // mid-edit. Edits save straight to Supabase (debounced) and patch the affected
 // DOM nodes in place — the panel is never wholesale re-rendered while open.
 
-import { state } from './app.js?v=20261205141428';
-import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261205141428';
-import { isAdmin, isEmployee } from './auth.js?v=20261205141428';
-import { lookupClientInfo } from './client-info.js?v=20261205141428';
-import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261205141428';
-import { registerActions } from './delegate.js?v=20261205141428';
-import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261205141428';
-import { parseProperties, areaOf, copyBtn } from './client-properties.js?v=20261205141428';
-import { renderCallSheetLink } from './call-sheet.js?v=20261205141428';
-import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261205141428';
-import { clientUnderContractHtml } from './cold-calling-tab.js?v=20261205141428';
-import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261205141428';
-import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261205141428';
+import { state } from './app.js?v=20261205143348';
+import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261205143348';
+import { isAdmin, isEmployee } from './auth.js?v=20261205143348';
+import { lookupClientInfo } from './client-info.js?v=20261205143348';
+import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261205143348';
+import { registerActions } from './delegate.js?v=20261205143348';
+import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261205143348';
+import { parseProperties, areaOf, copyBtn } from './client-properties.js?v=20261205143348';
+import { renderCallSheetLink } from './call-sheet.js?v=20261205143348';
+import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261205143348';
+import { clientUnderContractHtml } from './cold-calling-tab.js?v=20261205143348';
+import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261205143348';
+import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261205143348';
 
 const OVERLAY_ID = 'client-info-overlay';
 const MAP_KEY = 'client-panel'; // activeMapInstances key for the panel's map (no deal behind it)
@@ -120,8 +120,8 @@ const _saveTimers = {};
 function editableBlock(field, client, opts = {}) {
   const cfg = EDITABLE[field];
   const raw = client[field];
-  const viewHtml = cfg.view(raw);
-  const filled = !!viewHtml;
+  const filled = !!cfg.view(raw);
+  const viewHtml = cfg.view(raw) || (cfg.fallback ? cfg.fallback(client) : ''); // e.g. Location shows the home base city until one is typed
   const tone = opts.tone || {};
   return `<div style="margin-bottom:16px;${tone.wrap || ''}">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
@@ -130,7 +130,7 @@ function editableBlock(field, client, opts = {}) {
         style="background:none;border:none;padding:0;font-size:11px;color:#2563eb;cursor:pointer;font-weight:600">${filled ? 'Edit' : '+ Add'}</button>
       <span id="cp-saved-${field}" style="font-size:10px;color:#16a34a;opacity:0;transition:opacity .2s">Saved</span>
     </div>
-    <div id="cp-view-${field}" style="font-size:13px;color:${tone.text || '#334155'};line-height:1.6">${filled ? viewHtml : `<span style="color:#94a3b8;font-style:italic">Not recorded yet</span>`}</div>
+    <div id="cp-view-${field}" style="font-size:13px;color:${tone.text || '#334155'};line-height:1.6">${viewHtml || `<span style="color:#94a3b8;font-style:italic">Not recorded yet</span>`}</div>
     <div id="cp-edit-${field}" hidden style="margin-top:6px">
       ${cfg.multiline
         ? `<textarea id="cp-input-${field}" data-action="cpInput" data-field="${field}" rows="5" placeholder="${escAttr(cfg.placeholder)}"
@@ -228,7 +228,7 @@ function refreshField(field) {
   const cfg = EDITABLE[field];
   const view = document.getElementById(`cp-view-${field}`);
   if (view) {
-    const html = cfg.view(client[field]);
+    const html = cfg.view(client[field]) || (cfg.fallback ? cfg.fallback(client) : '');
     view.innerHTML = html || `<span style="color:#94a3b8;font-style:italic">Not recorded yet</span>`;
   }
   const btn = document.getElementById(`cp-editbtn-${field}`);

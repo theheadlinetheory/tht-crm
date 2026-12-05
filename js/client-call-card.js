@@ -11,13 +11,13 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20261205141428';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261205141428';
-import { supabase } from './supabase-client.js?v=20261205141428';
-import { registerActions } from './delegate.js?v=20261205141428';
-import { lookupClientInfo } from './client-info.js?v=20261205141428';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261205141428';
-import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261205141428';
+import { state } from './app.js?v=20261205143348';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261205143348';
+import { supabase } from './supabase-client.js?v=20261205143348';
+import { registerActions } from './delegate.js?v=20261205143348';
+import { lookupClientInfo } from './client-info.js?v=20261205143348';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261205143348';
+import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261205143348';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
@@ -33,7 +33,9 @@ const field = (label, placeholder, multiline = false) => ({
 const CALL_FIELD_DEFS = {
   call_display_name: field('Company name to say', 'Blank = the CRM name without LLC / Inc.'),
   call_meets_lead: field('Meets them (who meets the lead)', 'e.g. Jerry Grzan, Owner (he does the walk-through himself)'),
-  call_shop: field('Shop (where they are based)', 'e.g. Buford, GA. Blank = Home Base'),
+  // One "where they are" line under the map (2026-12-05): an address or the caller's wording when we have one,
+  // otherwise the client's home base city (clients.location) shows in its place.
+  call_shop: { ...field('Location', 'Address or general area, e.g. Buford, GA. Blank = the home base city'), fallback: c => esc(str(c.location).trim()) },
   call_caller_id: field('Caller ID', 'JustCall number we dial from'),
   call_booking_notes: field('Booking notes', 'One per line', true),
   call_coverage: field('Covers (service area in words)', 'Further lines print under it, e.g. a separate snow area', true),
@@ -103,14 +105,14 @@ export function callCardHtml(cl, parts) {
   const teal = { tone: { wrap: 'padding:12px;background:#f0fdfa;border-radius:8px;border:1px solid #99f6e4', label: '#0f766e' } };
 
   const panes = {
-    important: ed('call_important_info', cl, amber),
-    map: parts.map + ed('call_coverage', cl, blue) + ed('serviceAreaCities', cl) + ed('call_areas_avoid', cl, red) + parts.serviceAreaLink,
+    important: ed('call_important_info', cl, amber) + ed('call_meets_lead', cl) + parts.contact,
+    map: parts.map + ed('call_shop', cl) + ed('call_coverage', cl, blue) + ed('serviceAreaCities', cl) + ed('call_areas_avoid', cl, red) + parts.serviceAreaLink,
     services: ed('services', cl, green) + ed('call_services_not', cl, red),
     properties: ed('managedProperties', cl, teal) + ed('call_reference_note', cl) + ed('call_do_not_call', cl, red),
     info: box(heading('On the call') + fact('You are', esc(`${CALLER}, ${displayName(cl)}`))
         + fact('Get before hanging up', esc(getBeforeHangingUp(cl).join(' · '))))
       + ed('call_booking_notes', cl)
-      + ed('call_display_name', cl) + ed('call_meets_lead', cl) + parts.contact + ed('call_shop', cl) + ed('location', cl) + '<div id="cp-loc-hint" style="margin:-12px 0 16px"></div>'
+      + ed('call_display_name', cl)
       + ed('call_caller_id', cl) + ed('call_get_extra', cl) + ed('call_confirmation_email', cl)
       + parts.callSheetLink + parts.billing,
     appointments: `<div id="cp-appts"><div style="font-size:12px;color:#94a3b8">Loading appointments…</div></div>`,
@@ -330,6 +332,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20261205141428').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261205143348').then(m => m.openDeal(id));
   },
 });
