@@ -42,21 +42,22 @@
 //   The same assignments can be changed per client from its row in Manager → Clients this week (the rep names under
 //   the client open a picker). Rules and the one save both views use: cold-call-assign.js + changeAssign().
 
-import { state } from './app.js?v=20261205134825';
-import { render } from './render.js?v=20261205134825';
-import { supabase } from './supabase-client.js?v=20261205134825';
-import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261205134825';
-import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261205134825';
-import { registerActions } from './delegate.js?v=20261205134825';
-import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261205134825';
-import { sortClientRows, repQueue, savedRepOrder, moveName, sortByAllMeetings, nextMeetingsSort, pinInRepOrders } from './cold-call-order.js?v=20261205134825';
-import { normalizeAssignment, coversClient, repClientState, toggleChosenClient, toggleListValue, toChosenClients, switchMode, applyRepChange } from './cold-call-assign.js?v=20261205134825';
-import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261205134825';
-import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261205134825';
-import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261205134825';
-import { renderMyPay, resetMyPay } from './my-pay.js?v=20261205134825';
-import { renderAcquisitionTab, ensureAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261205134825';
-import { renderCallingNow, renderCallingFor } from './calling-now.js?v=20261205134825';
+import { state } from './app.js?v=20261205141031';
+import { render } from './render.js?v=20261205141031';
+import { supabase } from './supabase-client.js?v=20261205141031';
+import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261205141031';
+import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261205141031';
+import { registerActions } from './delegate.js?v=20261205141031';
+import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261205141031';
+import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261205141031';
+import { sortClientRows, repQueue, savedRepOrder, moveName, sortByAllMeetings, nextMeetingsSort, pinInRepOrders } from './cold-call-order.js?v=20261205141031';
+import { normalizeAssignment, coversClient, repClientState, toggleChosenClient, toggleListValue, toChosenClients, switchMode, applyRepChange } from './cold-call-assign.js?v=20261205141031';
+import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261205141031';
+import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261205141031';
+import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261205141031';
+import { renderMyPay, resetMyPay } from './my-pay.js?v=20261205141031';
+import { renderAcquisitionTab, ensureAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261205141031';
+import { renderCallingNow, renderCallingFor } from './calling-now.js?v=20261205141031';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
 
@@ -157,6 +158,7 @@ const cc = {
   order: [],                 // client names in the order the manager dragged them (empty = automatic order)
   orderByRep: {},            // lowercased SDR email → client names in the order the manager dragged them for that rep (none = the order above)
   managerAs: '',             // Manager → Clients this week: whose queue to show and reorder ('' = all clients)
+  capEdit: '',               // Manager table: the client whose cap is being typed (pen button), '' = none
   capByClient: {},           // client name → its own weekly cap, set on the Manager table; a client not in here uses quotas.capPerClient
   managerSortBy: 'week',     // which column that sort is on: 'week' (Week meetings) or 'month' (Month meetings); never saved
   managerSort: '',           // Manager → Clients this week: view-only sort on Week meetings ('' = call order, 'asc', 'desc'); never saved
@@ -208,8 +210,7 @@ async function loadAll() {
     for (const s of settings || []) {
       try {
         if (s.key === 'cold_call_quotas') cc.quotas = { ...DEFAULT_QUOTAS, ...JSON.parse(s.value) };
-        if (s.key === 'cold_call_pinned') cc.pinned = JSON.parse(s.value) || [];
-        if (s.key === 'cold_call_unlimited') cc.unlimited = JSON.parse(s.value) || [];
+        // cold_call_pinned / cold_call_unlimited: retired 2026-12-05 (Pin and Make unlimited left the Manager table; a client's own cap replaces them).
         if (s.key === 'cold_call_cap_by_client') cc.capByClient = JSON.parse(s.value) || {};
         if (s.key === 'cold_call_order') cc.order = JSON.parse(s.value) || [];
         if (s.key === 'cold_call_order_by_rep') { const v = JSON.parse(s.value); cc.orderByRep = v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
@@ -511,6 +512,18 @@ function capCell(r) {
   if (r.unlocked) return `<span style="font-size:12px;font-weight:700;color:#6d28d9">${r.bookedWeek} this week · no limit</span>`;
   return bar(r.bookedWeek, r.cap, { cap: true });
 }
+/** The Manager table's cap cell: the bar, "1 / 2", and a pen that turns the cap into a box (✓ or Enter saves it). */
+function managerCapCell(r) {
+  const editing = cc.capEdit === r.name;
+  const btn = 'border:none;background:none;cursor:pointer;padding:0 2px;font-size:12px;line-height:1';
+  const right = editing
+    ? `<input type="number" min="1" step="1" value="${r.cap}" data-cc-cap-input onkeydown="if(event.key==='Enter'){event.preventDefault();this.nextElementSibling.click()}" style="width:38px;padding:1px 3px;font-size:11px;border:1px solid var(--purple);border-radius:4px;text-align:center"><button data-action="ccCapSave" data-name="${esc(r.name)}" title="Set the cap" style="${btn};color:#15803d;font-weight:800">✓</button>`
+    : `${r.cap}<button data-action="ccCapEdit" data-name="${esc(r.name)}" title="Change ${esc(r.name)}'s weekly cap" style="${btn};color:#94a3b8;margin-left:4px">✎</button>`;
+  return `<div style="display:flex;align-items:center;gap:8px">
+    <div style="flex:1;height:6px;background:#e2e8f0;border-radius:3px;overflow:hidden"><div style="height:100%;width:${pct(r.bookedWeek, r.cap)}%;background:${r.bookedWeek >= r.cap ? '#9ca3af' : '#3b82f6'}"></div></div>
+    <span style="font-size:11px;color:#64748b;white-space:nowrap;display:inline-flex;align-items:center;gap:3px">${r.bookedWeek} / ${right}</span>
+  </div>`;
+}
 function pct(n, d) { return d ? Math.min(100, Math.round(100 * n / d)) : 0; }
 function bar(value, target, { suffix = '', higherIsBetter = true, cap = false } = {}) {
   const ok = value == null ? null : higherIsBetter ? value >= target : value <= target;
@@ -781,27 +794,23 @@ function managerHtml() {
       </select></label>`;
 
   h += section('Clients this week', ranked.length ? `<table style="width:100%;border-collapse:collapse"><thead><tr>
-      <th style="${th}">#</th><th style="${th}">Client</th><th style="${th}">Time zone</th><th style="${th}">Model</th><th style="${th}">Meetings / cap</th><th style="${th};cursor:pointer;user-select:none" data-action="ccSortAllMeetings" data-col="week" data-cc-sort="${sortBy === 'week' ? sort : ''}" title="Cold-call plus email meetings booked this week. Click to sort.">Week meetings${arrow('week')}</th><th style="${th};cursor:pointer;user-select:none" data-action="ccSortAllMeetings" data-col="month" data-cc-sort="${sortBy === 'month' ? sort : ''}" title="Cold-call plus email meetings booked this calendar month. Click to sort.">Month meetings${arrow('month')}</th><th style="${th}">Dials</th><th style="${th}">Connections</th><th style="${th}">Connect %</th><th style="${th}">Showed / no-show</th><th style="${th}"></th></tr></thead><tbody>
+      <th style="${th}">#</th><th style="${th}">Client</th><th style="${th}">Time zone</th><th style="${th}">Model</th><th style="${th}">Meetings / cap</th><th style="${th};cursor:pointer;user-select:none" data-action="ccSortAllMeetings" data-col="week" data-cc-sort="${sortBy === 'week' ? sort : ''}" title="Cold-call plus email meetings booked this week. Click to sort.">Week meetings${arrow('week')}</th><th style="${th};cursor:pointer;user-select:none" data-action="ccSortAllMeetings" data-col="month" data-cc-sort="${sortBy === 'month' ? sort : ''}" title="Cold-call plus email meetings booked this calendar month. Click to sort.">Month meetings${arrow('month')}</th><th style="${th}">Dials</th><th style="${th}">Connections</th><th style="${th}">Connect %</th><th style="${th}"></th></tr></thead><tbody>
     ${shown.map((r, i) => {
       const am = allMeetings.get(r.name);
       const t = tally(cc.calls.filter(x => x.client_name === r.name), thisWeek());
-      const all = tally(cc.calls.filter(x => x.client_name === r.name));
-      return `<tr draggable="${sort || cc.assignOpen === r.name ? 'false' : 'true'}" data-cc-row="${esc(r.name)}" style="${r.capped ? 'background:#f1f5f9' : ''}">
+      return `<tr draggable="${sort || cc.assignOpen === r.name || cc.capEdit === r.name ? 'false' : 'true'}" data-cc-row="${esc(r.name)}" style="${r.capped ? 'background:#f1f5f9' : ''}">
         <td style="${td};font-weight:800;white-space:nowrap"><span class="cc-drag" title="${sort ? 'Sorted by ${sortedBy}. Click the ${sortedBy} header until the arrow is gone to drag again.' : 'Drag to move this client up or down the call queue'}" style="cursor:${sort ? 'not-allowed' : 'grab'};color:#94a3b8;margin-right:6px;user-select:none">⋮⋮</span>${i + 1}</td>
-        <td style="${td};font-weight:700">${esc(r.name)}${newClientBadge(r)}${snowBadge(r)} ${r.unlocked ? UNLIMITED_BADGE : ''}
+        <td style="${td};font-weight:700"><span role="button" data-action="ccClientData" data-name="${esc(r.name)}" title="Cold calling numbers for ${esc(r.name)}" style="cursor:pointer">${esc(r.name)}</span>${newClientBadge(r)}${snowBadge(r)} ${r.unlocked ? UNLIMITED_BADGE : ''}
           ${rowAssignHtml(r, people)}</td>
         ${zoneCell(r.client)}
         <td style="${td}">${r.retainer ? 'Retainer' : 'PPM'}</td>
-        <td style="${td};min-width:140px"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1">${capCell(r)}</div><input type="number" min="1" step="1" value="${r.cap}" data-action="ccClientCap" data-name="${esc(r.name)}" title="Weekly cap for ${esc(r.name)}" style="width:44px;padding:2px 4px;font-size:12px;border:1px solid ${cc.capByClient[r.name] ? 'var(--purple)' : 'var(--border)'};border-radius:6px;text-align:center"></div></td>
+        <td style="${td};min-width:150px">${managerCapCell(r)}</td>
         <td style="${td}" data-cc-all-meetings title="${am.coldCall} cold call + ${am.email} email">${state.trackerLoaded ? am.total : '…'}</td>
         <td style="${td}" data-cc-month-meetings title="${am.coldCallMonth} cold call + ${am.emailMonth} email">${state.trackerLoaded ? am.totalMonth : '…'}</td>
         <td style="${td}">${t.dials}</td><td style="${td}">${t.connections}</td><td style="${td}">${t.connectRate == null ? '—' : t.connectRate + '%'}</td>
-        <td style="${td}" title="Last ${LOOKBACK_DAYS} days">${all.showed} / ${all.noShow}</td>
-        <td style="${td};white-space:nowrap"><button data-action="ccPin" data-name="${esc(r.name)}" style="font-size:11px;padding:3px 9px;border:1px solid var(--border);border-radius:6px;background:${r.pinned ? '#fef3c7' : '#fff'};color:#334155;cursor:pointer;font-weight:600">${r.pinned ? 'Unpin' : '📌 Pin'}</button>
-          <button data-action="ccSnow" data-name="${esc(r.name)}" title="${r.snow.active ? 'Take this client off snowstorm priority for now' : 'Put this client at the top of the queue for the next ' + SNOW_MANUAL_DAYS + ' days'}" style="font-size:11px;padding:3px 9px;border:1px solid ${r.snow.active ? '#0284c7' : 'var(--border)'};border-radius:6px;background:${r.snow.active ? '#e0f2fe' : '#fff'};color:${r.snow.active ? '#0369a1' : '#334155'};cursor:pointer;font-weight:600">${r.snow.active ? '❄️ End snow priority' : '❄️ Snow priority'}</button>
-          <button data-action="ccUnlimited" data-name="${esc(r.name)}" title="No weekly limit for this client once every client has hit the cap" style="font-size:11px;padding:3px 9px;border:1px solid ${r.unlimited ? '#7c3aed' : 'var(--border)'};border-radius:6px;background:${r.unlimited ? '#f5f3ff' : '#fff'};color:${r.unlimited ? '#6d28d9' : '#334155'};cursor:pointer;font-weight:600">${r.unlimited ? '∞ Unlimited' : '∞ Make unlimited'}</button></td></tr>`;
+        <td style="${td};white-space:nowrap"><button data-action="ccSnow" data-name="${esc(r.name)}" title="${r.snow.active ? 'Take this client off snowstorm priority for now' : 'Put this client at the top of the queue for the next ' + SNOW_MANUAL_DAYS + ' days'}" style="font-size:11px;padding:3px 9px;border:1px solid ${r.snow.active ? '#0284c7' : 'var(--border)'};border-radius:6px;background:${r.snow.active ? '#e0f2fe' : '#fff'};color:${r.snow.active ? '#0369a1' : '#334155'};cursor:pointer;font-weight:600">${r.snow.active ? '❄️ End snow priority' : '❄️ Snow priority'}</button></td></tr>`;
     }).join('')}</tbody></table>
-    <div style="font-size:11px;color:#94a3b8;margin-top:6px">Drag a client by ⋮⋮ to move it up or down the call queue. Any client can go anywhere. ⭐ New clients start at the top for ${NEW_CLIENT_DAYS} days after onboarding. ❄️ Snowstorm clients jump to the top from the day before a storm until ${SNOW_AFTER_DAYS} days after it (forecast for each snow client's watch cities${cc.snowUpdated ? ', checked ' + esc(new Date(cc.snowUpdated).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : ''}). ${ownOrder ? `<b style="color:#475569">Using ${as ? esc(repName(as)) + '\'s own' : 'your'} dragged order.</b> <button data-action="ccResetOrder" style="font-size:11px;padding:1px 8px;border:1px solid var(--border);border-radius:6px;background:#fff;color:#334155;cursor:pointer">${as ? 'Reset to the all-clients order' : 'Reset to automatic order'}</button>` : cc.order.length ? 'Using the all-clients dragged order.' : 'Automatic order: pinned first, then fewest meetings this week.'} The week resets every Monday. ∞ Unlimited clients stop at the cap like everyone else, and reopen with no limit once every client has hit it.</div>`
+    <div style="font-size:11px;color:#94a3b8;margin-top:6px">Drag a client by ⋮⋮ to move it up or down the call queue. Any client can go anywhere. ⭐ New clients start at the top for ${NEW_CLIENT_DAYS} days after onboarding. ❄️ Snowstorm clients jump to the top from the day before a storm until ${SNOW_AFTER_DAYS} days after it (forecast for each snow client's watch cities${cc.snowUpdated ? ', checked ' + esc(new Date(cc.snowUpdated).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : ''}). ${ownOrder ? `<b style="color:#475569">Using ${as ? esc(repName(as)) + '\'s own' : 'your'} dragged order.</b> <button data-action="ccResetOrder" style="font-size:11px;padding:1px 8px;border:1px solid var(--border);border-radius:6px;background:#fff;color:#334155;cursor:pointer">${as ? 'Reset to the all-clients order' : 'Reset to automatic order'}</button>` : cc.order.length ? 'Using the all-clients dragged order.' : 'Automatic order: fewest meetings this week first.'} The week resets every Monday.</div>`
     : `<div style="font-size:12px;color:#94a3b8">${as && everyone.length ? 'No cold-calling clients in ' + esc(assignmentText(assignmentFor(as))) + '.' : 'No clients switched on yet. Use the list below.'}</div>`, `<div style="display:flex;align-items:center;gap:10px">${asPicker}</div>`);
 
   // Reps: one row each, every number coloured against its quota (the week pro-rated to today).
@@ -1227,7 +1236,7 @@ function industryVerdictTable() {
       <b>Cut</b> = it books so far below that average that bad luck explains it less than ${Math.round(100 * CUT_BELOW)}% of the time, or it has 0 meetings in ${CUT_MIN_DIALS}+ dials with over ${Math.round(100 * CUT_DQ)}% desk DQ (the properties aren't a fit). <b>Watch</b> = below average but too few dials to be sure. Hover a verdict for the numbers.</div>`;
 }
 
-/** The client panel's top section on the Cold Calling board: this week against the cap, and what has worked for them. */
+/** Manager → click a client's name: this week against the cap, what has worked for them, showed / no-show. */
 export function clientColdCallStatsHtml(clientName) {
   const r = rankedClients().find(x => x.name === clientName);
   const mine = cc.calls.filter(x => x.client_name === clientName);
@@ -1239,7 +1248,7 @@ export function clientColdCallStatsHtml(clientName) {
   return `<div style="margin-bottom:16px;padding:12px;background:#f5f3ff;border-radius:8px;border:1px solid #ddd6fe">
     <div style="font-size:11px;font-weight:700;color:#6d28d9;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Cold calling this week${r && r.unlocked ? ' · ' + UNLIMITED_BADGE : r && r.capped ? ' · <span style="color:#fff;background:#6b7280;padding:1px 6px;border-radius:8px;font-size:9px">CAPPED</span>' : r && r.lastSlot ? ' · ' + LAST_SLOT_BADGE : ''}</div>
     <div style="margin-bottom:10px">${r && r.unlocked ? capCell(r) : bar(w.booked, cap, { cap: true })}<div style="font-size:10px;color:#94a3b8;margin-top:2px">${r && r.unlimited ? `meetings this week / weekly cap (unlimited once every client has ${cap})` : 'meetings this week / weekly cap'}</div></div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">${box('Dials', w.dials)}${box('Connections', w.connections)}${box('Connect %', w.connectRate == null ? '—' : w.connectRate + '%')}${box('All-time meetings', `${a.booked}<span style="font-size:11px;color:#64748b;font-weight:600"> / ${a.dials} dials</span>`)}</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">${box('Dials', w.dials)}${box('Connections', w.connections)}${box('Connect %', w.connectRate == null ? '—' : w.connectRate + '%')}${box('All-time meetings', `${a.booked}<span style="font-size:11px;color:#64748b;font-weight:600"> / ${a.dials} dials</span>`)}${box('Showed / no-show', `${a.showed} / ${a.noShow}`)}</div>
     ${segs.length ? `<table style="width:100%;border-collapse:collapse"><thead><tr><th style="${th}">Industry</th><th style="${th}">Dials</th><th style="${th}">Reached a person</th><th style="${th}">Meetings</th><th style="${th}">Desk DQ</th></tr></thead><tbody>
       ${segs.map(s => `<tr><td style="${td}">${esc(s.name)}</td><td style="${td}">${s.dials}</td><td style="${td}">${Math.round(100 * s.connectRate)}%</td><td style="${td};font-weight:700;color:${s.booked ? '#15803d' : 'inherit'}">${s.booked}</td><td style="${td}">${Math.round(100 * s.dqRate)}%</td></tr>`).join('')}
     </tbody></table>` : '<div style="font-size:12px;color:#94a3b8">No dials for this client yet.</div>'}
@@ -1440,7 +1449,7 @@ function passedHtml() {
 async function bringBack(id) {
   const r = Array.isArray(cc.passed) && cc.passed.find(x => x.id === id);
   if (!r) return;
-  const { bringBackDeal } = await import('./passed-off.js?v=20261205134825');
+  const { bringBackDeal } = await import('./passed-off.js?v=20261205141031');
   if (!(await bringBackDeal({ ...r, coldCall: true }))) return;
   cc.passed = cc.passed.filter(x => x.id !== id);
   cc.tracker = null;
@@ -1478,7 +1487,7 @@ async function removeBooking(dealId) {
   if (error) { alert('Could not update the meeting count, nothing was removed: ' + error.message); return; }
   for (const r of cc.calls || []) if (r.deal_id === dealId) r.not_counted = 'Removed: ' + reason;
   const [{ sbCreateInteraction }, { deleteDeal }] = await Promise.all([
-    import('./api.js?v=20261205134825'), import('./deals.js?v=20261205134825')]);
+    import('./api.js?v=20261205141031'), import('./deals.js?v=20261205141031')]);
   try { await sbCreateInteraction({ deal_id: dealId, type: 'Note', content: `Removed — cold-call appointment: ${reason} · ${(rows || []).length} dial(s) no longer counted · marked in the CRM` }); }
   catch (e) { console.warn('[removeBooking] note not saved', e && e.message); }
   await deleteDeal(dealId, 'Removed — ' + reason);
@@ -1552,7 +1561,7 @@ registerActions({
   async ccSync() {
     cc.syncing = true; cc.syncNote = ''; render();
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261205134825');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261205141031');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', {});
       // One sync at a time (audit A3 #4, 2026-11-13): a Refresh during the 2-minute cron's run is skipped.
       if (out.skipped) {
@@ -1571,7 +1580,7 @@ registerActions({
   ccOpenDeal(el) {
     const id = el.dataset.id;
     if (!state.deals.some(d => String(d.id) === String(id))) { alert('That card is no longer on the board (delivered or archived).'); return; }
-    import('./deal-modal.js?v=20261205134825').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261205141031').then(m => m.openDeal(id));
   },
   ccTrackerScope(el) { cc.trackerScope = el.dataset.scope; render(); },
   ccQueueAs(el, e) { if (e.type !== 'change') return; cc.queueAs = el.value; render(); },
@@ -1597,7 +1606,7 @@ registerActions({
     const clients = coldCallClients().filter(c => covers(assignmentFor(email), c)).map(c => c.name);
     const say = t => { cc.jcAssign[email] = t; render(); };
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261205134825');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261205141031');
       say('Checking JustCall…');
       const plan = await invokeEdgeFunctionAsUser('justcall-assign', { email, clients, dry_run: true });
       if (plan.error) throw new Error(plan.error);
@@ -1697,15 +1706,39 @@ registerActions({
     const { error } = await supabase.from('cold_calls').update({ show_status: next }).eq('call_id', id);
     if (error) alert('Could not save: ' + error.message);
   },
+  ccCapEdit(el) {
+    cc.capEdit = el.dataset.name;
+    render();
+    setTimeout(() => { const i = document.querySelector('[data-cc-cap-input]'); if (i) { i.focus(); i.select(); } }, 0);
+  },
   // One client's own weekly cap. Setting it back to the standard cap (or clearing it) removes the override.
-  async ccClientCap(el, e) {
-    if (e.type !== 'change') return;
-    const name = el.dataset.name, n = Math.floor(Number(el.value)) || 0;
+  async ccCapSave(el) {
+    const name = el.dataset.name, n = Math.floor(Number(el.previousElementSibling?.value)) || 0;
+    cc.capEdit = '';
+    const std = Number(cc.quotas.capPerClient) || 2;
+    if ((n < 1 ? std : n) === (Number(cc.capByClient[name]) || std)) { render(); return; } // nothing changed
     const next = { ...cc.capByClient };
-    if (n < 1 || n === (Number(cc.quotas.capPerClient) || 2)) delete next[name]; else next[name] = n;
+    if (n < 1 || n === std) delete next[name]; else next[name] = n;
     cc.capByClient = next;
     render();
     await saveSetting('cold_call_cap_by_client', next);
+  },
+  // Manager → click a client's name: that client's cold calling numbers and JustCall campaigns, in a pop-up.
+  ccClientData(el) {
+    if (isSdr()) return;
+    const name = el.dataset.name;
+    document.getElementById('cc-client-data')?.remove();
+    document.body.insertAdjacentHTML('beforeend', `<div id="cc-client-data" data-action="ccClientDataClose" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.45);display:flex;justify-content:center;align-items:start;padding:40px 20px;overflow-y:auto">
+      <div style="background:#fff;border-radius:12px;width:100%;max-width:640px;padding:18px 20px;box-shadow:0 20px 50px rgba(15,23,42,.3)">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div style="font-size:18px;font-weight:800;color:#0f172a">${esc(name)}</div>
+          <button data-action="ccClientDataClose" style="background:none;border:none;font-size:20px;color:#94a3b8;cursor:pointer">&times;</button></div>
+        ${clientColdCallStatsHtml(name)}${coldCallsSectionHtml()}
+      </div></div>`);
+    fillColdCallsSection(name);
+  },
+  ccClientDataClose(el, e) {
+    if (e.type !== 'click' || (el.id === 'cc-client-data' && e.target !== el)) return;
+    document.getElementById('cc-client-data')?.remove();
   },
   async ccSaveQuotas() {
     const q = {};
@@ -1726,7 +1759,7 @@ registerActions({
   async ccTranscribe(el) {
     el.disabled = true; el.textContent = 'Transcribing…';
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261205134825');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261205141031');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', { action: 'transcribe', call_id: Number(el.dataset.id) });
       const box = document.createElement('div');
       box.style.cssText = 'white-space:pre-wrap;font-size:11px;max-height:260px;overflow:auto;background:#fff;border-radius:6px;padding:8px;margin-top:4px';

@@ -13,9 +13,9 @@
 //      the app could edit those, which is why 17 of 22 active clients had no
 //      services and the Common Questions answered with boilerplate.
 //   3. The service area map with the address check. On the Cold Calling board the panel
-//      is the caller's version instead: this week against the cap, what each industry has
-//      booked for the client, the map, and the JustCall campaigns with a Redial button
-//      (client-cold-calls.js), and no acquisition history. The map used to be
+//      is the caller's version instead: the map and the call card tabs, no cold calling
+//      numbers (those open from the client's name on Cold Calling → Manager, 2026-12-05)
+//      and no acquisition history. The map used to be
 //      reachable only from a deal card, so a client with no deals meant dragging
 //      another client's deal onto it just to see the map.
 //   4. On the Cold Calling board the panel is tabbed and carries the whole call sheet (client-call-card.js):
@@ -25,20 +25,19 @@
 // mid-edit. Edits save straight to Supabase (debounced) and patch the affected
 // DOM nodes in place — the panel is never wholesale re-rendered while open.
 
-import { state } from './app.js?v=20261205134825';
-import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261205134825';
-import { isAdmin, isEmployee } from './auth.js?v=20261205134825';
-import { lookupClientInfo } from './client-info.js?v=20261205134825';
-import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261205134825';
-import { registerActions } from './delegate.js?v=20261205134825';
-import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261205134825';
-import { parseProperties, areaOf, copyBtn } from './client-properties.js?v=20261205134825';
-import { renderCallSheetLink } from './call-sheet.js?v=20261205134825';
-import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261205134825';
-import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261205134825';
-import { clientColdCallStatsHtml, clientUnderContractHtml } from './cold-calling-tab.js?v=20261205134825';
-import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261205134825';
-import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261205134825';
+import { state } from './app.js?v=20261205141031';
+import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261205141031';
+import { isAdmin, isEmployee } from './auth.js?v=20261205141031';
+import { lookupClientInfo } from './client-info.js?v=20261205141031';
+import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261205141031';
+import { registerActions } from './delegate.js?v=20261205141031';
+import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261205141031';
+import { parseProperties, areaOf, copyBtn } from './client-properties.js?v=20261205141031';
+import { renderCallSheetLink } from './call-sheet.js?v=20261205141031';
+import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261205141031';
+import { clientUnderContractHtml } from './cold-calling-tab.js?v=20261205141031';
+import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261205141031';
+import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261205141031';
 
 const OVERLAY_ID = 'client-info-overlay';
 const MAP_KEY = 'client-panel'; // activeMapInstances key for the panel's map (no deal behind it)
@@ -383,12 +382,11 @@ export function openClientInfoPanel(clientName, mode = 'client_leads') {
     h += callCardHtml(cl, {
       editable: editableBlock, contact: contactHtml, map: mapHtml, serviceAreaLink,
       billing: billingHtml, callSheetLink: renderCallSheetLink(cl),
-      stats: clientColdCallStatsHtml(clientName), underContract: clientUnderContractHtml(clientName), coldCalls: coldCallsSectionHtml(),
+      underContract: clientUnderContractHtml(clientName),
     });
     h += `</div></div></div>`;
     document.body.insertAdjacentHTML('beforeend', h);
     onCallCardOpen(clientName, { renderMap: hasPolygon ? () => renderServiceAreaMap('cp-sa-map', MAP_KEY, { clientName, defaultZoom: 9 }) : null });
-    fillColdCallsSection(clientName);
     return;
   }
 
