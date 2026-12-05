@@ -2,14 +2,14 @@
 // PASSOFF — Passoff instructions generator + transcript polling
 // ═══════════════════════════════════════════════════════════
 
-import { state, pendingWrites } from './app.js?v=20261205134342';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261205134342';
-import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261205134342';
-import { refreshModal } from './render.js?v=20261205134342';
-import { isAdmin, isEmployee } from './auth.js?v=20261205134342';
-import { renderCallPoints } from './call-points.js?v=20261205134342';
-import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261205134342'; // brief 7 B
-import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS, bookingPhrases, fillAppointmentTime } from './passoff-core.js?v=20261205134342';
+import { state, pendingWrites } from './app.js?v=20261205134825';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261205134825';
+import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261205134825';
+import { refreshModal } from './render.js?v=20261205134825';
+import { isAdmin, isEmployee } from './auth.js?v=20261205134825';
+import { renderCallPoints } from './call-points.js?v=20261205134825';
+import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261205134825'; // brief 7 B
+import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS, bookingPhrases, fillAppointmentTime } from './passoff-core.js?v=20261205134825';
 
 // passoffInFlight (passoff-core.js): what is running per deal + action (generate / revise / send /
 // gmail-draft). Renders draw the buttons from it, so a re-render mid-request can no longer bring them
