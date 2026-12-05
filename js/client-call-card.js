@@ -11,13 +11,13 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20261205144018';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261205144018';
-import { supabase } from './supabase-client.js?v=20261205144018';
-import { registerActions } from './delegate.js?v=20261205144018';
-import { lookupClientInfo } from './client-info.js?v=20261205144018';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261205144018';
-import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261205144018';
+import { state } from './app.js?v=20261205144147';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261205144147';
+import { supabase } from './supabase-client.js?v=20261205144147';
+import { registerActions } from './delegate.js?v=20261205144147';
+import { lookupClientInfo } from './client-info.js?v=20261205144147';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261205144147';
+import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261205144147';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
@@ -57,7 +57,6 @@ const TABS = [
   { id: 'map', label: 'Map' },
   { id: 'services', label: 'Services' },
   { id: 'properties', label: 'Properties' },
-  { id: 'info', label: 'Client info' },
   { id: 'appointments', label: 'Appointments' },
   { id: 'calendar', label: 'Calendar' },
   { id: 'contract', label: 'Under contract' },
@@ -105,16 +104,10 @@ export function callCardHtml(cl, parts) {
   const teal = { tone: { wrap: 'padding:12px;background:#f0fdfa;border-radius:8px;border:1px solid #99f6e4', label: '#0f766e' } };
 
   const panes = {
-    important: ed('call_important_info', cl, amber) + ed('call_meets_lead', cl) + parts.contact,
+    important: ed('call_important_info', cl, amber) + ed('call_meets_lead', cl) + parts.contact + parts.callSheetLink, // the call sheet is where the rest of the call_* fields are edited (Client info tab removed 2026-12-05)
     map: parts.map + ed('call_shop', cl) + ed('call_coverage', cl, blue) + ed('serviceAreaCities', cl) + ed('call_areas_avoid', cl, red) + parts.serviceAreaLink,
     services: ed('services', cl, green) + ed('call_services_not', cl, red),
     properties: ed('managedProperties', cl, teal) + ed('call_reference_note', cl) + ed('call_do_not_call', cl, red),
-    info: box(heading('On the call') + fact('You are', esc(`${CALLER}, ${displayName(cl)}`))
-        + fact('Get before hanging up', esc(getBeforeHangingUp(cl).join(' · '))))
-      + ed('call_booking_notes', cl)
-      + ed('call_display_name', cl)
-      + ed('call_caller_id', cl) + ed('call_get_extra', cl) + ed('call_confirmation_email', cl)
-      + parts.callSheetLink + parts.billing,
     appointments: `<div id="cp-appts"><div style="font-size:12px;color:#94a3b8">Loading appointments…</div></div>`,
     // Ioannis, 2026-11-12: the open calendar gets its own tab, with nothing else in it.
     calendar: calendarHtml(cl),
@@ -332,6 +325,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20261205144018').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261205144147').then(m => m.openDeal(id));
   },
 });
