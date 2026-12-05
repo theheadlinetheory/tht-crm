@@ -4,9 +4,9 @@
 // Edits clients.calendar_group (see shared-calendar.js) without anyone typing a group name: pick the other
 // client and both rows get the same value; pick None and this client leaves its group. Drawn only when the
 // column has reached the browser, so before the migration it is simply absent and nothing is ever saved.
-import { state } from './app.js?v=20261205141031';
-import { esc, str, jsArg } from './utils.js?v=20261205141031';
-import { calendarClientNames } from './shared-calendar.js?v=20261205141031';
+import { state } from './app.js?v=20261205141428';
+import { esc, str, jsArg } from './utils.js?v=20261205141428';
+import { calendarClientNames } from './shared-calendar.js?v=20261205141428';
 
 const hasColumn = c => !!c && 'calendarGroup' in c;
 
