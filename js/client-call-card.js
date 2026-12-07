@@ -11,13 +11,13 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20261207152244';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261207152244';
-import { supabase } from './supabase-client.js?v=20261207152244';
-import { registerActions } from './delegate.js?v=20261207152244';
-import { lookupClientInfo } from './client-info.js?v=20261207152244';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261207152244';
-import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261207152244';
+import { state } from './app.js?v=20261207153043';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261207153043';
+import { supabase } from './supabase-client.js?v=20261207153043';
+import { registerActions } from './delegate.js?v=20261207153043';
+import { lookupClientInfo } from './client-info.js?v=20261207153043';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261207153043';
+import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261207153043';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
@@ -303,10 +303,21 @@ function usesCalendly(cl) {
   return str(cl.enableCalendly).toUpperCase() === 'TRUE' && !!str(cl.calendlyUrl).trim();
 }
 
+// Aidan 2026-12-07: Joel does the walkthroughs for both Timesavers locations and cannot be in both cities on one day.
+const BOOKING_DAY_NOTES = [
+  [/timesavers\s+orlando/i, 'Book Orlando only on Mondays. (Tampa is Thursdays only.)'],
+  [/timesavers\s+tampa/i, 'Book Tampa only on Thursdays. (Orlando is Mondays only.)'],
+];
+function bookingDayNote(cl) {
+  const hit = BOOKING_DAY_NOTES.find(([re]) => re.test(str(cl.name)));
+  return hit ? `<div style="font-size:12px;font-weight:700;color:#b91c1c;background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:8px 12px;margin:-4px 0 12px">${esc(hit[1])}</div>` : '';
+}
+
 function calendarHtml(cl) {
   const upcoming = `<div id="cp-cal-upcoming"><div style="font-size:12px;color:#94a3b8;margin-bottom:16px">Loading upcoming meetings…</div></div>`
     // Lars 2026-12-04: the client needs travel time between site visits.
-    + `<div style="font-size:12px;font-weight:700;color:#b91c1c;background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:8px 12px;margin:-4px 0 12px">Don't book a meeting within 1.5 hours of another meeting.</div>`;
+    + `<div style="font-size:12px;font-weight:700;color:#b91c1c;background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:8px 12px;margin:-4px 0 12px">Don't book a meeting within 1.5 hours of another meeting.</div>`
+    + bookingDayNote(cl);
   if (!usesCalendly(cl)) {
     const lines = availabilitySummary(cl.availabilityRules);
     const ci = lookupClientInfo(cl.name);
@@ -387,6 +398,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20261207152244').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261207153043').then(m => m.openDeal(id));
   },
 });
