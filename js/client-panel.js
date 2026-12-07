@@ -25,19 +25,19 @@
 // mid-edit. Edits save straight to Supabase (debounced) and patch the affected
 // DOM nodes in place — the panel is never wholesale re-rendered while open.
 
-import { state } from './app.js?v=20261207153043';
-import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261207153043';
-import { isAdmin, isEmployee } from './auth.js?v=20261207153043';
-import { lookupClientInfo } from './client-info.js?v=20261207153043';
-import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261207153043';
-import { registerActions } from './delegate.js?v=20261207153043';
-import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261207153043';
-import { parseProperties, areaOf, copyBtn } from './client-properties.js?v=20261207153043';
-import { renderCallSheetLink } from './call-sheet.js?v=20261207153043';
-import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261207153043';
-import { clientUnderContractHtml } from './cold-calling-tab.js?v=20261207153043';
-import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261207153043';
-import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261207153043';
+import { state } from './app.js?v=20261207153531';
+import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261207153531';
+import { isAdmin, isEmployee } from './auth.js?v=20261207153531';
+import { lookupClientInfo } from './client-info.js?v=20261207153531';
+import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261207153531';
+import { registerActions } from './delegate.js?v=20261207153531';
+import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261207153531';
+import { parseProperties, areaOf, copyBtn } from './client-properties.js?v=20261207153531';
+import { renderCallSheetLink } from './call-sheet.js?v=20261207153531';
+import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261207153531';
+import { clientUnderContractHtml } from './cold-calling-tab.js?v=20261207153531';
+import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261207153531';
+import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261207153531';
 
 const OVERLAY_ID = 'client-info-overlay';
 const MAP_KEY = 'client-panel'; // activeMapInstances key for the panel's map (no deal behind it)
@@ -127,7 +127,7 @@ function editableBlock(field, client, opts = {}) {
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
       <span style="font-size:11px;font-weight:700;color:${tone.label || '#64748b'};text-transform:uppercase;letter-spacing:.5px">${esc(cfg.label)}</span>
       <button data-action="cpEdit" data-field="${field}" id="cp-editbtn-${field}"
-        style="background:none;border:none;padding:0;font-size:11px;color:#2563eb;cursor:pointer;font-weight:600">${filled ? 'Edit' : '+ Add'}</button>
+        style="background:none;border:none;padding:0;font-size:11px;color:#2563eb;cursor:pointer;font-weight:600;white-space:nowrap;flex-shrink:0">${filled ? 'Edit' : '+ Add'}</button>
       <span id="cp-saved-${field}" style="font-size:10px;color:#16a34a;opacity:0;transition:opacity .2s">Saved</span>
     </div>
     <div id="cp-view-${field}" style="font-size:13px;color:${tone.text || '#334155'};line-height:1.6">${viewHtml || `<span style="color:#94a3b8;font-style:italic">Not recorded yet</span>`}</div>

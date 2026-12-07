@@ -11,19 +11,25 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20261207153043';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261207153043';
-import { supabase } from './supabase-client.js?v=20261207153043';
-import { registerActions } from './delegate.js?v=20261207153043';
-import { lookupClientInfo } from './client-info.js?v=20261207153043';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261207153043';
-import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261207153043';
+import { state } from './app.js?v=20261207153531';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261207153531';
+import { supabase } from './supabase-client.js?v=20261207153531';
+import { registerActions } from './delegate.js?v=20261207153531';
+import { lookupClientInfo } from './client-info.js?v=20261207153531';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261207153531';
+import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261207153531';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
   const l = str(v).split('\n').map(x => x.trim()).filter(Boolean);
   return l.length ? (l.length === 1 ? esc(l[0]) : '<ul style="margin:0;padding-left:18px">' + l.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>') : '';
 };
+const vendorList = v => str(v).split('\n').map(x => x.trim()).filter(Boolean).map((l, i) => {
+  const at = l.indexOf(':');
+  const name = at > 0 ? l.slice(0, at).trim() : l;
+  const detail = at > 0 ? l.slice(at + 1).trim() : '';
+  return `<div style="padding:8px 0;${i ? 'border-top:1px solid #ddd6fe' : 'padding-top:2px'}"><div style="font-weight:600;color:#1e293b;line-height:1.35">${esc(name)}</div>${detail ? `<div style="font-size:12px;color:#475569;line-height:1.45;margin-top:2px">${esc(detail)}</div>` : ''}</div>`;
+}).join('');
 const field = (label, placeholder, multiline = false) => ({
   label, column: null, multiline, placeholder,
   toText: v => str(v),
@@ -41,9 +47,10 @@ const CALL_FIELD_DEFS = {
   call_coverage: field('Covers (service area in words)', 'Further lines print under it, e.g. a separate snow area', true),
   call_areas_avoid: field('Not in area', 'e.g. Kennesaw or anything west of Marietta', true),
   call_do_not_call: field('Do NOT call (named companies)', 'Current customers or open deals we must never call', true),
-  call_reference_note: field('Note on the properties', 'e.g. 79 accounts in total (Mike\'s list)', true),
+  call_reference_note: field('Note under the properties', 'e.g. 79 accounts in total (Mike\'s list)', true),
   // Aidan, 2026-12-07: prospects ask "are you an approved vendor with our management company?" on calls.
-  call_approved_vendors: field('Approved vendor with (property management companies)', 'One company per line, e.g. Dorman Real Estate (residential rentals)', true),
+  // One company per line; anything after the first colon is the detail, shown under the company name.
+  call_approved_vendors: { ...field('Approved vendor with', 'One property management company per line. Optional detail after a colon, e.g. Dorman Real Estate: residential rentals', true), view: vendorList },
   call_services_not: field('Not (services they don\'t do)', 'e.g. tree work over 12 ft'),
   call_get_extra: field('Extra to get before hanging up', 'One per line. A line starting like a standard item replaces it.', true),
   // Aidan/Ioannis, 2026-11-16: client caveats a caller must know, e.g. "can't take over current snow contracts,
@@ -111,7 +118,7 @@ function propertiesPane(cols) {
   const w = propColWidths();
   return `<div id="cp-prop-cols" style="display:flex;align-items:stretch;height:calc(84vh - 96px);min-height:260px">`
     + cols.map((c, i) => (i ? `<div data-cp-col-grip="${i - 1}" title="Drag to resize" style="flex:0 0 14px;cursor:col-resize;display:flex;justify-content:center;touch-action:none"><div style="width:3px;background:#e2e8f0;border-radius:2px"></div></div>` : '')
-      + `<div data-cp-col="${i}" style="flex:${w[i]} 1 0;min-width:0;overflow-y:auto;overflow-wrap:anywhere">${c}</div>`).join('')
+      + `<div data-cp-col="${i}" style="flex:${w[i]} 1 0;min-width:0;overflow-y:auto;overflow-wrap:break-word">${c}</div>`).join('')
     + `</div>`;
 }
 function wirePropertyColumns() {
@@ -168,7 +175,7 @@ export function callCardHtml(cl, parts) {
     important: ed('call_important_info', cl, amber) + ed('call_meets_lead', cl) + parts.contact + parts.callSheetLink, // the call sheet is where the rest of the call_* fields are edited (Client info tab removed 2026-12-05)
     map: parts.map + ed('call_shop', cl) + ed('call_coverage', cl, blue) + ed('serviceAreaCities', cl) + ed('call_areas_avoid', cl, red) + parts.serviceAreaLink,
     services: ed('services', cl, green) + ed('call_services_not', cl, red),
-    properties: propertiesPane([ed('call_reference_note', cl) + ed('managedProperties', cl, teal), ed('call_approved_vendors', cl, violet), ed('call_do_not_call', cl, red)]),
+    properties: propertiesPane([ed('managedProperties', cl, teal), ed('call_approved_vendors', cl, violet), ed('call_do_not_call', cl, red)]),
     appointments: `<div id="cp-appts"><div style="font-size:12px;color:#94a3b8">Loading appointments…</div></div>`,
     // Ioannis, 2026-11-12: the open calendar gets its own tab, with nothing else in it.
     calendar: calendarHtml(cl),
@@ -398,6 +405,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20261207153043').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261207153531').then(m => m.openDeal(id));
   },
 });
