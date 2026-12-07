@@ -5,21 +5,21 @@
 // dialer time, sdr_time_daily) and the day's sessions. Math: acq-metrics.js, sdr-time.js, sdr-metrics.js.
 // Spec: docs/superpowers/specs/2026-12-02-acquisition-cold-calling-visibility-design.md
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261208020150';
-import { render } from './render.js?v=20261208020150';
-import { supabase } from './supabase-client.js?v=20261208020150';
-import { esc } from './utils.js?v=20261208020150';
-import { isAdmin } from './auth.js?v=20261208020150';
-import { registerActions } from './delegate.js?v=20261208020150';
-import { selectAllPages } from './paging.js?v=20261208020150';
-import { etDay, sessionsOf } from './sdr-metrics.js?v=20261208020150';
-import { timeForDay } from './sdr-time.js?v=20261208020150';
-import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261208020150';
-import { renderTimeline } from './sdr-timeline.js?v=20261208020150';
-import { section, th, td } from './cold-calling-tab.js?v=20261208020150';
+import { state } from './app.js?v=20261207145026';
+import { render } from './render.js?v=20261207145026';
+import { supabase } from './supabase-client.js?v=20261207145026';
+import { esc } from './utils.js?v=20261207145026';
+import { isAdmin } from './auth.js?v=20261207145026';
+import { registerActions } from './delegate.js?v=20261207145026';
+import { selectAllPages } from './paging.js?v=20261207145026';
+import { etDay, sessionsOf } from './sdr-metrics.js?v=20261207145026';
+import { timeForDay } from './sdr-time.js?v=20261207145026';
+import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261207145026';
+import { renderTimeline } from './sdr-timeline.js?v=20261207145026';
+import { section, th, td } from './cold-calling-tab.js?v=20261207145026';
 
 const LOOKBACK_DAYS = 365;
-const POLL_MS = 120000;
+const POLL_MS = 60000;
 const PERIODS = [{ key: 'today', label: 'Today' }, { key: 'week', label: 'This week' }, { key: 'lastweek', label: 'Last week' }, { key: 'month', label: 'This month' }];
 
 const acq = { loaded: false, loading: false, error: '', calls: [], time: [], names: new Map(), seats: [] };
@@ -63,7 +63,12 @@ async function load() {
   if (state.pipeline === 'cold_calling') render(); // the Acquisition sub-tab and the calling-now strip both use it
 }
 
-/** First load, then a quiet refresh every 2 minutes while the Cold Calling tab is open. */
+/** Re-read the moment the CRM tab comes back into view (reps check it between JustCall dials). */
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && _timer && state.pipeline === 'cold_calling') load();
+});
+
+/** First load, then a quiet refresh every minute while the Cold Calling tab is open and in view. */
 export function ensureAcqData() {
   if (!acq.loaded && !acq.loading) load();
   if (!_timer) {

@@ -11,21 +11,21 @@
 // /sequence-analytics endpoint the Weekly Updates tab uses, so the two tabs
 // can never report different numbers for the same week.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261208020150';
-import { render } from './render.js?v=20261208020150';
-import { esc, escAttr, str, jsArg } from './utils.js?v=20261208020150';
-import { isAdmin } from './auth.js?v=20261208020150';
-import { showToast } from './api.js?v=20261208020150';
+import { state } from './app.js?v=20261207145026';
+import { render } from './render.js?v=20261207145026';
+import { esc, escAttr, str, jsArg } from './utils.js?v=20261207145026';
+import { isAdmin } from './auth.js?v=20261207145026';
+import { showToast } from './api.js?v=20261207145026';
 import {
   currentWeekKey, weekLabel, shiftWeeks, ymd, weekStartOf,
   getWeeklyKpiStatus, getPpmClients, getRetainerClients,
   PPM_WEEKLY_TARGET, RETAINER_WEEKLY_TARGET,
   PPM_TRAILING_WEEKS, PPM_STALE_DAYS,
   trailingWeeklyDelivery, weekLabelShort,
-} from './dashboard.js?v=20261208020150';
-import { renderMonthlyAnalysis } from './analysis-monthly.js?v=20261208020150';
-import { renderMeetingsScorecard } from './analysis-meetings.js?v=20261208020150';
-import { isLastFridayOfMonth } from './analysis-month-window.js?v=20261208020150';
+} from './dashboard.js?v=20261207145026';
+import { renderMonthlyAnalysis } from './analysis-monthly.js?v=20261207145026';
+import { renderMeetingsScorecard } from './analysis-meetings.js?v=20261207145026';
+import { isLastFridayOfMonth } from './analysis-month-window.js?v=20261207145026';
 
 // Lives on the fulfillment-dashboard Supabase project (verify_jwt=false),
 // same as the Weekly Updates stats proxy.
