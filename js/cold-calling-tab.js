@@ -42,22 +42,22 @@
 //   The same assignments can be changed per client from its row in Manager → Clients this week (the rep names under
 //   the client open a picker). Rules and the one save both views use: cold-call-assign.js + changeAssign().
 
-import { state } from './app.js?v=20261208051137';
-import { render } from './render.js?v=20261208051137';
-import { supabase } from './supabase-client.js?v=20261208051137';
-import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261208051137';
-import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261208051137';
-import { registerActions } from './delegate.js?v=20261208051137';
-import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261208051137';
-import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261208051137';
-import { sortClientRows, repQueue, savedRepOrder, moveName, sortByAllMeetings, nextMeetingsSort, pinInRepOrders } from './cold-call-order.js?v=20261208051137';
-import { normalizeAssignment, coversClient, repClientState, toggleChosenClient, toggleListValue, toChosenClients, switchMode, applyRepChange } from './cold-call-assign.js?v=20261208051137';
-import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261208051137';
-import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261208051137';
-import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261208051137';
-import { renderMyPay, resetMyPay } from './my-pay.js?v=20261208051137';
-import { renderAcquisitionTab, ensureAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261208051137';
-import { renderCallingNow, renderCallingFor } from './calling-now.js?v=20261208051137';
+import { state } from './app.js?v=20261207155233';
+import { render } from './render.js?v=20261207155233';
+import { supabase } from './supabase-client.js?v=20261207155233';
+import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261207155233';
+import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261207155233';
+import { registerActions } from './delegate.js?v=20261207155233';
+import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261207155233';
+import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261207155233';
+import { sortClientRows, repQueue, savedRepOrder, moveName, sortByAllMeetings, nextMeetingsSort, pinInRepOrders } from './cold-call-order.js?v=20261207155233';
+import { normalizeAssignment, coversClient, repClientState, toggleChosenClient, toggleListValue, toChosenClients, switchMode, applyRepChange } from './cold-call-assign.js?v=20261207155233';
+import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261207155233';
+import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261207155233';
+import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261207155233';
+import { renderMyPay, resetMyPay } from './my-pay.js?v=20261207155233';
+import { renderAcquisitionTab, ensureAcqData, reloadAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261207155233';
+import { renderCallingNow, renderCallingFor } from './calling-now.js?v=20261207155233';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
 
@@ -603,8 +603,8 @@ export function renderColdCallingHeader() {
     <div style="display:flex;gap:8px;align-items:center">
       ${sub === 'pipeline' ? renderRepFilter() : ''}
       ${sub === 'pipeline' && !isSdr() ? `<button data-action="ccToggleAllLeads" style="padding:4px 12px;font-size:11px;font-weight:600;font-family:var(--font);cursor:pointer;border:1px solid ${state.ccAllLeads ? 'var(--purple)' : 'var(--border)'};border-radius:6px;background:${state.ccAllLeads ? '#f3e8ff' : '#fff'};color:${state.ccAllLeads ? 'var(--purple)' : 'var(--text-muted)'}">${state.ccAllLeads ? 'Showing: all leads' : 'Showing: cold-call leads'}</button>` : ''}
-      <span style="font-size:11px;color:#94a3b8">${cc.syncNote ? esc(cc.syncNote) + ' · ' : ''}last dial synced ${esc(lastTxt)}</span>
-      <button class="btn btn-ghost" data-action="ccSync" ${cc.syncing ? 'disabled' : ''} style="display:inline-flex;align-items:center;gap:4px"><span${cc.syncing ? ' style="animation:spin .7s linear infinite;display:inline-flex"' : ''}>${svgIcon('refresh-cw', 12)}</span> ${cc.syncing ? 'Pulling JustCall…' : 'Refresh from JustCall'}</button>
+      <span style="font-size:11px;color:${cc.syncFailed ? '#dc2626' : '#94a3b8'};white-space:nowrap"${cc.syncNote && !cc.syncFailed ? ` title="${esc(cc.syncNote)}"` : ''}>${cc.syncFailed ? esc(cc.syncNote) + ' · ' : ''}last dial synced ${esc(lastTxt)}</span>
+      <button class="btn btn-ghost" data-action="ccSync" ${cc.syncing ? 'disabled' : ''} title="${cc.syncing ? 'Pulling JustCall…' : 'Refresh from JustCall'}" style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap"><span${cc.syncing ? ' style="animation:spin .7s linear infinite;display:inline-flex"' : ' style="display:inline-flex"'}>${svgIcon('refresh-cw', 12)}</span> Refresh from JustCall</button>
     </div>
   </div>`;
 }
@@ -1449,7 +1449,7 @@ function passedHtml() {
 async function bringBack(id) {
   const r = Array.isArray(cc.passed) && cc.passed.find(x => x.id === id);
   if (!r) return;
-  const { bringBackDeal } = await import('./passed-off.js?v=20261208051137');
+  const { bringBackDeal } = await import('./passed-off.js?v=20261207155233');
   if (!(await bringBackDeal({ ...r, coldCall: true }))) return;
   cc.passed = cc.passed.filter(x => x.id !== id);
   cc.tracker = null;
@@ -1487,7 +1487,7 @@ async function removeBooking(dealId) {
   if (error) { alert('Could not update the meeting count, nothing was removed: ' + error.message); return; }
   for (const r of cc.calls || []) if (r.deal_id === dealId) r.not_counted = 'Removed: ' + reason;
   const [{ sbCreateInteraction }, { deleteDeal }] = await Promise.all([
-    import('./api.js?v=20261208051137'), import('./deals.js?v=20261208051137')]);
+    import('./api.js?v=20261207155233'), import('./deals.js?v=20261207155233')]);
   try { await sbCreateInteraction({ deal_id: dealId, type: 'Note', content: `Removed — cold-call appointment: ${reason} · ${(rows || []).length} dial(s) no longer counted · marked in the CRM` }); }
   catch (e) { console.warn('[removeBooking] note not saved', e && e.message); }
   await deleteDeal(dealId, 'Removed — ' + reason);
@@ -1559,9 +1559,9 @@ registerActions({
     cc.feedback = null; render();
   },
   async ccSync() {
-    cc.syncing = true; cc.syncNote = ''; render();
+    cc.syncing = true; cc.syncNote = ''; cc.syncFailed = false; render();
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261208051137');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261207155233');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', {});
       // One sync at a time (audit A3 #4, 2026-11-13): a Refresh during the 2-minute cron's run is skipped.
       if (out.skipped) {
@@ -1570,9 +1570,9 @@ registerActions({
         const made = (out.cards || []).filter(c => c.created).length;
         cc.syncNote = `${out.synced} dials pulled${made ? `, ${made} new card${made === 1 ? '' : 's'}` : ''}`;
       }
-      await loadAll();
+      await Promise.all([loadAll(), reloadAcqData()]); // client calls + the Acquisition tab's own data
     } catch (e) {
-      cc.syncNote = 'Refresh failed: ' + e.message;
+      cc.syncNote = 'Refresh failed: ' + e.message; cc.syncFailed = true;
     } finally {
       cc.syncing = false; render();
     }
@@ -1580,7 +1580,7 @@ registerActions({
   ccOpenDeal(el) {
     const id = el.dataset.id;
     if (!state.deals.some(d => String(d.id) === String(id))) { alert('That card is no longer on the board (delivered or archived).'); return; }
-    import('./deal-modal.js?v=20261208051137').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261207155233').then(m => m.openDeal(id));
   },
   ccTrackerScope(el) { cc.trackerScope = el.dataset.scope; render(); },
   ccQueueAs(el, e) { if (e.type !== 'change') return; cc.queueAs = el.value; render(); },
@@ -1606,7 +1606,7 @@ registerActions({
     const clients = coldCallClients().filter(c => covers(assignmentFor(email), c)).map(c => c.name);
     const say = t => { cc.jcAssign[email] = t; render(); };
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261208051137');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261207155233');
       say('Checking JustCall…');
       const plan = await invokeEdgeFunctionAsUser('justcall-assign', { email, clients, dry_run: true });
       if (plan.error) throw new Error(plan.error);
@@ -1759,7 +1759,7 @@ registerActions({
   async ccTranscribe(el) {
     el.disabled = true; el.textContent = 'Transcribing…';
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261208051137');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261207155233');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', { action: 'transcribe', call_id: Number(el.dataset.id) });
       const box = document.createElement('div');
       box.style.cssText = 'white-space:pre-wrap;font-size:11px;max-height:260px;overflow:auto;background:#fff;border-radius:6px;padding:8px;margin-top:4px';

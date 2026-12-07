@@ -5,18 +5,18 @@
 // dialer time, sdr_time_daily) and the day's sessions. Math: acq-metrics.js, sdr-time.js, sdr-metrics.js.
 // Spec: docs/superpowers/specs/2026-12-02-acquisition-cold-calling-visibility-design.md
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261208051137';
-import { render } from './render.js?v=20261208051137';
-import { supabase } from './supabase-client.js?v=20261208051137';
-import { esc } from './utils.js?v=20261208051137';
-import { isAdmin } from './auth.js?v=20261208051137';
-import { registerActions } from './delegate.js?v=20261208051137';
-import { selectAllPages } from './paging.js?v=20261208051137';
-import { etDay, sessionsOf } from './sdr-metrics.js?v=20261208051137';
-import { timeForDay } from './sdr-time.js?v=20261208051137';
-import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261208051137';
-import { renderTimeline } from './sdr-timeline.js?v=20261208051137';
-import { section, th, td } from './cold-calling-tab.js?v=20261208051137';
+import { state } from './app.js?v=20261207155233';
+import { render } from './render.js?v=20261207155233';
+import { supabase } from './supabase-client.js?v=20261207155233';
+import { esc } from './utils.js?v=20261207155233';
+import { isAdmin } from './auth.js?v=20261207155233';
+import { registerActions } from './delegate.js?v=20261207155233';
+import { selectAllPages } from './paging.js?v=20261207155233';
+import { etDay, sessionsOf } from './sdr-metrics.js?v=20261207155233';
+import { timeForDay } from './sdr-time.js?v=20261207155233';
+import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261207155233';
+import { renderTimeline } from './sdr-timeline.js?v=20261207155233';
+import { section, th, td } from './cold-calling-tab.js?v=20261207155233';
 
 const LOOKBACK_DAYS = 365;
 const POLL_MS = 60000;
@@ -62,6 +62,9 @@ async function load() {
   }
   if (state.pipeline === 'cold_calling') render(); // the Acquisition sub-tab and the calling-now strip both use it
 }
+
+/** Re-read now (Refresh from JustCall). */
+export const reloadAcqData = () => load();
 
 /** Re-read the moment the CRM tab comes back into view (reps check it between JustCall dials). */
 document.addEventListener('visibilitychange', () => {

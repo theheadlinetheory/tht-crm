@@ -2,26 +2,26 @@
 // SETTINGS — Settings panel, auto-save, apply settings
 // ═══════════════════════════════════════════════════════════
 import { state, pendingWrites, settingsOpen, setSettingsOpen, settingsTab, setSettingsTab,
-         settingsDraft, setSettingsDraft, clientsSubTab, setClientsSubTab } from './app.js?v=20261208051137';
-import { ACQUISITION_STAGES, NURTURE_STAGES, SOP_DAYS, CLIENT_SOP_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, CLIENT_INFO_SHEET_ID, SEQUENCE_TEMPLATES } from './config.js?v=20261208051137';
-import { render } from './render.js?v=20261208051137';
-import { apiPost, apiGet, sbBatchUpdateClients, sbUpdateClient, sbSaveSettings, camelToSnake, supabase, invokeEdgeFunction, showToast, sbDeleteFile, sbGetSignedUrl } from './api.js?v=20261208051137';
-import { renderRoutingRules } from './routing-rules.js?v=20261208051137';
-import { renderCcSmsSwitches } from './cc-sms-switches.js?v=20261208051137';
-import { esc, jsArg, str, svgIcon } from './utils.js?v=20261208051137';
-import { isAdmin, isEmployee, currentUser, loadAllUsers, updateUserRole, updateUserName, updateUserTagColor, updateUserPhoto, deleteUser, getOwnerColor as authGetOwnerColor, TAG_PALETTE } from './auth.js?v=20261208051137';
-import { lookupClientInfo } from './client-info.js?v=20261208051137';
-import { findPolygonForClient, invalidateServiceAreaCache } from './maps.js?v=20261208051137';
-import { renderDocumentsSection, initDocumentHandlers } from './documents.js?v=20261208051137';
-import { DEFAULT_BOOKING_SMS_TEMPLATE } from './booking-sms.js?v=20261208051137';
-import { renderRetainerBilling } from './retainer-billing.js?v=20261208051137';
-import { renderCalendarShareField } from './calendar-share-setting.js?v=20261208051137';
-import { snapshotRows, diffRows, commitRows, snapshotSettings, diffSettings, commitSettings } from './settings-diff.js?v=20261208051137';
-import { renderAutoChargeToggle } from './auto-charge.js?v=20261208051137';
-import { showClientEndPicker, clearClientEnd } from './client-end.js?v=20261208051137';
-import { setupBadge, setupBanner } from './client-setup-status.js?v=20261208051137';
-import { renderExternalAccessSettings, loadExternalAccess } from './external-access.js?v=20261208051137';
-import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20261208051137';
+         settingsDraft, setSettingsDraft, clientsSubTab, setClientsSubTab } from './app.js?v=20261207155233';
+import { ACQUISITION_STAGES, NURTURE_STAGES, SOP_DAYS, CLIENT_SOP_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, CLIENT_INFO_SHEET_ID, SEQUENCE_TEMPLATES } from './config.js?v=20261207155233';
+import { render } from './render.js?v=20261207155233';
+import { apiPost, apiGet, sbBatchUpdateClients, sbUpdateClient, sbSaveSettings, camelToSnake, supabase, invokeEdgeFunction, showToast, sbDeleteFile, sbGetSignedUrl } from './api.js?v=20261207155233';
+import { renderRoutingRules } from './routing-rules.js?v=20261207155233';
+import { renderCcSmsSwitches } from './cc-sms-switches.js?v=20261207155233';
+import { esc, jsArg, str, svgIcon } from './utils.js?v=20261207155233';
+import { isAdmin, isEmployee, currentUser, loadAllUsers, updateUserRole, updateUserName, updateUserTagColor, updateUserPhoto, deleteUser, getOwnerColor as authGetOwnerColor, TAG_PALETTE } from './auth.js?v=20261207155233';
+import { lookupClientInfo } from './client-info.js?v=20261207155233';
+import { findPolygonForClient, invalidateServiceAreaCache } from './maps.js?v=20261207155233';
+import { renderDocumentsSection, initDocumentHandlers } from './documents.js?v=20261207155233';
+import { DEFAULT_BOOKING_SMS_TEMPLATE } from './booking-sms.js?v=20261207155233';
+import { renderRetainerBilling } from './retainer-billing.js?v=20261207155233';
+import { renderCalendarShareField } from './calendar-share-setting.js?v=20261207155233';
+import { snapshotRows, diffRows, commitRows, snapshotSettings, diffSettings, commitSettings } from './settings-diff.js?v=20261207155233';
+import { renderAutoChargeToggle } from './auto-charge.js?v=20261207155233';
+import { showClientEndPicker, clearClientEnd } from './client-end.js?v=20261207155233';
+import { setupBadge, setupBanner } from './client-setup-status.js?v=20261207155233';
+import { renderExternalAccessSettings, loadExternalAccess } from './external-access.js?v=20261207155233';
+import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20261207155233';
 
 export function getDefaultSettings(){
   return {
@@ -334,7 +334,7 @@ export function refreshSettingsBody(){
   else if(settingsTab==='dialer') {
     if (!window._dialerFieldsLoaded) {
       window._dialerFieldsLoaded = true;
-      import('./number-health.js?v=20261208051137').then(m => m.loadNumberHealth().then(() => refreshSettingsBody())).catch(() => {});
+      import('./number-health.js?v=20261207155233').then(m => m.loadNumberHealth().then(() => refreshSettingsBody())).catch(() => {});
     }
     h=renderDialerSettings();
     h+=renderCcSmsSwitches();
@@ -1943,7 +1943,7 @@ window.restoreClient = async function(clientId) {
   }
   showToast(`${c.name} restored — rebuilding their Smartlead portal…`, 'success');
   try {
-    const { createSmartleadPortal } = await import('./smartlead-portal.js?v=20261208051137');
+    const { createSmartleadPortal } = await import('./smartlead-portal.js?v=20261207155233');
     const r = await createSmartleadPortal(c);
     render();
     // crm-smartlead-client writes the id onto the clients row itself, with a
@@ -1971,7 +1971,7 @@ window.restoreClient = async function(clientId) {
 window.createClientPortal = async function(clientId) {
   const c = state.clients.find(x => str(x.id) === str(clientId));
   if (!c) return;
-  const { portalEmail, createSmartleadPortal } = await import('./smartlead-portal.js?v=20261208051137');
+  const { portalEmail, createSmartleadPortal } = await import('./smartlead-portal.js?v=20261207155233');
   const email = portalEmail(c);
   if (!email) { showToast('Add a contact email for this client first', 'error'); return; }
   if (!confirm(`Create a Smartlead portal for ${c.name}?\n\nLogin: ${email}\n\nSmartlead has no way to delete a client portal, so this cannot be undone.`)) return;
@@ -2011,7 +2011,7 @@ window.orderColdCallInbox = async function(clientId, btn) {
   if (!confirm(`Buy a contact@ .info cold-calling inbox for ${c.name}?\n\n~$4 domain + $3/month mailbox. It goes live in Zapmail and SmartLead on its own over the next hour or two.`)) return;
   if (btn) { btn.disabled = true; btn.textContent = 'Ordering…'; }
   try {
-    const { createColdCallInbox } = await import('./cold-call-inbox.js?v=20261208051137');
+    const { createColdCallInbox } = await import('./cold-call-inbox.js?v=20261207155233');
     const r = await createColdCallInbox(c);
     render();
     showToast(`${r.existed ? 'Already ordered' : 'Ordered'}: ${r.email} — live in ~1–3h, then warming up`, 'success');

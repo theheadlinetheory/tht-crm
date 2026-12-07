@@ -14,23 +14,23 @@
 // days) and the same CRM delivery data (trailingWeeklyDelivery: Lead Tracker
 // cold-email meetings for PPM, pass-offs for retainer).
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261208051137';
-import { render } from './render.js?v=20261208051137';
-import { esc, escAttr, jsArg, str } from './utils.js?v=20261208051137';
-import { showToast } from './api.js?v=20261208051137';
+import { state } from './app.js?v=20261207155233';
+import { render } from './render.js?v=20261207155233';
+import { esc, escAttr, jsArg, str } from './utils.js?v=20261207155233';
+import { showToast } from './api.js?v=20261207155233';
 import {
   getPpmClients, getRetainerClients, trailingWeeklyDelivery, onboardedOnDate,
   currentWeekKey, shiftWeeks, weekLabel, weekLabelShort,
   PPM_TRAILING_TARGET, RETAINER_TRAILING_TARGET,
-} from './dashboard.js?v=20261208051137';
+} from './dashboard.js?v=20261207155233';
 import {
   proxyCall, pullBreakdowns, ownedCampaigns, parseCampaignName,
   renderPeriodToggle, renderCopyModal, categoryChips, dayStrip, agoLabel,
   SMARTLEAD_CAMPAIGN_URL,
-} from './analysis.js?v=20261208051137';
+} from './analysis.js?v=20261207155233';
 import {
   rangeLabel, fourWeekWindows, trendOf, WINDOW_WEEKS,
-} from './analysis-month-window.js?v=20261208051137';
+} from './analysis-month-window.js?v=20261207155233';
 
 // Monthly bars = the weekly bars sustained over 4 weeks, the same numbers the
 // 4-week trailing check uses: 4 booked meetings (PPM), 20 positive replies
