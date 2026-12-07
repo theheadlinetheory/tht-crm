@@ -11,13 +11,13 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20261207145026';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261207145026';
-import { supabase } from './supabase-client.js?v=20261207145026';
-import { registerActions } from './delegate.js?v=20261207145026';
-import { lookupClientInfo } from './client-info.js?v=20261207145026';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261207145026';
-import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261207145026';
+import { state } from './app.js?v=20261207152244';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261207152244';
+import { supabase } from './supabase-client.js?v=20261207152244';
+import { registerActions } from './delegate.js?v=20261207152244';
+import { lookupClientInfo } from './client-info.js?v=20261207152244';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261207152244';
+import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261207152244';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
@@ -41,7 +41,9 @@ const CALL_FIELD_DEFS = {
   call_coverage: field('Covers (service area in words)', 'Further lines print under it, e.g. a separate snow area', true),
   call_areas_avoid: field('Not in area', 'e.g. Kennesaw or anything west of Marietta', true),
   call_do_not_call: field('Do NOT call (named companies)', 'Current customers or open deals we must never call', true),
-  call_reference_note: field('Note under the properties', 'e.g. 79 accounts in total (Mike\'s list)', true),
+  call_reference_note: field('Note on the properties', 'e.g. 79 accounts in total (Mike\'s list)', true),
+  // Aidan, 2026-12-07: prospects ask "are you an approved vendor with our management company?" on calls.
+  call_approved_vendors: field('Approved vendor with (property management companies)', 'One company per line, e.g. Dorman Real Estate (residential rentals)', true),
   call_services_not: field('Not (services they don\'t do)', 'e.g. tree work over 12 ft'),
   call_get_extra: field('Extra to get before hanging up', 'One per line. A line starting like a standard item replaces it.', true),
   // Aidan/Ioannis, 2026-11-16: client caveats a caller must know, e.g. "can't take over current snow contracts,
@@ -89,6 +91,64 @@ const box = (inner, tone = {}) => `<div style="margin-bottom:16px;padding:12px;b
 const heading = (t, color = '#64748b') => `<div style="font-size:11px;font-weight:700;color:${color};text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">${t}</div>`;
 const fact = (label, value) => `<div style="font-size:13px;color:#334155;margin-bottom:4px"><b>${esc(label)}:</b> ${value}</div>`;
 
+// ─── Properties tab: three columns side by side, each scrolling on its own ───
+// Aidan, 2026-12-07: with a long property list (Woody's has 79) the note and the do-not-call list sat below the
+// scroll and got missed. Properties | Approved vendor with | Do NOT call now sit next to each other, and the bar
+// between two columns drags to widen one and shrink the other (double-click = back to default). Widths are kept
+// per browser. A narrow window gets the old stacked layout.
+const PROP_COLS_KEY = 'tht_cp_prop_cols';
+const PROP_COLS_DEFAULT = [1.4, 1, 1];
+const PROP_COL_MIN = 120;
+function propColWidths() {
+  try {
+    const w = JSON.parse(localStorage.getItem(PROP_COLS_KEY));
+    if (Array.isArray(w) && w.length === 3 && w.every(x => typeof x === 'number' && x > 0)) return w;
+  } catch { /* unreadable → default */ }
+  return PROP_COLS_DEFAULT;
+}
+function propertiesPane(cols) {
+  if (window.innerWidth < 760) return cols.join('');
+  const w = propColWidths();
+  return `<div id="cp-prop-cols" style="display:flex;align-items:stretch;height:calc(84vh - 96px);min-height:260px">`
+    + cols.map((c, i) => (i ? `<div data-cp-col-grip="${i - 1}" title="Drag to resize" style="flex:0 0 14px;cursor:col-resize;display:flex;justify-content:center;touch-action:none"><div style="width:3px;background:#e2e8f0;border-radius:2px"></div></div>` : '')
+      + `<div data-cp-col="${i}" style="flex:${w[i]} 1 0;min-width:0;overflow-y:auto;overflow-wrap:anywhere">${c}</div>`).join('')
+    + `</div>`;
+}
+function wirePropertyColumns() {
+  const host = document.getElementById('cp-prop-cols');
+  if (!host) return;
+  const cols = [...host.querySelectorAll('[data-cp-col]')];
+  const setAll = ws => cols.forEach((c, k) => { c.style.flex = `${ws[k]} 1 0`; });
+  host.querySelectorAll('[data-cp-col-grip]').forEach(grip => {
+    const i = +grip.dataset.cpColGrip;
+    grip.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const ws = cols.map(c => c.getBoundingClientRect().width); // everything in px, so the three stay in proportion
+      setAll(ws);
+      const x0 = e.clientX;
+      const move = ev => {
+        const d = Math.max(PROP_COL_MIN - ws[i], Math.min(ws[i + 1] - PROP_COL_MIN, ev.clientX - x0));
+        cols[i].style.flex = `${ws[i] + d} 1 0`;
+        cols[i + 1].style.flex = `${ws[i + 1] - d} 1 0`;
+      };
+      const up = () => {
+        grip.removeEventListener('pointermove', move);
+        grip.removeEventListener('pointerup', up);
+        grip.removeEventListener('pointercancel', up);
+        try { localStorage.setItem(PROP_COLS_KEY, JSON.stringify(cols.map(c => Math.round(c.getBoundingClientRect().width)))); } catch { /* private mode */ }
+      };
+      try { grip.setPointerCapture(e.pointerId); } catch { /* still drags while the pointer stays on the bar */ }
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', up);
+      grip.addEventListener('pointercancel', up);
+    });
+    grip.addEventListener('dblclick', () => {
+      setAll(PROP_COLS_DEFAULT);
+      try { localStorage.removeItem(PROP_COLS_KEY); } catch { /* private mode */ }
+    });
+  });
+}
+
 /**
  * The tabbed body. `parts` comes from client-panel.js: editable(field, opts), contact, map,
  * callSheetLink, serviceAreaLink, billing (the calendar has its own Calendar tab) (HTML strings or a function for editable blocks).
@@ -102,12 +162,13 @@ export function callCardHtml(cl, parts) {
   const green = { tone: { wrap: 'padding:12px;background:#f0fdf4;border-radius:8px;border:1px solid #bbf7d0', label: '#166534' } };
   const amber = { tone: { wrap: 'padding:12px;background:#fffbeb;border-radius:8px;border:1px solid #fde68a', label: '#92400e', text: '#78350f' } };
   const teal = { tone: { wrap: 'padding:12px;background:#f0fdfa;border-radius:8px;border:1px solid #99f6e4', label: '#0f766e' } };
+  const violet = { tone: { wrap: 'padding:12px;background:#f5f3ff;border-radius:8px;border:1px solid #ddd6fe', label: '#6d28d9' } };
 
   const panes = {
     important: ed('call_important_info', cl, amber) + ed('call_meets_lead', cl) + parts.contact + parts.callSheetLink, // the call sheet is where the rest of the call_* fields are edited (Client info tab removed 2026-12-05)
     map: parts.map + ed('call_shop', cl) + ed('call_coverage', cl, blue) + ed('serviceAreaCities', cl) + ed('call_areas_avoid', cl, red) + parts.serviceAreaLink,
     services: ed('services', cl, green) + ed('call_services_not', cl, red),
-    properties: ed('managedProperties', cl, teal) + ed('call_reference_note', cl) + ed('call_do_not_call', cl, red),
+    properties: propertiesPane([ed('call_reference_note', cl) + ed('managedProperties', cl, teal), ed('call_approved_vendors', cl, violet), ed('call_do_not_call', cl, red)]),
     appointments: `<div id="cp-appts"><div style="font-size:12px;color:#94a3b8">Loading appointments…</div></div>`,
     // Ioannis, 2026-11-12: the open calendar gets its own tab, with nothing else in it.
     calendar: calendarHtml(cl),
@@ -136,6 +197,7 @@ export function onCallCardOpen(clientName, { renderMap }) {
     mountCalendar(clientName, cl.calendlyUrl);
   };
   runOnShow(_tab);
+  wirePropertyColumns();
   loadAppointments(clientName);
 }
 
@@ -325,6 +387,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20261207145026').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261207152244').then(m => m.openDeal(id));
   },
 });

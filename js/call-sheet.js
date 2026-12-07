@@ -13,12 +13,12 @@
 // The call_* columns have no FIELD_MAP entry, so they live on the client
 // object under their snake_case names.
 
-import { state } from './app.js?v=20261207145026';
-import { esc, str, svgIcon } from './utils.js?v=20261207145026';
-import { isAdmin, isEmployee } from './auth.js?v=20261207145026';
-import { sbUpdateClient, showToast } from './api.js?v=20261207145026';
-import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261207145026';
-import { findClientForDeal } from './client-info.js?v=20261207145026';
+import { state } from './app.js?v=20261207152244';
+import { esc, str, svgIcon } from './utils.js?v=20261207152244';
+import { isAdmin, isEmployee } from './auth.js?v=20261207152244';
+import { sbUpdateClient, showToast } from './api.js?v=20261207152244';
+import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261207152244';
+import { findClientForDeal } from './client-info.js?v=20261207152244';
 
 // [client key, column, label, hint, rows]. rows 1 = single-line input.
 const FIELDS = [
@@ -34,6 +34,7 @@ const FIELDS = [
   ['call_property_types_want', 'call_property_types_want', 'Property types they want (Who we want)', 'e.g. HOAs · apartments · office parks', 3],
   ['call_property_types_avoid', 'call_property_types_avoid', 'Property types they don\'t want (Do NOT pitch)', 'e.g. single-family homes · one-off small jobs', 2],
   ['call_do_not_call', 'call_do_not_call', 'Do NOT call (named companies)', 'Current customers or open deals the SDR must never call (optional)', 2],
+  ['call_approved_vendors', 'call_approved_vendors', 'Approved vendor with (property management companies)', 'One company per line. Shows on the client card\'s Properties tab.', 3],
   ['managedProperties', 'managed_properties', 'Reference accounts (the client\'s own customers)', 'One per line: Name (type) | address. The first 10 print as examples; the deal card\'s Properties button shows all.', 6],
   ['call_reference_note', 'call_reference_note', 'Note under the reference accounts', 'e.g. 79 accounts in total (Mike\'s list)', 2],
   ['services', 'services', 'Services (We do)', 'One per line', 5],

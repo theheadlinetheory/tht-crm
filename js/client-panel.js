@@ -25,19 +25,19 @@
 // mid-edit. Edits save straight to Supabase (debounced) and patch the affected
 // DOM nodes in place — the panel is never wholesale re-rendered while open.
 
-import { state } from './app.js?v=20261207145026';
-import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261207145026';
-import { isAdmin, isEmployee } from './auth.js?v=20261207145026';
-import { lookupClientInfo } from './client-info.js?v=20261207145026';
-import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261207145026';
-import { registerActions } from './delegate.js?v=20261207145026';
-import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261207145026';
-import { parseProperties, areaOf, copyBtn } from './client-properties.js?v=20261207145026';
-import { renderCallSheetLink } from './call-sheet.js?v=20261207145026';
-import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261207145026';
-import { clientUnderContractHtml } from './cold-calling-tab.js?v=20261207145026';
-import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261207145026';
-import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261207145026';
+import { state } from './app.js?v=20261207152244';
+import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261207152244';
+import { isAdmin, isEmployee } from './auth.js?v=20261207152244';
+import { lookupClientInfo } from './client-info.js?v=20261207152244';
+import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261207152244';
+import { registerActions } from './delegate.js?v=20261207152244';
+import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261207152244';
+import { parseProperties, areaOf, copyBtn } from './client-properties.js?v=20261207152244';
+import { renderCallSheetLink } from './call-sheet.js?v=20261207152244';
+import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261207152244';
+import { clientUnderContractHtml } from './cold-calling-tab.js?v=20261207152244';
+import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261207152244';
+import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261207152244';
 
 const OVERLAY_ID = 'client-info-overlay';
 const MAP_KEY = 'client-panel'; // activeMapInstances key for the panel's map (no deal behind it)
@@ -300,8 +300,8 @@ export function openClientInfoPanel(clientName, mode = 'client_leads') {
   // document.body — stopping propagation here silently kills every data-action
   // inside the panel. The overlay's own `event.target === this` guard is what
   // keeps an inside click from dismissing it; stopPropagation was never needed.
-  let h = `<div id="${OVERLAY_ID}" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.45);display:flex;justify-content:center;align-items:start;padding:40px 20px;overflow-y:auto" onclick="if(event.target===this)closeClientInfoPanel()">
-    <div style="background:#fff;border-radius:12px;max-width:640px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.2);animation:fadeIn .15s ease">
+  let h = `<div id="${OVERLAY_ID}" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.45);display:flex;justify-content:center;align-items:start;padding:${coldCalling ? '24px' : '40px'} 20px;overflow-y:auto" onclick="if(event.target===this)closeClientInfoPanel()">
+    <div style="background:#fff;border-radius:12px;max-width:${coldCalling ? '960px' : '640px'};width:100%;box-shadow:0 20px 60px rgba(0,0,0,.2);animation:fadeIn .15s ease">
       <div style="padding:20px 24px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center">
         <div>
           <h2 style="margin:0;font-size:18px;color:#1e293b">${esc(clientName)}</h2>
@@ -309,7 +309,7 @@ export function openClientInfoPanel(clientName, mode = 'client_leads') {
         </div>
         <button data-action="cpClose" style="background:none;border:none;font-size:20px;color:#94a3b8;cursor:pointer">&times;</button>
       </div>
-      <div style="padding:20px 24px;max-height:70vh;overflow-y:auto">`;
+      <div style="padding:20px 24px;max-height:${coldCalling ? '84vh' : '70vh'};overflow-y:auto">`; // the call card is wider and taller (2026-12-07): its Properties tab is three columns
 
   // The Check-ins tab's brief for this client (admin-only, like the tab itself).
   if (isAdmin() && !coldCalling) {
