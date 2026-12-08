@@ -18,23 +18,23 @@
 // red count on the Hiring tab (hiring-unread.js). The detail modal, timeline
 // and follow-ups live in hiring-modal.js / hiring-activity.js.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261208071342';
-import { render } from './render.js?v=20261208071342';
-import { supabase } from './supabase-client.js?v=20261208071342';
-import { showToast } from './api.js?v=20261208071342';
-import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261208071342';
-import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261208071342';
-import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261208071342';
-import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261208071342';
-import { onHiringChange } from './hiring-unread.js?v=20261208071342';
-import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261208071342';
-import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261208071342';
-import { genderMarkHtml } from './hiring-gender.js?v=20261208071342';
-import { videoButtonHtml } from './hiring-video.js?v=20261208071342';
-import { renderHiringList } from './hiring-list.js?v=20261208071342';
-import { renderHiringStats } from './hiring-stats.js?v=20261208071342';
-import { needsReason, openReasonBox, renderReasonBox } from './hiring-reasons.js?v=20261208071342';
-import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, noShowTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261208071342';
+import { state } from './app.js?v=20261208080128';
+import { render } from './render.js?v=20261208080128';
+import { supabase } from './supabase-client.js?v=20261208080128';
+import { showToast } from './api.js?v=20261208080128';
+import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261208080128';
+import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261208080128';
+import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261208080128';
+import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261208080128';
+import { onHiringChange } from './hiring-unread.js?v=20261208080128';
+import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261208080128';
+import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261208080128';
+import { genderMarkHtml } from './hiring-gender.js?v=20261208080128';
+import { videoButtonHtml } from './hiring-video.js?v=20261208080128';
+import { renderHiringList } from './hiring-list.js?v=20261208080128';
+import { renderHiringStats } from './hiring-stats.js?v=20261208080128';
+import { needsReason, openReasonBox, renderReasonBox } from './hiring-reasons.js?v=20261208080128';
+import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, noShowTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261208080128';
 
 // Applicants want a job with us; partners are companies that hire (recruiting
 // partners who could send us candidates). Each gets its own board.
@@ -115,6 +115,34 @@ async function loadCandidates() {
   // Mid-drag, a redraw would destroy the card being held; the drop renders anyway.
   if (!state.hiringDragId) render();
 }
+
+// The Hiring tab's Sync button (Tim, 2026-12-08). It used to run the deals sync, which never
+// touches hiring_candidates, so it did visibly nothing. Now it runs hiring-intake (pulls new
+// applicants off the application sheet; never changes anyone already on the board), then
+// re-reads the board. The icon spins until both are done.
+let _syncing = false;
+export const hiringSyncing = () => _syncing;
+window.hiringSync = async () => {
+  if (_syncing) return;
+  _syncing = true;
+  render();
+  try {
+    const { data, error } = await supabase.functions.invoke('hiring-intake', { body: {} });
+    if (error || data?.ok === false) {
+      let msg = data?.error || error?.message || 'unknown error';
+      try { const b = await error?.context?.json?.(); if (b?.error) msg = b.error; } catch (_) {}
+      showToast('Could not pull from the application sheet: ' + msg, 'warning');
+    } else {
+      const n = Number(data?.added) || 0;
+      showToast(n ? `${n} new applicant${n === 1 ? '' : 's'} pulled in` : 'Up to date: no new applicants on the sheet', 'success');
+    }
+  } catch (e) {
+    showToast('Could not pull from the application sheet: ' + (e?.message || e), 'warning');
+  }
+  await loadCandidates();
+  _syncing = false;
+  render();
+};
 
 export const shortDate = (iso) => iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
 export const findCandidate = (id) => _candidates.find(c => c.id === id);

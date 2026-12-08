@@ -1,20 +1,20 @@
 // ═══════════════════════════════════════════════════════════
 // NURTURE — Two-bucket nurture pipeline (Not Now + Service Area Taken)
 // ═══════════════════════════════════════════════════════════
-import { dealIndustry, INDUSTRIES } from './deal-industry.js?v=20261208071342';
-import { state, store, pendingWrites } from './app.js?v=20261208071342';
-import { render } from './render.js?v=20261208071342';
-import { sbGetRerunQueue, sbAddToRerun, sbUpdateRerunItem, sbUpdateRerunStatus, sbUpdateDeal, sbUpdateActivity, sbArchiveDeal, sbDeleteDeal, camelToSnake, normalizeRow, invokeEdgeFunction } from './api.js?v=20261208071342';
-import { esc, getToday, fmtDate, svgIcon } from './utils.js?v=20261208071342';
-import { registerActions } from './delegate.js?v=20261208071342';
-import { statCard, filterSelect, modalWrap, modalHeader, modalFooter } from './html-helpers.js?v=20261208071342';
-import { NURTURE_NOT_NOW_SEQUENCE, ACQUISITION_STAGES, MANUAL_OUTREACH_OWNER } from './config.js?v=20261208071342';
-import { isAdmin, getOwnerNameForDeal, getOwnerColor, loadAssignableUsers } from './auth.js?v=20261208071342';
-import { dealHadDemo } from './demo-tracker.js?v=20261208071342';
-import { loadJourneys, journeyFor } from './archive-journey.js?v=20261208071342';
-import { assignReactivationSequence } from './activities.js?v=20261208071342';
-import { renderManualReactivation } from './nurture-manual.js?v=20261208071342';
-import { requestTrackerRemoval } from './tracker-removal.js?v=20261208071342';
+import { dealIndustry, INDUSTRIES } from './deal-industry.js?v=20261208080128';
+import { state, store, pendingWrites } from './app.js?v=20261208080128';
+import { render } from './render.js?v=20261208080128';
+import { sbGetRerunQueue, sbAddToRerun, sbUpdateRerunItem, sbUpdateRerunStatus, sbUpdateDeal, sbUpdateActivity, sbArchiveDeal, sbDeleteDeal, camelToSnake, normalizeRow, invokeEdgeFunction } from './api.js?v=20261208080128';
+import { esc, getToday, fmtDate, svgIcon } from './utils.js?v=20261208080128';
+import { registerActions } from './delegate.js?v=20261208080128';
+import { statCard, filterSelect, modalWrap, modalHeader, modalFooter } from './html-helpers.js?v=20261208080128';
+import { NURTURE_NOT_NOW_SEQUENCE, ACQUISITION_STAGES, MANUAL_OUTREACH_OWNER } from './config.js?v=20261208080128';
+import { isAdmin, getOwnerNameForDeal, getOwnerColor, loadAssignableUsers } from './auth.js?v=20261208080128';
+import { dealHadDemo } from './demo-tracker.js?v=20261208080128';
+import { loadJourneys, journeyFor } from './archive-journey.js?v=20261208080128';
+import { assignReactivationSequence } from './activities.js?v=20261208080128';
+import { renderManualReactivation } from './nurture-manual.js?v=20261208080128';
+import { requestTrackerRemoval } from './tracker-removal.js?v=20261208080128';
 
 // ─── Data Loading ───
 
