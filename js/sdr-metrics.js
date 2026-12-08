@@ -56,7 +56,16 @@ export function callingNow(callsByAgent, nowMs) {
     if (!todays.length) continue;
     const s = sessionsOf(todays);
     const cur = s[s.length - 1];
+    // Every campaign dialed today, most recent first, with dial count and first/last dial (Manager status, Lars 2026-12-08).
+    const byCamp = new Map();
+    for (const c of todays) {
+      const t = Date.parse(c.calledAt), k = c.campaign || '(no campaign)';
+      const g = byCamp.get(k) || { campaign: k, dials: 0, firstMs: t, lastMs: t };
+      g.dials++; g.firstMs = Math.min(g.firstMs, t); g.lastMs = Math.max(g.lastMs, t);
+      byCamp.set(k, g);
+    }
     out.push({
+      campaigns: [...byCamp.values()].sort((a, b) => b.lastMs - a.lastMs),
       agent, calling: nowMs - cur.endMs <= CALLING_NOW_MIN * MIN_MS, lastMs: cur.endMs,
       sessionStartMs: cur.startMs, sessionDials: cur.dials, lastCampaign: cur.last.campaign || '', lastKind: cur.last.kind || 'client',
     });

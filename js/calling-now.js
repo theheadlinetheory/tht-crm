@@ -3,8 +3,8 @@
 // earlier today. Built from the synced call log (every 2 min): "calling" = last dial ended within
 // CALLING_NOW_MIN (sdr-metrics callingNow). Admins see client + acquisition; Ioannis sees acquisition only.
 // ═══════════════════════════════════════════════════════════
-import { esc } from './utils.js?v=20261208095514';
-import { callingNow, CALLING_NOW_MIN } from './sdr-metrics.js?v=20261208095514';
+import { esc } from './utils.js?v=20261208095658';
+import { callingNow, CALLING_NOW_MIN } from './sdr-metrics.js?v=20261208095658';
 
 // Times show in the viewer's own time zone (the team is spread out), not Eastern.
 const clock = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -65,7 +65,9 @@ export function renderCallingFor(input, email) {
   const e = String(email || '').toLowerCase();
   const agent = input.names.get(e) || e;
   const r = rowsFor(input).find((x) => x.agent === agent || x.agent === e);
-  return chip(r || { agent, noDials: true }, input.nowMs, false);
+  const day = r && r.campaigns && r.campaigns.length
+    ? `<div class="cn-day">${r.campaigns.map((g) => `<div>${esc(g.campaign)} · ${g.dials} dial${g.dials === 1 ? '' : 's'} · ${g.firstMs === g.lastMs ? clock(g.firstMs) : `${clock(g.firstMs)} to ${clock(g.lastMs)}`}</div>`).join('')}</div>` : '';
+  return chip(r || { agent, noDials: true }, input.nowMs, false) + day;
 }
 
 /** Badge for the Cold Calling nav tab: dot coloured by the latest dial across the team (pulsing while anyone is calling),
