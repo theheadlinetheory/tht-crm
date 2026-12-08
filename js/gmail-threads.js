@@ -15,7 +15,7 @@
 
 import { state } from './app.js?v=20261208063016';
 import { esc, str, brandIcon, jsArg } from './utils.js?v=20261208063016';
-import { isAdmin, currentUser } from './auth.js?v=20261208063016';
+import { isAdmin, currentUser, hasCompanyGoogle } from './auth.js?v=20261208063016';
 import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261208063016';
 // Always refreshModal(TRUE): the no-argument form takes a targeted path that
 // only replaces #activities-container, so this section — which lives
@@ -157,6 +157,8 @@ function sectionHtml(id, deal, searchedFor) {
   } else if (st.error) {
     inner = `<div style="font-size:12px;color:#b91c1c;padding:6px 0">${esc(st.error)}</div>
       <button class="btn btn-ghost" style="font-size:10px" onclick="gmailLoad(${jsArg(id)})">Retry</button>`;
+  } else if (!cached && !hasCompanyGoogle()) {
+    return ''; // reads the caller's own company inbox: nothing to read on a personal Gmail login
   } else if (!cached) {
     return `<div style="margin-bottom:12px">
       <button class="sl-thread-btn" onclick="gmailLoad(${jsArg(id)})">

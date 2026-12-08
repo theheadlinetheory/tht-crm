@@ -24,7 +24,7 @@ import { JUSTCALL_DISPOSITIONS, applyDisposition, isCallTouchpoint } from './cal
 import { HELD, NO_SHOW, OUTCOME_PREFIX, DEMO_OUTCOME_PREFIX, markDisco, markDemo, outcomeSelect, demoOutcomeSelect } from './disco-outcome.js?v=20261208063016';
 import { thirdCallSlotToMark, thirdCallOutcomeSelect, markThirdCall } from './third-call.js?v=20261208063016';
 import { renderDealInvoiceButton } from './deal-invoice.js?v=20261208063016';
-import { isAdmin, isEmployee, isSdr, loadAssignableUsers, currentUser } from './auth.js?v=20261208063016';
+import { isAdmin, isEmployee, isSdr, loadAssignableUsers, currentUser, hasCompanyGoogle } from './auth.js?v=20261208063016';
 import { createDeal, moveDeal, deleteDeal as deleteDealFn, purgeDeal } from './deals.js?v=20261208063016';
 import { showAcquisitionRemovalPicker } from './removal-reason.js?v=20261208063016';
 import { renderNotALeadButton, isClientLead, openNotALead } from './not-a-lead.js?v=20261208063016';
@@ -2164,7 +2164,7 @@ export function renderDealModal(deal){
       <span class="act-subject">${esc(a.subject||a.type)}${timeLabel?'<span style="font-size:10px;color:'+(timeOverdue?'#ef4444':overdue?'#ef4444':'#6b7280')+';margin-left:4px;font-weight:600">by '+timeLabel+'</span>':''}</span>
       ${a.dayLabel?`<span class="act-day-label">${esc(a.dayLabel)}</span>`:''}
       ${a.dueDate?`<input type="date" class="act-date" value="${dd}" title="Change the due date" style="font-size:10px;color:${overdue?'#ef4444':dueToday?'#059669':'#9ca3af'};background:none;border:none;cursor:pointer;padding:0;width:90px" onclick="this.showPicker&&this.showPicker()" onchange="updateActivityDate('${a.id}',this.value)">`:''}
-      ${a.dueDate?`<button onclick="pushActivityToGoogleTask('${a.id}')" title="Remind me — adds this to my Google Tasks" style="background:none;border:none;cursor:pointer;padding:0 4px;color:#6b7280;display:inline-flex;align-items:center">${svgIcon('bell',12)}</button>`:''}
+      ${a.dueDate&&hasCompanyGoogle()?`<button onclick="pushActivityToGoogleTask('${a.id}')" title="Remind me — adds this to my Google Tasks" style="background:none;border:none;cursor:pointer;padding:0 4px;color:#6b7280;display:inline-flex;align-items:center">${svgIcon('bell',12)}</button>`:''}
       <button class="act-delete" onclick="deleteActivity('${a.id}')">×</button>
     </div>
     ${createdStr?'<div style="padding-left:28px;margin-top:-4px;margin-bottom:4px">'+createdStr+'</div>':''}`;

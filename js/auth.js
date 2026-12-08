@@ -15,6 +15,10 @@ export function isAdmin(){ return currentUser && currentUser.role === 'admin'; }
 // Cold Calling tab — search.js gives them no other tab.
 export function isEmployee(){ return currentUser && (currentUser.role === 'employee' || currentUser.role === 'sdr'); }
 export function isSdr(){ return currentUser && currentUser.role === 'sdr'; }
+// A company Google Workspace login. An approved personal-Gmail SDR has the same CRM access, but the features that
+// act on the caller's OWN Workspace account (their inbox's email history, their Google Tasks) can't reach a
+// personal Gmail, so those are hidden for them instead of answering "Not authorised" (Dec 2026).
+export function hasCompanyGoogle(){ return !!currentUser && String(currentUser.email||'').toLowerCase().endsWith('@theheadlinetheory.com'); }
 
 // Founders only (Lars + Aidan) — gates the CAC view (company financials,
 // including selling-labor payouts). The fulfillment cac-report edge fn

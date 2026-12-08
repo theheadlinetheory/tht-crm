@@ -873,11 +873,36 @@ export function keepPolygons(fresh, prev) {
   return fresh;
 }
 let _lightClientsRead = false;
+let _lightCols = null; // from client_light_columns(); '' = not available (migration not applied)
+async function clientsWithCachedMaps() {
+  if (_lightCols === null) {
+    const { data, error } = await supabase.rpc('client_light_columns');
+    _lightCols = (!error && Array.isArray(data) && data.includes('service_area_version')) ? data.join(',') : '';
+  }
+  if (!_lightCols) return null;
+  try {
+    const rows = await selectAllPages(() => supabase.rpc('clients_visible').select(_lightCols).order('id'));
+    const { attachMaps } = await import('./map-cache.js?v=20261208063016');
+    return await attachMaps(rows, async (ids) => {
+      const { data, error } = await supabase.rpc('clients_visible')
+        .select('id,service_area_version,service_area_polygons,service_area_variants').in('id', ids);
+      if (error) throw error;
+      return data || [];
+    });
+  } catch (e) {
+    console.warn('Cached-map clients read failed, reading in full:', e);
+    _lightCols = null; // a renamed column: ask again next time
+    return null;
+  }
+}
 export const sbGetClients = (opts = {}) => sbCall(async () => {
   // Through clients_visible(): SDRs get money/secret columns as NULL, and direct selects of those columns are
   // revoked (audit A2#12, Tim, 2026-11-13; migration 20261113000290). Same rows, paging and order as before.
   _lightClientsRead = false;
   try {
+    // Maps from the browser cache once the DB stamps map versions (migration 20261208010000_client_map_version).
+    const cached = await clientsWithCachedMaps();
+    if (cached) return cached;
     if (opts.light && _clientCols && Date.now() - _lastFullClientsAt < 30 * 60000) {
       try {
         const rows = await selectAllPages(() => supabase.rpc('clients_visible').select(_clientCols).order('id'));
