@@ -66,4 +66,14 @@ test('list feedback: shares of each list\'s dials', () => {
   assert.equal(l2.warm, 0.25);
 });
 
+test('list feedback: a desk DQ still counts under the reason the rep picked', () => {
+  const [l] = listFeedback([
+    { campaign_name: 'L', phone10: '1', outcome: 'acq_desk_dq', disposition: 'Install/hardscape/construction only' },
+    { campaign_name: 'L', phone10: '2', outcome: 'acq_desk_dq', disposition: 'Desk DQ' },
+  ]);
+  assert.equal(l.deskDq, 1);
+  assert.equal(l.dq.install, 0.5);
+  assert.equal(l.dq.wrongTrade, 0);
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

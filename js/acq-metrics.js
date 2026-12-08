@@ -37,6 +37,12 @@ const WARM = new Set(['acq_callback', 'acq_disco', 'acq_demo']);
 
 export const isConnect = (outcome) => !NOT_CONNECTED.has(outcome);
 
+/** Disposition text -> outcome code. A desk DQ keeps the rep's reason in its disposition (install-only and
+ *  wrong-trade picked on a call nobody answered become desk DQs: backend acquisition.ts SITE_DQ). */
+const OUTCOME_OF_LABEL = new Map(Object.entries(ACQ_OUTCOME_LABELS).map(([code, label]) => [label.toLowerCase(), code]));
+/** Why the company was wrong: the outcome, or for a desk DQ the reason the rep picked. */
+const reasonOf = (r) => (r.outcome === 'acq_desk_dq' && OUTCOME_OF_LABEL.get(String(r.disposition || '').trim().toLowerCase())) || r.outcome;
+
 const ratio = (a, b) => (b ? a / b : 0);
 const countOf = (rows, pred) => rows.filter((r) => pred(r.outcome)).length;
 /** "Roche Landscaping (1/2)" and "roche landscaping" are one company. */
@@ -74,6 +80,7 @@ export function acqOutcomes(rows) {
 export function listFeedback(rows) {
   return [...groupBy(rows, (r) => r.campaign_name || '(no list)')].map(([list, xs]) => {
     const share = (pred) => ratio(countOf(xs, pred), xs.length);
+    const reasonShare = (code) => ratio(xs.filter((r) => reasonOf(r) === code).length, xs.length);
     return {
       list, dials: xs.length,
       companies: new Set(xs.map((r) => r.company || r.phone10)).size,
@@ -82,10 +89,10 @@ export function listFeedback(rows) {
       wrongPerson: share((o) => o === 'acq_wrong_person'),
       deskDq: share((o) => o === 'acq_desk_dq'),
       dq: {
-        residential: share((o) => o === 'acq_dq_residential'),
-        install: share((o) => o === 'acq_dq_install'),
-        tooSmall: share((o) => o === 'acq_dq_too_small'),
-        wrongTrade: share((o) => o === 'acq_dq_wrong_trade'),
+        residential: reasonShare('acq_dq_residential'),
+        install: reasonShare('acq_dq_install'),
+        tooSmall: reasonShare('acq_dq_too_small'),
+        wrongTrade: reasonShare('acq_dq_wrong_trade'),
       },
       notInterested: share((o) => NOT_INTERESTED.has(o)),
       warm: share((o) => WARM.has(o)),

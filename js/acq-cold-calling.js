@@ -5,18 +5,18 @@
 // dialer time, sdr_time_daily) and the day's sessions. Math: acq-metrics.js, sdr-time.js, sdr-metrics.js.
 // Spec: docs/superpowers/specs/2026-12-02-acquisition-cold-calling-visibility-design.md
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261208063844';
-import { render } from './render.js?v=20261208063844';
-import { supabase } from './supabase-client.js?v=20261208063844';
-import { esc } from './utils.js?v=20261208063844';
-import { isAdmin } from './auth.js?v=20261208063844';
-import { registerActions } from './delegate.js?v=20261208063844';
-import { selectAllPages } from './paging.js?v=20261208063844';
-import { etDay, sessionsOf } from './sdr-metrics.js?v=20261208063844';
-import { timeForDay } from './sdr-time.js?v=20261208063844';
-import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261208063844';
-import { renderTimeline } from './sdr-timeline.js?v=20261208063844';
-import { section, th, td } from './cold-calling-tab.js?v=20261208063844';
+import { state } from './app.js?v=20261207173322';
+import { render } from './render.js?v=20261207173322';
+import { supabase } from './supabase-client.js?v=20261207173322';
+import { esc } from './utils.js?v=20261207173322';
+import { isAdmin } from './auth.js?v=20261207173322';
+import { registerActions } from './delegate.js?v=20261207173322';
+import { selectAllPages } from './paging.js?v=20261207173322';
+import { etDay, sessionsOf } from './sdr-metrics.js?v=20261207173322';
+import { timeForDay } from './sdr-time.js?v=20261207173322';
+import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261207173322';
+import { renderTimeline } from './sdr-timeline.js?v=20261207173322';
+import { section, th, td } from './cold-calling-tab.js?v=20261207173322';
 
 const LOOKBACK_DAYS = 365;
 const POLL_MS = 60000;
@@ -36,7 +36,7 @@ async function load() {
   try {
     const since = new Date(Date.now() - LOOKBACK_DAYS * 864e5).toISOString().slice(0, 10);
     const [calls, time, profiles] = await Promise.all([
-      selectAllPages(() => supabase.from('acq_cold_calls').select('call_id,campaign_name,company,phone10,agent_email,called_at,call_date,duration_sec,outcome')
+      selectAllPages(() => supabase.from('acq_cold_calls').select('call_id,campaign_name,company,phone10,agent_email,called_at,call_date,duration_sec,outcome,disposition')
         .gte('call_date', since).order('call_id', { ascending: true })),
       selectAllPages(() => supabase.from('sdr_time_daily').select('*').eq('kind', 'acquisition').gte('day', since).order('day', { ascending: true })),
       supabase.from('profiles').select('email,name'),
@@ -146,7 +146,7 @@ function listFeedbackHtml(rows) {
   if (!lists.length) return '<div style="font-size:12px;color:#94a3b8">No dials.</div>';
   return table(['List', 'Dials', 'Companies', 'Bad #', 'Gatekeeper', 'Wrong person', 'Desk DQ', 'Residential', 'Install only', 'Too small', 'Wrong trade', 'Not interested', 'Warm'],
     lists.map((l) => `<tr><td style="${td}"><b>${esc(l.list)}</b></td>${num(l.dials)}${num(l.companies)}${num(pctTxt(l.badNumber))}${num(pctTxt(l.gatekeeper))}${num(pctTxt(l.wrongPerson))}${num(pctTxt(l.deskDq))}${num(pctTxt(l.dq.residential))}${num(pctTxt(l.dq.install))}${num(pctTxt(l.dq.tooSmall))}${num(pctTxt(l.dq.wrongTrade))}${num(pctTxt(l.notInterested))}${num(pctTxt(l.warm))}</tr>`).join(''))
-    + '<div style="font-size:11px;color:#94a3b8;margin-top:6px">Shares of each list\'s dials. Warm = call back + disco + demo. High bad-number, gatekeeper or DQ shares say the list needs work.</div>';
+    + '<div style="font-size:11px;color:#94a3b8;margin-top:6px">Shares of each list\'s dials. Desk DQ = ruled out from the website before anyone answered; the DQ reason columns count those too. Warm = call back + disco + demo. High bad-number, gatekeeper or DQ shares say the list needs work.</div>';
 }
 
 function timeHtml(times) {
