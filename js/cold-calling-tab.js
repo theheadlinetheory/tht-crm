@@ -1571,6 +1571,9 @@ registerActions({
         cc.syncNote = `${out.synced} dials pulled${made ? `, ${made} new card${made === 1 ? '' : 's'}` : ''}`;
       }
       await Promise.all([loadAll(), reloadAcqData()]); // client calls + the Acquisition tab's own data
+      // The cards too: the sync can create one ("1 new card") that this tab otherwise saw only at the next 2-minute sync.
+      const { initialSync } = await import('./api.js?v=20261207155233');
+      await initialSync(false);
     } catch (e) {
       cc.syncNote = 'Refresh failed: ' + e.message; cc.syncFailed = true;
     } finally {

@@ -237,6 +237,7 @@ export function closeDealModal(){
   state.sopSeq=null;
   flushRealtimeQueue();
   render();
+  import('./api.js?v=20261207155233').then(m => m.catchUpSync()).catch(() => {});
 }
 
 // Shared acquisition call picker — routes a deal to a chosen person's Calendly.
@@ -500,10 +501,28 @@ function startCardWatch(dealId){
       const { apply, advance }=liveUpdate(state.selectedDeal, incoming, dirty, casBase.get(id)||{});
       for(const [k,v] of Object.entries(apply)) setCardField(id, k, v);
       if(advance && raw.updated_at) casSeen.set(id, raw.updated_at);
+      if(Object.keys(apply).some(k=>CARD_REDRAW_FIELDS.has(k) && !document.getElementById('deal-'+k))) redrawCardWhenIdle(id);
     });
   }catch(e){ console.warn('Open-card live updates unavailable:', e); }
 }
 function stopCardWatch(){ if(stopWatch){ stopWatch(); stopWatch=null; } }
+// Server-written fields with no input of their own (the pass-off drafts, the booking, the pushed/sent marks): the
+// watcher updated the data but nothing redrew the card, so a draft that generate-passoff saved after the browser had
+// given up stayed invisible until the card was reopened (Marcell, 2026-12-03). Redraw once the rep isn't typing and
+// no save or pass-off request is running.
+const CARD_REDRAW_FIELDS=new Set(['passoffInstructions','passoffLeadMessage','passoffSentAt','bookedDate','bookedTime',
+  'bookedTimezone','stage','pushedToClientSheet','pushedToTracker','pushedToGhl','forwardedAt','callPoints']);
+let _redrawTimer=null;
+function redrawCardWhenIdle(id, tries=0){
+  clearTimeout(_redrawTimer);
+  _redrawTimer=setTimeout(()=>{
+    if(!state.selectedDeal || String(state.selectedDeal.id)!==String(id)) return;
+    const a=document.activeElement, typing=a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+    const busy=typing || pendingWrites.value>0 || (window.__crmBusy>0) || document.querySelector('.calendly-overlay,.calendly-popup');
+    if(busy){ if(tries<120) redrawCardWhenIdle(id, tries+1); return; }
+    refreshModal(true);
+  }, 500);
+}
 
 const dealSaveQueue=createDealSaveQueue({
   save:(dealId, fields)=>{
@@ -1556,7 +1575,7 @@ export function renderDealModal(deal){
   p.contacts=h;
   h=`          <div class="form-group">
             <label>Pipeline</label>
-            <select id="deal-pipeline" onchange="changeDealPipeline(this.value)">
+            <select id="deal-pipeline" onchange="changeDealPipeline(this.value)" ${isSdr()?'disabled title="Only a manager can move a card out of Cold Calling"':''}>
               <option value="Acquisition" ${deal.pipeline==='Acquisition'?'selected':''}>Acquisition</option>
               <option value="Client" ${deal.pipeline==='Client'?'selected':''}>Client Leads</option>
               <option value="Nurture" ${deal.pipeline==='Nurture'?'selected':''}>Long Term Nurture</option>
@@ -2235,7 +2254,9 @@ export function renderNewDealModal(stages){
             return`<div class="form-group"><label>${label}</label><input id="new-${k}"></div>`;
           }).join("")}
           ${isAdmin()?`<div class="form-group"><label>Deal Value ($)</label><input id="new-value" type="number" value="${defVal}"></div>`:''}
-          ${state.pipeline!=="client"?`<div class="form-group form-span2">
+          ${isSdr()?`<select id="new-leadSource" style="display:none"><option value="cold_call" selected>Cold call</option></select>`
+            // An SDR can only hold cold-call cards (RLS): any other channel failed the insert and left a ghost card.
+          :state.pipeline!=="client"?`<div class="form-group form-span2">
             <label>Channel — where did this lead come from? *</label>
             <select id="new-leadSource">
               <option value="">Pick one</option>

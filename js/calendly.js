@@ -245,7 +245,12 @@ export function applyBookedDateTime(dealId, deal, bookedDate, bookedTime, client
   // Save deal fields
   deal.bookedFor=clientName||'';
   pendingWrites.value++;
-  sbUpdateDeal(dealId, camelToSnake({bookedDate,bookedTime,bookedFor:deal.bookedFor,bookedTimezone:deal.bookedTimezone,lastUpdated:deal.lastUpdated})).catch(e=>console.error('Update deal failed:',e)).finally(()=>{pendingWrites.value--;});
+  // A failed save used to go to the console only: the card showed the time, the next sync wiped it, and the client
+  // sheet got a blank booked time (Dec 2026). Say so, so the rep re-enters it.
+  sbUpdateDeal(dealId, camelToSnake({bookedDate,bookedTime,bookedFor:deal.bookedFor,bookedTimezone:deal.bookedTimezone,lastUpdated:deal.lastUpdated})).catch(e=>{
+    console.error('Update deal failed:',e);
+    showToast('The meeting date & time did NOT save on the card. Re-enter them in the Booked Date / Time fields before passing off.','error');
+  }).finally(()=>{pendingWrites.value--;});
   if(window.fillPassoffAppointment) window.fillPassoffAppointment(dealId, deal); // [APPOINTMENT TIME] in a draft made before the booking
   if(state.selectedDeal && state.selectedDeal.id===dealId) refreshModal(true);
   else render();

@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════
 import { REPLY_CHECK_INTERVAL, SYNC_INTERVAL } from './config.js?v=20261207155233';
 import { render } from './render.js?v=20261207155233';
-import { syncFromSheet, pollReplyStatus, initialSync, subscribeRealtime, flushRealtimeQueue } from './api.js?v=20261207155233';
+import { syncFromSheet, pollReplyStatus, initialSync, subscribeRealtime, flushRealtimeQueue, msSinceLastSync } from './api.js?v=20261207155233';
 import { isAdmin, isEmployee, loadCampaignAssignments, listenCampaignAssignments, setupAuthListener } from './auth.js?v=20261207155233';
 import { initJustCallDialer } from './dialer.js?v=20261207155233';
 import './email.js?v=20261207155233';
@@ -73,7 +73,9 @@ export async function initApp(){
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) {
         flushRealtimeQueue();
-        initialSync(false);
+        // Reps flip between JustCall and the CRM all day; each flip re-read every table (Dec 2026). Realtime keeps
+        // the tab current meanwhile, so re-read only after a real absence (sleep, a long call).
+        if (msSinceLastSync() > 60000) initialSync(false);
       }
     });
     if(isAdmin()||isEmployee()){

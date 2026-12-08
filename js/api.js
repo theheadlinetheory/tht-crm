@@ -449,18 +449,28 @@ export function camelToSnake(obj) {
 
 // ─── Supabase Initial Sync & Realtime ───
 
+// When the last full sync finished, and whether one was skipped because a card was open: closing the card
+// runs the skipped one at once instead of up to 2 minutes later (rep "ghosts", Dec 2026).
+let _lastSyncAt = 0;
+let _syncMissed = false;
+export const msSinceLastSync = () => Date.now() - _lastSyncAt;
+export function catchUpSync() {
+  if (!_syncMissed) return;
+  _syncMissed = false;
+  initialSync(false);
+}
 export async function initialSync(isStartup) {
   // Sync guards — skip if writes are in-flight or modal is open (except on first load)
   if (!isStartup) {
-    if (state.selectedDeal || state.showNew || state.showAddClient) return;
-    if (pendingWrites.value > 0) return;
+    if (state.selectedDeal || state.showNew || state.showAddClient || pendingWrites.value > 0) { _syncMissed = true; return; }
   }
+  _syncMissed = false;
   const syncStartedAt = Date.now();
   try {
     state.syncing = true;
     if (isStartup || !selfManagedTabActive()) render(); // background sync must not rebuild the weekly tab
     const [deals, activities, clients, appointments, trackerEntries, demoEntries, passOffs, savedSettings] = await Promise.all([
-      sbGetDeals(), sbGetActivities(), sbGetClients(), sbGetAppointments(), sbGetTrackerEntries(), sbGetDemoEntries(), sbGetPassOffs(), sbLoadSettings()
+      sbGetDeals(), sbGetActivities(), sbGetClients({ light: !isStartup }), sbGetAppointments(), sbGetTrackerEntries(), sbGetDemoEntries(), sbGetPassOffs(), sbLoadSettings()
     ]);
     // Guard: if background sync returns drastically fewer deals, keep old data
     if (!isStartup && state.deals.length > 10 && (!deals || deals.length < state.deals.length * 0.5)) {
@@ -485,7 +495,8 @@ export async function initialSync(isStartup) {
       return false;
     });
     state.activities = [...freshActivities, ...preserved];
-    state.clients = clients.map(normalizeRow);
+    state.clients = keepPolygons(clients.map(normalizeRow), state.clients);
+    _lastSyncAt = Date.now();
     // Cache isAdmin for use in synchronous realtime handler
     if (!_cachedIsAdmin) {
       const { isAdmin: _isAdmin } = await import('./auth.js?v=20261207155233');
@@ -660,7 +671,13 @@ export async function subscribeRealtime() {
   const mine = supabase.getChannels().filter(ch => _realtimeId > 0 && String(ch.topic || '').endsWith(prevSuffix));
   await Promise.all(mine.map(ch => supabase.removeChannel(ch)));
   const rid = ++_realtimeId;
-  const onStatus = (status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') scheduleResubscribe(); };
+  // CLOSED too: the server closes a channel when its token expires (laptop sleep) or a node restarts, and nothing
+  // reopened it, so live updates stopped for the rest of the session. Only the current set counts: removing the
+  // previous set on resubscribe also reports CLOSED (Dec 2026).
+  const onStatus = (status) => {
+    if (rid !== _realtimeId) return;
+    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') scheduleResubscribe();
+  };
   // Only the first four reconnect on error, as before.
   const watch = (name, table, reconnect) => supabase.channel(`${name}-${rid}`)
     .on('postgres_changes', { event: '*', schema: 'public', table }, payload => onRealtime(table, payload))
@@ -734,6 +751,11 @@ function applyRealtimeEvent(table, payload) {
       // keep pointing at the live row instead of an orphaned copy (Tim, 2026-11-12).
       // mergeRealtimeUpdate(list[idx], newRow) runs inside applyRealtimeUpdate.
       applyRealtimeUpdate(list[idx], newRow, table === 'deals' ? pendingDealFields[String(newRow.id)] : null);
+    } else if (table === 'deals') {
+      // A card we don't hold yet just became visible to us. cold-call-sync creates a booked card with no owner and
+      // stamps the rep a moment later, so RLS hid the INSERT from the rep and only this UPDATE arrives: it used to
+      // be dropped and the card showed up only on the next full sync (Marcell, 2026-12-03).
+      list.push(newRow);
     }
   } else if (eventType === 'DELETE' && oldRow) {
     // Another user's delete applies too — this used to accept only deletes we made ourselves,
@@ -834,11 +856,42 @@ export const sbDeleteInteraction = (id) => sbCall(async () => {
 }, { label: 'Delete interaction' });
 
 // Clients
-export const sbGetClients = () => sbCall(async () => {
+// Service-area polygons are 99% of the clients payload (16 MB of JSON for staff, 5 MB for an SDR, Dec 2026), and
+// every tab re-read them every 2 minutes and on every tab switch: the database timed out under it and reps' tabs
+// went stale. Background syncs read every other column and keep the polygons loaded at startup (keepPolygons);
+// a page load, or the editor that draws one, still gets them.
+const HEAVY_CLIENT_COLS = new Set(['service_area_polygons', 'service_area_variants']);
+let _clientCols = null; // column list learned from the startup (full) read
+let _lastFullClientsAt = 0; // a full read every 30 minutes still picks up a polygon someone else redrew
+export function keepPolygons(fresh, prev) {
+  if (!_lightClientsRead) return fresh;
+  const old = new Map((prev || []).map(c => [String(c.id), c]));
+  for (const c of fresh) {
+    const o = old.get(String(c.id));
+    if (o) { c.serviceAreaPolygons = o.serviceAreaPolygons; c.serviceAreaVariants = o.serviceAreaVariants; }
+  }
+  return fresh;
+}
+let _lightClientsRead = false;
+export const sbGetClients = (opts = {}) => sbCall(async () => {
   // Through clients_visible(): SDRs get money/secret columns as NULL, and direct selects of those columns are
   // revoked (audit A2#12, Tim, 2026-11-13; migration 20261113000290). Same rows, paging and order as before.
+  _lightClientsRead = false;
   try {
-    return await selectAllPages(() => supabase.rpc('clients_visible').select('*').order('id'));
+    if (opts.light && _clientCols && Date.now() - _lastFullClientsAt < 30 * 60000) {
+      try {
+        const rows = await selectAllPages(() => supabase.rpc('clients_visible').select(_clientCols).order('id'));
+        _lightClientsRead = true;
+        return rows;
+      } catch (e) {
+        console.warn('Light clients read failed, reading in full:', e);
+        _clientCols = null; // a renamed/dropped column: relearn from a full read
+      }
+    }
+    const rows = await selectAllPages(() => supabase.rpc('clients_visible').select('*').order('id'));
+    if (rows.length) _clientCols = Object.keys(rows[0]).filter(k => !HEAVY_CLIENT_COLS.has(k)).join(',');
+    _lastFullClientsAt = Date.now();
+    return rows;
   } catch (e) {
     // Until migration 20261113000290 is applied the RPC doesn't exist (PGRST202) — read the table as before.
     if (!/clients_visible|PGRST202|Could not find the function/i.test(String(e && (e.message || e.code) || e))) throw e;
@@ -1014,7 +1067,16 @@ export async function sbGetTrackerEntry(id) {
 export const sbCreateTrackerEntry = (fields) => sbCall(async () => {
   // The insert can't read the money columns back directly any more; re-read the row through tracker_visible().
   const { data, error } = await supabase.from('lead_tracker').insert(fields).select('id').single();
-  if (error) throw error;
+  if (error) {
+    // One row per deal (unique deal_id). The row is already there when an earlier try landed but its answer was
+    // lost, or the archive after it failed: every retry hit "duplicate key" in an alert and the card stayed stuck
+    // (Dec 2026). Carry on with the row that exists.
+    if (error.code === '23505' && fields.deal_id) {
+      const { data: have } = await supabase.from('lead_tracker').select('id').eq('deal_id', fields.deal_id).maybeSingle();
+      if (have) return (await sbGetTrackerEntry(have.id)) || { ...fields, id: have.id };
+    }
+    throw error;
+  }
   return (await sbGetTrackerEntry(data.id)) || { ...fields, id: data.id };
 }, { label: 'Create tracker entry' });
 
