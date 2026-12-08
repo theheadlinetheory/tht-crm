@@ -71,7 +71,11 @@ let healthData = {}; // keyed by number string, e.g. '+17372997832'
 /* ── Data Loading ──────────────────────────────────────────── */
 
 export async function loadNumberHealth() {
+  // Through number_health_pool(): SDRs can't read the table (sdr_lockout), so their dialer had an empty pool and
+  // never picked a local number (Dec 2026). The table read stays as the fallback until the function exists.
   const rows = await sbCall(async () => {
+    const viaRpc = await supabase.rpc('number_health_pool');
+    if (!viaRpc.error) return viaRpc.data;
     const { data, error } = await supabase
       .from('number_health')
       .select('*');
@@ -151,33 +155,31 @@ export function getHealthyNumber(region) {
 export async function recordCallOutcome(number, wasAnswered) {
   const entry = healthData[number];
   if (!entry) return;
+  // wasAnswered === null: JustCall gave no definite result. It used to count as unanswered, which is how every
+  // number reached 20 calls / 0 answered and was switched off in July 2026. Only definite results count now.
+  if (wasAnswered !== true && wasAnswered !== false) return;
 
-  entry.total_calls = (entry.total_calls || 0) + 1;
-  if (wasAnswered) entry.answered = (entry.answered || 0) + 1;
-  entry.last_used = new Date().toISOString();
-
-  // Auto-disable check
-  if (
-    entry.total_calls >= MIN_CALLS_FOR_DISABLE &&
-    entry.answered / entry.total_calls < ANSWER_THRESHOLD
-  ) {
-    entry.disabled = true;
-    entry.disabled_at = new Date().toISOString();
+  // Quiet on failure: a missed count is not worth an error toast in the middle of a rep's call.
+  try {
+    const { data, error } = await supabase.rpc('record_number_outcome', { p_number: number, p_answered: wasAnswered });
+    if (!error) {
+      const row = Array.isArray(data) ? data[0] : data;
+      if (row) Object.assign(entry, row);
+      return;
+    }
+    // Function not deployed yet (PGRST202): the old direct write, which only staff logins are allowed to make.
+    if (error.code !== 'PGRST202') throw error;
+    const total = (entry.total_calls || 0) + 1;
+    const answered = (entry.answered || 0) + (wasAnswered ? 1 : 0);
+    const off = total >= MIN_CALLS_FOR_DISABLE && answered / total < ANSWER_THRESHOLD;
+    const patch = { total_calls: total, answered, last_used: new Date().toISOString() };
+    if (off && !entry.disabled) Object.assign(patch, { disabled: true, disabled_at: new Date().toISOString() });
+    const res = await supabase.from('number_health').update(patch).eq('number', number);
+    if (res.error) throw res.error;
+    Object.assign(entry, patch);
+  } catch (e) {
+    console.warn('Record call outcome failed:', e?.message || e);
   }
-
-  await sbCall(async () => {
-    const { error } = await supabase
-      .from('number_health')
-      .update({
-        total_calls: entry.total_calls,
-        answered: entry.answered,
-        last_used: entry.last_used,
-        disabled: entry.disabled,
-        disabled_at: entry.disabled_at,
-      })
-      .eq('number', number);
-    if (error) throw error;
-  }, { label: 'Record call outcome' });
 }
 
 /* ── Toggle Disabled ───────────────────────────────────────── */

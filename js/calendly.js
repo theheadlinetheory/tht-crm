@@ -217,10 +217,12 @@ window.addEventListener('message',function(e){
       }
     }
     calendlyBookingDealId=null;
-    // Calendly leaves its popup open on the confirmation screen until someone finds
-    // its X — close it ourselves so the booking never looks stuck.
-    showToast('Meeting booked — closing Calendly…','success');
-    setTimeout(()=>{try{window.Calendly&&window.Calendly.closePopupWidget();}catch(ex){}},2000);
+    // With the time known, close Calendly's popup ourselves so the booking never looks stuck. Without it, the
+    // confirm panel closes it once the rep has copied the time off Calendly's confirmation screen (Dec 2026).
+    if(startTime || !document.getElementById('cal-time-confirm-overlay')){
+      showToast('Meeting booked — closing Calendly…','success');
+      setTimeout(()=>{try{window.Calendly&&window.Calendly.closePopupWidget();}catch(ex){}},2000);
+    }
   }
 });
 
@@ -322,36 +324,77 @@ export function doSaveManualAppt(clientName){
   document.getElementById('manual-appt-overlay')?.remove();
 }
 
+// Calendly's in-page "event_scheduled" message carries only links, never the meeting time, and reading it from the
+// client's own Calendly would need their API token, so the rep confirms it here. Rebuilt Dec 2026 (Marcell's
+// screenshot): it used to be a dimmed full-screen modal over a Calendly popup the CRM closed 2 seconds after
+// booking, so the confirmation screen showing the real time was gone and the rep retyped it from memory into a
+// 24-hour picker, with no way out but a reload (which lost the booking from the card). Now:
+//   - a panel docked top-left, no dimming: Calendly's confirmation stays readable beside it
+//   - Calendly is closed only after Confirm & Save or "Enter it later"
+//   - 12-hour Hour / Minute / AM-PM pickers on the client's clock, with a read-back line before saving
+//   - "Enter it later" leaves the card unbooked and says so
 export function showCalendlyTimeConfirm(dealId, deal, clientName, ianaTz){
-  const overlay=document.createElement('div');
-  overlay.id='cal-time-confirm-overlay';
-  overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:100000;display:flex;align-items:center;justify-content:center';
-  const tzLabel=ianaTz?` (${clientName} time)`:'';
-  overlay.innerHTML=`<div style="background:#fff;border-radius:12px;width:380px;max-width:90vw;box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden" onclick="event.stopPropagation()">
-    <div style="padding:16px 20px;background:#f5f3ff;border-bottom:1px solid #e5e7eb">
-      <div style="font-size:15px;font-weight:700;color:#5b21b6">Meeting Booked!</div>
-      <div style="font-size:12px;color:#6b7280;margin-top:4px">Confirm the appointment date & time${esc(tzLabel)}</div>
+  document.getElementById('cal-time-confirm-overlay')?.remove();
+  const panel=document.createElement('div');
+  panel.id='cal-time-confirm-overlay';
+  panel.style.cssText='position:fixed;top:16px;left:16px;z-index:2147483000;width:340px;max-width:92vw;background:#fff;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.35);overflow:hidden;font-family:var(--font)';
+  const tzName=ianaTz?(()=>{ try{ return new Intl.DateTimeFormat('en-US',{timeZone:ianaTz,timeZoneName:'short'}).formatToParts(new Date()).find(p=>p.type==='timeZoneName')?.value||ianaTz; }catch{ return ianaTz; } })():'';
+  const whose=clientName?`${esc(clientName)}'s time${tzName?' ('+esc(tzName)+')':''}`:'the client\'s time';
+  const sel='padding:8px 6px;border:1px solid #d1d5db;border-radius:6px;font-size:15px;font-family:var(--font);background:#fff';
+  const hours=['<option value="">Hour</option>',...Array.from({length:12},(_,i)=>i+1).map(h=>`<option value="${h}">${h}</option>`)].join('');
+  const mins=['<option value="">Min</option>',...Array.from({length:12},(_,i)=>String(i*5).padStart(2,'0')).map(m=>`<option value="${m}">${m}</option>`)].join('');
+  panel.innerHTML=`<div style="padding:14px 18px;background:#f5f3ff;border-bottom:1px solid #e5e7eb">
+      <div style="font-size:15px;font-weight:700;color:#5b21b6">Meeting booked! Copy the time from Calendly</div>
+      <div style="font-size:12px;color:#6b7280;margin-top:4px">Read it off Calendly's confirmation screen (left open for you). Enter it in <b>${whose}</b>.</div>
     </div>
-    <div style="padding:20px">
-      <div style="margin-bottom:12px">
-        <label style="font-size:12px;font-weight:600;color:#374151;display:block;margin-bottom:4px">Date</label>
-        <input type="date" id="cal-confirm-date" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:14px;font-family:var(--font)">
+    <div style="padding:16px 18px">
+      <label style="font-size:12px;font-weight:600;color:#374151;display:block;margin-bottom:4px">Date</label>
+      <input type="date" id="cal-confirm-date" style="width:100%;box-sizing:border-box;${sel};margin-bottom:12px">
+      <label style="font-size:12px;font-weight:600;color:#374151;display:block;margin-bottom:4px">Time</label>
+      <div style="display:flex;gap:6px;margin-bottom:10px">
+        <select id="cal-confirm-h" style="flex:1;${sel}">${hours}</select>
+        <select id="cal-confirm-m" style="flex:1;${sel}">${mins}</select>
+        <select id="cal-confirm-ap" style="flex:1;${sel}"><option value="">AM/PM</option><option>AM</option><option>PM</option></select>
       </div>
-      <div style="margin-bottom:16px">
-        <label style="font-size:12px;font-weight:600;color:#374151;display:block;margin-bottom:4px">Time</label>
-        <input type="time" id="cal-confirm-time" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:14px;font-family:var(--font)">
-      </div>
+      <div id="cal-confirm-readback" style="font-size:13px;min-height:18px;margin-bottom:12px;color:#6b7280">Pick the date and time.</div>
       <button id="cal-confirm-save-btn" style="width:100%;padding:10px;background:#7c3aed;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;font-family:var(--font)">Confirm & Save</button>
-    </div>
-  </div>`;
-  document.body.appendChild(overlay);
-  document.getElementById('cal-confirm-save-btn').onclick=function(){
-    const bd=document.getElementById('cal-confirm-date').value;
-    const bt=document.getElementById('cal-confirm-time').value;
-    if(!bd){alert('Please select the appointment date.');return;}
-    if(!bt){alert('Please select the appointment time.');return;}
-    overlay.remove();
-    applyBookedDateTime(dealId, deal, bd, bt, clientName, ianaTz, '');
+      <button id="cal-confirm-later-btn" style="width:100%;margin-top:8px;padding:7px;background:none;color:#6b7280;border:1px solid #e5e7eb;border-radius:8px;font-size:12px;cursor:pointer;font-family:var(--font)">Enter it later on the card</button>
+    </div>`;
+  document.body.appendChild(panel);
+  const $=id=>document.getElementById(id);
+  const value=()=>{
+    const d=$('cal-confirm-date').value, h=$('cal-confirm-h').value, m=$('cal-confirm-m').value, ap=$('cal-confirm-ap').value;
+    if(!d||!h||!m||!ap) return null;
+    let hh=Number(h)%12; if(ap==='PM') hh+=12;
+    return { date:d, time:`${String(hh).padStart(2,'0')}:${m}`, label:`${new Date(d+'T12:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})} at ${h}:${m} ${ap}` };
+  };
+  const warnOf=(v)=>{
+    const days=Math.round((new Date(v.date+'T12:00')-new Date(getToday()+'T12:00'))/864e5);
+    if(days<0) return 'That date is in the past. Check it against Calendly.';
+    if(days>45) return `That's ${days} days away. Check the month and year.`;
+    const hr=Number(v.time.slice(0,2));
+    if(hr<7||hr>=19) return 'That time is outside normal business hours. Check AM/PM.';
+    return '';
+  };
+  const readback=()=>{
+    const v=value(), el=$('cal-confirm-readback');
+    if(!v){ el.style.color='#6b7280'; el.textContent='Pick the date and time.'; return; }
+    const w=warnOf(v);
+    el.style.color=w?'#b45309':'#065f46';
+    el.innerHTML=`<b>${esc(v.label)}</b> (${whose})${w?'<br>'+esc(w):''}`;
+  };
+  ['cal-confirm-date','cal-confirm-h','cal-confirm-m','cal-confirm-ap'].forEach(id=>{ $(id).onchange=readback; $(id).oninput=readback; });
+  const finish=()=>{ panel.remove(); try{ window.Calendly&&window.Calendly.closePopupWidget(); }catch(ex){} };
+  $('cal-confirm-save-btn').onclick=function(){
+    const v=value();
+    if(!v){ const el=$('cal-confirm-readback'); el.style.color='#b91c1c'; el.textContent='Pick the date, hour, minute and AM/PM first.'; return; }
+    finish();
+    applyBookedDateTime(dealId, deal, v.date, v.time, clientName, ianaTz, '');
+    showToast(`Saved: ${v.label} (${clientName||'client'} time)`,'success');
+  };
+  $('cal-confirm-later-btn').onclick=function(){
+    finish();
+    showToast('No meeting time saved yet. Set Booked Date and Time on the card before you pass it off.','warning');
   };
 }
 

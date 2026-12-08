@@ -150,7 +150,12 @@ async function onCallEnded(){
       call = result?.call;
       if(call?.type && call.type !== 'unknown') break;
     }
-    const wasAnswered = call?.type === 'answered';
+    // Answered = JustCall says so in any wording ("answered", "Answered", never "Unanswered"), or there was talk
+    // time. No call found / unknown type = no definite result: null, not counted (Dec 2026).
+    const t = String(call?.type || '').toLowerCase();
+    const wasAnswered = !call || t === 'unknown' || !t ? ((call?.duration || 0) > 0 ? true : null)
+      : (/answer/.test(t) && !/unanswer|not.?answer/.test(t)) || (call.duration || 0) > 0 ? true
+      : /miss|unanswer|not.?answer|voicemail|busy|fail|abandon|no.?answer|cancel/.test(t) ? false : null;
     const duration = call?.duration || 0;
     const outcome = call?.type || 'unknown';
 
