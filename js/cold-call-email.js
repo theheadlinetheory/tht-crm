@@ -12,10 +12,10 @@
 // Fallback link: the old Gmail compose window, filled in, for an inbox that is
 // not connected yet.
 
-import { esc, str, applyTemplate, svgIcon, jsArg } from './utils.js?v=20261208095254';
-import { state } from './app.js?v=20261208095254';
-import { invokeEdgeFunction, sbUpdateDeal, showToast } from './api.js?v=20261208095254';
-import { passoffInFlight, buttonState, onScreenText } from './passoff-core.js?v=20261208095254';
+import { esc, str, applyTemplate, svgIcon, jsArg } from './utils.js?v=20261208095514';
+import { state } from './app.js?v=20261208095514';
+import { invokeEdgeFunction, sbUpdateDeal, showToast } from './api.js?v=20261208095514';
+import { passoffInFlight, buttonState, onScreenText } from './passoff-core.js?v=20261208095514';
 
 const SUBJECT = '{FIRST_NAME} - Appointment Confirmation';
 // Client SDR Templates SOP, Template 2. Used only when Claude has not drafted the lead box yet.
