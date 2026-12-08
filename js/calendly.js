@@ -1,16 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // CALENDLY — Calendly popup/inline widget integration
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20261208080128';
-import { TZ_TO_IANA, ACQ_CALENDLY_URLS } from './config.js?v=20261208080128';
-import { render, refreshModal } from './render.js?v=20261208080128';
-import { sbUpdateDeal, sbDeleteAppointment, camelToSnake, showToast, supabase } from './api.js?v=20261208080128';
-import { replaceDealAppointment, saveDealAppointmentRow } from './deal-appointment.js?v=20261208080128';
-import { isSdr } from './auth.js?v=20261208080128';
-import { esc, str, getToday, fmtTime12, uid } from './utils.js?v=20261208080128';
-import { lookupClientInfo, findClientForDeal } from './client-info.js?v=20261208080128';
-import { zonedDateTime } from './passoff-core.js?v=20261208080128';
-import { calendarClientNames } from './shared-calendar.js?v=20261208080128';
+import { state, store, pendingWrites } from './app.js?v=20261208095254';
+import { TZ_TO_IANA, ACQ_CALENDLY_URLS } from './config.js?v=20261208095254';
+import { render, refreshModal } from './render.js?v=20261208095254';
+import { sbUpdateDeal, sbDeleteAppointment, camelToSnake, showToast, supabase } from './api.js?v=20261208095254';
+import { replaceDealAppointment, saveDealAppointmentRow } from './deal-appointment.js?v=20261208095254';
+import { isSdr } from './auth.js?v=20261208095254';
+import { esc, str, getToday, fmtTime12, uid } from './utils.js?v=20261208095254';
+import { lookupClientInfo, findClientForDeal } from './client-info.js?v=20261208095254';
+import { zonedDateTime } from './passoff-core.js?v=20261208095254';
+import { calendarClientNames } from './shared-calendar.js?v=20261208095254';
 
 export function buildCalendlyUrl(baseUrl, deal){
   if(!baseUrl) return '';
@@ -361,6 +361,12 @@ export function showCalendlyTimeConfirm(dealId, deal, clientName, ianaTz){
       <button id="cal-confirm-later-btn" style="width:100%;margin-top:8px;padding:7px;background:none;color:#6b7280;border:1px solid #e5e7eb;border-radius:8px;font-size:12px;cursor:pointer;font-family:var(--font)">Enter it later on the card</button>
     </div>`;
   document.body.appendChild(panel);
+  // Calendly's popup marks everything else on the page "inert" (unclickable) while it is open, including anything
+  // added later, so this panel showed but took no clicks until Calendly was closed (Lars, 2026-12-08). Undo it here.
+  if(typeof MutationObserver!=='undefined'){
+    new MutationObserver(()=>{ if(panel.hasAttribute('inert')) panel.removeAttribute('inert'); }).observe(panel,{attributes:true,attributeFilter:['inert']});
+  }
+  panel.removeAttribute('inert');
   const $=id=>document.getElementById(id);
   const value=()=>{
     const d=$('cal-confirm-date').value, h=$('cal-confirm-h').value, m=$('cal-confirm-m').value, ap=$('cal-confirm-ap').value;
