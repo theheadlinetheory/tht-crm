@@ -11,13 +11,13 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20261209135840';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261209135840';
-import { supabase } from './supabase-client.js?v=20261209135840';
-import { registerActions } from './delegate.js?v=20261209135840';
-import { lookupClientInfo } from './client-info.js?v=20261209135840';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261209135840';
-import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261209135840';
+import { state } from './app.js?v=20261209141704';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261209141704';
+import { supabase } from './supabase-client.js?v=20261209141704';
+import { registerActions } from './delegate.js?v=20261209141704';
+import { lookupClientInfo } from './client-info.js?v=20261209141704';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261209141704';
+import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261209141704';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
@@ -313,17 +313,20 @@ function usesCalendly(cl) {
 // Aidan 2026-12-07: Joel does the walkthroughs for both Timesavers locations and cannot be in both cities on one day.
 // Aidan 2026-12-09: Orlando is Tuesdays, Tampa is Fridays (the two days their shared Calendly offers); the earlier
 // Monday/Thursday wording was wrong and people missed the note, so it is a solid banner now.
+// Aidan 2026-12-09: a note can expire by itself. `until` (YYYY-MM-DD) is the first day it no longer shows.
 const BOOKING_DAY_NOTES = [
-  [/timesavers\s+orlando/i, 'Orlando: Tuesdays only', 'Tampa is Fridays only.'],
-  [/timesavers\s+tampa/i, 'Tampa: Fridays only', 'Orlando is Tuesdays only.'],
+  { re: /timesavers\s+orlando/i, tag: 'Booking days', head: 'Orlando: Tuesdays only', rest: 'Tampa is Fridays only.' },
+  { re: /timesavers\s+tampa/i, tag: 'Booking days', head: 'Tampa: Fridays only', rest: 'Orlando is Tuesdays only.' },
+  // Paul (Greenblock), email 2026-12-09: "I'm away as of Friday until Jan 2."
+  { re: /greenblock/i, tag: 'Client away', head: 'Paul is away Fri Dec 11 until Jan 2', rest: '', until: '2027-01-02' },
 ];
 function bookingDayNote(cl) {
-  const hit = BOOKING_DAY_NOTES.find(([re]) => re.test(str(cl.name)));
-  return hit ? `<div style="display:flex;align-items:center;gap:12px;color:#fff;background:#dc2626;border:2px solid #991b1b;border-radius:10px;padding:12px 16px;margin:-4px 0 12px;box-shadow:0 2px 8px rgba(220,38,38,.35)">
-    <span style="font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;background:#fff;color:#b91c1c;padding:3px 8px;border-radius:6px;white-space:nowrap">Booking days</span>
-    <span style="font-size:16px;font-weight:800">${esc(hit[1])}</span>
-    <span style="font-size:13px;font-weight:600;opacity:.95">${esc(hit[2])}</span>
-  </div>` : '';
+  const today = getToday();
+  return BOOKING_DAY_NOTES.filter(n => n.re.test(str(cl.name)) && !(n.until && today >= n.until)).map(n => `<div style="display:flex;align-items:center;gap:12px;color:#fff;background:#dc2626;border:2px solid #991b1b;border-radius:10px;padding:12px 16px;margin:-4px 0 12px;box-shadow:0 2px 8px rgba(220,38,38,.35)">
+    <span style="font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;background:#fff;color:#b91c1c;padding:3px 8px;border-radius:6px;white-space:nowrap">${esc(n.tag)}</span>
+    <span style="font-size:16px;font-weight:800">${esc(n.head)}</span>
+    ${n.rest ? `<span style="font-size:13px;font-weight:600;opacity:.95">${esc(n.rest)}</span>` : ''}
+  </div>`).join('');
 }
 
 function calendarHtml(cl) {
@@ -411,6 +414,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20261209135840').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261209141704').then(m => m.openDeal(id));
   },
 });
