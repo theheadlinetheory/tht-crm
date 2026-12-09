@@ -4,7 +4,7 @@
 // All mutations go through store.* methods to prevent direct
 // state tampering and ensure consistent re-renders.
 
-import { render, refreshModal } from './render.js?v=20261208171834';
+import { render, refreshModal } from './render.js?v=20261208172944';
 
 // ─── Raw State (private — modules should use store.*) ───
 /** Cold Calling sub-tabs a #cold_calling/<id> link can open ('queue' is the bare #cold_calling). */
