@@ -49,7 +49,7 @@ export function newDraft(deal) {
     customFields: [],
     terms: 'net_7',
     customDueDate: '',
-    paymentMethods: ['card', 'us_bank_account'],
+    paymentMethods: ['card', 'us_bank_account', 'link'],
   };
 }
 
