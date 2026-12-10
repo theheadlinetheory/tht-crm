@@ -352,7 +352,13 @@ function enrichAddress(deal){
     const hasGeoContext = /\b[A-Z]{2}\b/.test(addr) || /\b\d{5}\b/.test(addr);
     if(!hasGeoContext){
       const info=lookupClientInfo(client.name);
-      if(info && info.location) addr = addr + ', ' + info.location;
+      // A street + city with no state ("101 Champions Vue Loop, Davenport") only needs the client's STATE. Appending
+      // the whole location ("Orlando, FL") made Geocodio read "Davenport, Orlando, FL" as another street in Altamonte
+      // Springs and flag an in-area Timesavers Orlando booking as outside (2026-12-11). Whole location only when the
+      // address has no city of its own or the location carries no 2-letter state.
+      const st = info && info.location ? (info.location.match(/,\s*([A-Z]{2})\b/)||[])[1] : '';
+      if(st && addr.includes(',')) addr = addr + ', ' + st;
+      else if(info && info.location) addr = addr + ', ' + info.location;
     }
   }
   const ctry = detectCountry(deal);
