@@ -1,16 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // API — API layer (Google Sheets calls + Supabase CRUD)
 // ═══════════════════════════════════════════════════════════
-import { API_URL } from './config.js?v=20261210094316';
-import { supabase } from './supabase-client.js?v=20261210094316';
-import { callEdgeFunction } from './edge-auth.js?v=20261210094316';
-import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261210094316';
-import { selectAllPages } from './paging.js?v=20261210094316';
-import { dealsVersion } from './state.js?v=20261210094316';
-import { ghlSetUp } from './ghl-config.js?v=20261210094316';
+import { API_URL } from './config.js?v=20261210132210';
+import { supabase } from './supabase-client.js?v=20261210132210';
+import { callEdgeFunction } from './edge-auth.js?v=20261210132210';
+import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261210132210';
+import { selectAllPages } from './paging.js?v=20261210132210';
+import { dealsVersion } from './state.js?v=20261210132210';
+import { ghlSetUp } from './ghl-config.js?v=20261210132210';
 export { supabase };
-import { state, store, pendingWrites, failedWriteQueue, pendingDealFields, deletedDealIds, deletedActivityIds, completedActivityIds, deletedClientIds, inFlightActivityIds } from './app.js?v=20261210094316';
-import { render, refreshModal } from './render.js?v=20261210094316';
+import { state, store, pendingWrites, failedWriteQueue, pendingDealFields, deletedDealIds, deletedActivityIds, completedActivityIds, deletedClientIds, inFlightActivityIds } from './app.js?v=20261210132210';
+import { render, refreshModal } from './render.js?v=20261210132210';
 
 // Cached auth check — populated lazily on first initialSync to avoid circular import
 let _cachedIsAdmin = null;
@@ -138,7 +138,7 @@ export async function syncFromSheet(){
       state.clients=data.clients.filter(c => !deletedClientIds.has(String(c.id)));
     }
     if(data.appointments && Array.isArray(data.appointments)){
-      const { getToday } = await import('./utils.js?v=20261210094316');
+      const { getToday } = await import('./utils.js?v=20261210132210');
       state.appointments=data.appointments;
       state.appointments.forEach(a=>{
         Object.keys(a).forEach(k=>{ if(a[k]!=null && typeof a[k]!=='string') a[k]=String(a[k]); });
@@ -193,16 +193,16 @@ export async function syncFromSheet(){
     state.loadFailed=false;
     // Run service area checks in background (all roles — clients need maps too)
     // Re-render after checks complete to show badges/maps
-    const { runServiceAreaChecks } = await import('./maps.js?v=20261210094316');
+    const { runServiceAreaChecks } = await import('./maps.js?v=20261210132210');
     runServiceAreaChecks().then(() => render()).catch(e => console.warn('Service area checks failed:', e));
     // Pre-load archive
     if((isAdmin()||isEmployee()) && !state.archiveLoaded){
-      const { loadArchive } = await import('./archive.js?v=20261210094316');
+      const { loadArchive } = await import('./archive.js?v=20261210132210');
       loadArchive(true);
     }
   } else {
     if(state.deals.length===0){
-      const { getTestData } = await import('./config.js?v=20261210094316');
+      const { getTestData } = await import('./config.js?v=20261210132210');
       const { TEST_DEALS, TEST_ACTIVITIES, TEST_CLIENTS } = getTestData();
       state.deals=[...TEST_DEALS];
       state.activities=[...TEST_ACTIVITIES];
@@ -481,7 +481,7 @@ export async function initialSync(isStartup) {
     }
     // Apply settings from Supabase if available
     if (savedSettings && Object.keys(savedSettings).length > 0) {
-      const { applySettings } = await import('./settings.js?v=20261210094316');
+      const { applySettings } = await import('./settings.js?v=20261210132210');
       applySettings(savedSettings);
     }
     state.deals = (deals || []).map(normalizeRow);
@@ -499,7 +499,7 @@ export async function initialSync(isStartup) {
     _lastSyncAt = Date.now();
     // Cache isAdmin for use in synchronous realtime handler
     if (!_cachedIsAdmin) {
-      const { isAdmin: _isAdmin } = await import('./auth.js?v=20261210094316');
+      const { isAdmin: _isAdmin } = await import('./auth.js?v=20261210132210');
       _cachedIsAdmin = _isAdmin;
     }
     // Strip sensitive GHL credentials for non-admin users but preserve a flag
@@ -564,7 +564,7 @@ export async function initialSync(isStartup) {
 
     // Replay any pending activities from write-ahead log
     if (isStartup) {
-      import('./activities.js?v=20261210094316').then(m => m.replayPendingActivities && m.replayPendingActivities()).catch(() => {});
+      import('./activities.js?v=20261210132210').then(m => m.replayPendingActivities && m.replayPendingActivities()).catch(() => {});
     }
 
     // Realtime events received before these reads started are already in this snapshot.
@@ -577,7 +577,7 @@ export async function initialSync(isStartup) {
     if (isStartup || !selfManagedTabActive()) render();
 
     // Run service area checks in background, re-render when done
-    const { runServiceAreaChecks } = await import('./maps.js?v=20261210094316');
+    const { runServiceAreaChecks } = await import('./maps.js?v=20261210132210');
     runServiceAreaChecks().then(() => { if (isStartup || !selfManagedTabActive()) render(); }).catch(e => console.warn('Service area checks failed:', e));
   } catch (e) {
     console.error('Initial sync failed:', e);
@@ -669,8 +669,11 @@ export async function subscribeRealtime() {
   // so those never updated live again after the first reconnect (Tim, 2026-11-12).
   const prevSuffix = `-${_realtimeId}`;
   const mine = supabase.getChannels().filter(ch => _realtimeId > 0 && String(ch.topic || '').endsWith(prevSuffix));
-  await Promise.all(mine.map(ch => supabase.removeChannel(ch)));
+  // Count up BEFORE removing the old set. Removing reports CLOSED to the old channels, and while they still
+  // counted as current that scheduled another reconnect: after the first one the app reconnected and re-synced
+  // every 3 seconds, redrawing the page under open dropdowns (Lars, 2026-12-10).
   const rid = ++_realtimeId;
+  await Promise.all(mine.map(ch => supabase.removeChannel(ch)));
   // CLOSED too: the server closes a channel when its token expires (laptop sleep) or a node restarts, and nothing
   // reopened it, so live updates stopped for the rest of the session. Only the current set counts: removing the
   // previous set on resubscribe also reports CLOSED (Dec 2026).
@@ -691,12 +694,12 @@ export async function subscribeRealtime() {
   watch('demo-tracker-changes', 'demo_tracker');
 
   // Hiring tab's unread bubble (admin-only; its own table, no deal/activity counts).
-  import('./hiring-unread.js?v=20261210094316').then(m => m.watchHiringUnread(rid)).catch(e => console.warn('Hiring unread watch failed:', e));
+  import('./hiring-unread.js?v=20261210132210').then(m => m.watchHiringUnread(rid)).catch(e => console.warn('Hiring unread watch failed:', e));
 
   watch('pass-offs-changes', 'pass_offs');
 
   // Cold Calling tab's who's-dialing dot (managers only; polls today's calls, not realtime).
-  import('./calling-nav.js?v=20261210094316').then(m => m.watchCallingTab()).catch(e => console.warn('Calling tab watch failed:', e));
+  import('./calling-nav.js?v=20261210132210').then(m => m.watchCallingTab()).catch(e => console.warn('Calling tab watch failed:', e));
 }
 
 // Heavy fields to strip from realtime payloads to save memory
@@ -882,7 +885,7 @@ async function clientsWithCachedMaps() {
   if (!_lightCols) return null;
   try {
     const rows = await selectAllPages(() => supabase.rpc('clients_visible').select(_lightCols).order('id'));
-    const { attachMaps } = await import('./map-cache.js?v=20261210094316');
+    const { attachMaps } = await import('./map-cache.js?v=20261210132210');
     return await attachMaps(rows, async (ids) => {
       const { data, error } = await supabase.rpc('clients_visible')
         .select('id,service_area_version,service_area_polygons,service_area_variants').in('id', ids);

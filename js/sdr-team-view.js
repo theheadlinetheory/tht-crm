@@ -5,7 +5,7 @@
 // its numbers). Founders who dial have a seat too. No money, no clients: safe to show
 // (e.g. in a hiring video). Input: scorecard() cards (sdr-metrics.js). Pure HTML, no state.
 // ═══════════════════════════════════════════════════════════
-import { esc } from './utils.js?v=20261210094316';
+import { esc } from './utils.js?v=20261210132210';
 
 const DAY_TARGET = 150; // the daily dial minimum every seat is held to
 const CARD = 'background:#fff;border-radius:10px;border:1px solid var(--border)';

@@ -78,6 +78,7 @@ const REQUIRED_FEATURES = [
   { file: 'lead-card.js',      needle: 'window.openLeadCard',                 feature: 'Lead Tracker: open a lead\'s deal card' },
   { file: 'lead-tracker.js',   needle: 'leadCardIcon(leadCardId(entry))',     feature: 'PPM Meetings: open-card icon on Lead Name' },
   { file: 'cold-calling-tab.js', needle: 'openLeadCard(${jsArg(cardId)})',    feature: 'Cold Calling Lead Tracker: property opens its deal card' },
+  { file: 'api.js',            needle: 'Count up BEFORE removing the old set',  feature: 'Realtime reconnect does not loop (no re-sync every 3s)' },
   { file: 'lead-tracker.js',   needle: 'trackerFilterSource(this.value)',     feature: 'PPM Meetings: Source filter (Email / Cold Calling)' },
   { file: 'pass-offs.js',      needle: "openLeadCard(${jsArg(leadCardId(entry))})", feature: 'Retainer Leads: company opens the deal card' },
   { file: 'render.js',         needle: 'a lead\'s card (openLeadCard) has to be added here', feature: 'Lead Tracker: deal modal rendered on the tracker screen' },
