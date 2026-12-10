@@ -4,7 +4,7 @@
 // All mutations go through store.* methods to prevent direct
 // state tampering and ensure consistent re-renders.
 
-import { render, refreshModal } from './render.js?v=20261209141704';
+import { render, refreshModal } from './render.js?v=20261210082130';
 
 // ─── Raw State (private — modules should use store.*) ───
 /** Cold Calling sub-tabs a #cold_calling/<id> link can open ('queue' is the bare #cold_calling). */
@@ -87,7 +87,7 @@ export const state = {
   trackerEntries: [],
   analysisPeriod: 'meetings', // Analysis tab opens on the live Meetings view ('week' / 'month' = the Smartlead passes)
   trackerLoaded: false,
-  trackerFilters: { client: '', setter: '', paidStatus: '', leadQuality: '', dateFrom: '', dateTo: '', dateBasis: 'appt' },
+  trackerFilters: { client: '', setter: '', source: '', paidStatus: '', leadQuality: '', dateFrom: '', dateTo: '', dateBasis: 'appt' },
   trackerSort: { field: 'dateAdded', dir: 'desc' }, // newest lead first
   trackerEditingCell: null,
   trackerDispute: null,

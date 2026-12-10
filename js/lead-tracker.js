@@ -1,16 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // LEAD TRACKER — Editable grid view for lead billing & status
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20261209141704';
-import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20261209141704';
-import { isAdmin, isEmployee } from './auth.js?v=20261209141704';
-import { esc, jsArg, svgIcon, str } from './utils.js?v=20261209141704';
-import { render } from './render.js?v=20261209141704';
-import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20261209141704';
-import { dealChannel } from './acquisition-channel.js?v=20261209141704';
-import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20261209141704';
-import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20261209141704';
-import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20261209141704';
+import { state, store, pendingWrites } from './app.js?v=20261210082130';
+import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20261210082130';
+import { isAdmin, isEmployee } from './auth.js?v=20261210082130';
+import { esc, jsArg, svgIcon, str } from './utils.js?v=20261210082130';
+import { render } from './render.js?v=20261210082130';
+import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20261210082130';
+import { dealChannel } from './acquisition-channel.js?v=20261210082130';
+import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20261210082130';
+import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20261210082130';
+import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20261210082130';
 
 // ─── Column Definitions ───
 // The billing "Month" ('July/26') is deliberately not a column — the sheet shows
@@ -115,6 +115,9 @@ function getFilteredEntries() {
   }
   if (f.setter) {
     entries = entries.filter(e => setterOf(e) === f.setter);
+  }
+  if (f.source) {
+    entries = entries.filter(e => dealChannel(e) === f.source);
   }
   if (f.paidStatus === 'paid') {
     entries = entries.filter(e => str(e.paidStatus).toLowerCase() === 'paid');
@@ -322,6 +325,8 @@ export function renderLeadTracker() {
   const feeMap = isAdmin() ? computeSetupFeeMap() : {};
   const clients = [...new Set(state.trackerEntries.map(e => e.clientName))].sort();
   const f = state.trackerFilters;
+  // Source filter options: the channels that actually occur (Email, Cold Calling, ...), same label as the Source column.
+  const sources = [...new Set(state.trackerEntries.map(dealChannel))].sort();
   const clientColors = getClientColorMap();
 
   let html = `<div class="tracker-container">`;
@@ -336,6 +341,10 @@ export function renderLeadTracker() {
       ${clients.map(c => `<option value="${esc(c)}" ${f.client === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
     </select>
     ${setterFilterHtml(f.setter)}
+    <select onchange="trackerFilterSource(this.value)" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)">
+      <option value="">All Sources</option>
+      ${sources.map(c => `<option value="${esc(c)}" ${f.source === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+    </select>
     <select onchange="trackerFilterPaid(this.value)" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)">
       <option value="" ${!f.paidStatus ? 'selected' : ''}>All Status</option>
       <option value="paid" ${f.paidStatus === 'paid' ? 'selected' : ''}>Paid</option>
@@ -498,6 +507,7 @@ export function renderLeadTracker() {
 // ─── Window Handlers ───
 window.trackerFilterClient = (v) => { state.trackerFilters.client = v; render(); };
 window.trackerFilterSetter = (v) => { state.trackerFilters.setter = v; render(); };
+window.trackerFilterSource = (v) => { state.trackerFilters.source = v; render(); };
 window.trackerFilterPaid = (v) => { state.trackerFilters.paidStatus = v; render(); };
 window.trackerFilterQuality = (v) => { state.trackerFilters.leadQuality = v; render(); };
 window.trackerFilterDateFrom = (v) => { state.trackerFilters.dateFrom = isoToMDY(v); render(); };

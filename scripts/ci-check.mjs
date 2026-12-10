@@ -77,6 +77,7 @@ const REQUIRED_FEATURES = [
   // Lead Tracker: every passed lead opens its deal card (PPM Meetings icon, Retainer Leads company link)
   { file: 'lead-card.js',      needle: 'window.openLeadCard',                 feature: 'Lead Tracker: open a lead\'s deal card' },
   { file: 'lead-tracker.js',   needle: 'leadCardIcon(leadCardId(entry))',     feature: 'PPM Meetings: open-card icon on Lead Name' },
+  { file: 'lead-tracker.js',   needle: 'trackerFilterSource(this.value)',     feature: 'PPM Meetings: Source filter (Email / Cold Calling)' },
   { file: 'pass-offs.js',      needle: "openLeadCard(${jsArg(leadCardId(entry))})", feature: 'Retainer Leads: company opens the deal card' },
   { file: 'render.js',         needle: 'a lead\'s card (openLeadCard) has to be added here', feature: 'Lead Tracker: deal modal rendered on the tracker screen' },
   // Client Leads sub-tabs + the Weekly Updates feature (the one that got deleted)

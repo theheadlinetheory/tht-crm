@@ -6,13 +6,13 @@
 // Hiring tables only: nothing here reads or feeds deals, the Dashboard, the
 // Funnel or Setter Performance.
 // ═══════════════════════════════════════════════════════════
-import { render } from './render.js?v=20261209141704';
-import { registerActions } from './delegate.js?v=20261209141704';
-import { esc } from './utils.js?v=20261209141704';
-import { candidateChannel, channelPill } from './hiring-channel.js?v=20261209141704';
-import { loadStageHistory } from './hiring-activity.js?v=20261209141704';
-import { STAGES, stageLabel } from './hiring.js?v=20261209141704';
-import { computeHiringStats, RANGES, VERDICTS } from './hiring-stats-data.js?v=20261209141704';
+import { render } from './render.js?v=20261210082130';
+import { registerActions } from './delegate.js?v=20261210082130';
+import { esc } from './utils.js?v=20261210082130';
+import { candidateChannel, channelPill } from './hiring-channel.js?v=20261210082130';
+import { loadStageHistory } from './hiring-activity.js?v=20261210082130';
+import { STAGES, stageLabel } from './hiring.js?v=20261210082130';
+import { computeHiringStats, RANGES, VERDICTS } from './hiring-stats-data.js?v=20261210082130';
 
 const STALE_MS = 60000;
 const CARD = 'background:#fff;border-radius:10px;padding:16px;border:1px solid var(--border)';
