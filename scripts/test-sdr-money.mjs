@@ -12,7 +12,7 @@ const test = (name, fn) => {
 
 test('JustCall login → setter, case-insensitive', () => {
   assert.equal(setterForEmail('contact@theheadlinetheory.com'), 'Ioannis');
-  assert.equal(setterForEmail('LEADS@theheadlinetheory.com'), 'Marcell');
+  assert.equal(setterForEmail('LEADS@theheadlinetheory.com'), 'Lars');
   assert.equal(setterForEmail('aidan@theheadlinetheory.com'), 'Aidan');
   assert.equal(setterForEmail('someone@else.com'), null);
   assert.equal(setterForEmail(null), null);

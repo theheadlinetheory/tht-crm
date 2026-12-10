@@ -3,11 +3,11 @@
 // ═══════════════════════════════════════════════════════════
 // lead_tracker.setter is stamped by the DB on insert (trigger
 // lead_tracker_fill_setter, tht-crm-backend migration 20261110120000):
-//   cold-call leads → the JustCall seat that booked it (contact@ = Ioannis, leads@ = Marcell)
+//   cold-call leads → the JustCall seat that booked it (contact@ = Ioannis, leads@ = Lars)
 //   every other lead → Ioannis.
 // The Setter cell is a dropdown so a wrong guess can be corrected by hand.
 // A new setter = add them here AND to setter_for_email() in that migration.
-import { esc, str, jsArg } from './utils.js?v=20261210092456';
+import { esc, str, jsArg } from './utils.js?v=20261210094316';
 
 // paypal / biweeklyBase drive the Payout Report. null = not on file yet: the
 // report still counts the leads but shows no base pay and no Send button.
@@ -17,6 +17,7 @@ export const SETTERS = [
   { name: 'Ioannis', paypal: 'ioannis.serafeim@gmail.com', biweeklyBase: 250, color: '#2563eb', bg: '#dbeafe' },
   { name: 'Marcell', paypal: null,                         biweeklyBase: 125, emailPay: 25, coldCallPay: 25, color: '#c2410c', bg: '#ffedd5' },
   { name: 'Aidan',   paypal: null,                         biweeklyBase: null, color: '#7c3aed', bg: '#ede9fe' },
+  { name: 'Lars',    paypal: null,                         biweeklyBase: null, color: '#0f766e', bg: '#ccfbf1' },
   { name: 'Krisha',  paypal: null,                         biweeklyBase: 250, emailPay: 25, coldCallPay: 25, color: '#be185d', bg: '#fce7f3' },
 ];
 
