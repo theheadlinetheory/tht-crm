@@ -11,11 +11,11 @@
 // What this does NOT do, by decision: pause campaigns, detach inboxes (Tim and
 // Lars finish those), touch Stripe (the retainer cron already skips inactive
 // clients), or delete Smartlead tags (they cannot be deleted).
-import { state, pendingWrites } from './app.js?v=20261211030952';
-import { esc, str, getToday } from './utils.js?v=20261211030952';
-import { supabase, showToast, sbArchiveDeal, sbDeleteDeal, sbUpdateClient, invokeEdgeFunction } from './api.js?v=20261211030952';
-import { SUPABASE_ANON_KEY } from './config.js?v=20261211030952';
-import { render } from './render.js?v=20261211030952';
+import { state, pendingWrites } from './app.js?v=20261211032417';
+import { esc, str, getToday } from './utils.js?v=20261211032417';
+import { supabase, showToast, sbArchiveDeal, sbDeleteDeal, sbUpdateClient, invokeEdgeFunction } from './api.js?v=20261211032417';
+import { SUPABASE_ANON_KEY } from './config.js?v=20261211032417';
+import { render } from './render.js?v=20261211032417';
 
 const FULFILLMENT_FN = 'https://zrmobsgcfcloufajemxj.supabase.co/functions/v1/crm-client-offboard-record';
 
