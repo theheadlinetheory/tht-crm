@@ -5,18 +5,18 @@
 // inbox when ticked). Ordered, with Retry.
 // Body-level overlay (survives render()).
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261211032417';
-import { str, esc, jsArg, getToday } from './utils.js?v=20261211032417';
-import { createClientRecord, deriveTimezone } from './client-info.js?v=20261211032417';
-import { ensureLeadTrackerSheet } from './lead-tracker-sheet.js?v=20261211032417';
-import { invokeEdgeFunction, showToast } from './api.js?v=20261211032417';
-import { isAdmin } from './auth.js?v=20261211032417';
-import { prepaidNote } from './retainer-billing.js?v=20261211032417';
-import { createSmartleadPortal } from './smartlead-portal.js?v=20261211032417';
-import { createColdCallInbox } from './cold-call-inbox.js?v=20261211032417';
-import { PAYMENT_CADENCES, TERM_UNITS } from './client-terms.js?v=20261211032417';
+import { state } from './app.js?v=20261212003351';
+import { str, esc, jsArg, getToday } from './utils.js?v=20261212003351';
+import { createClientRecord, deriveTimezone } from './client-info.js?v=20261212003351';
+import { ensureLeadTrackerSheet } from './lead-tracker-sheet.js?v=20261212003351';
+import { invokeEdgeFunction, showToast } from './api.js?v=20261212003351';
+import { isAdmin } from './auth.js?v=20261212003351';
+import { prepaidNote } from './retainer-billing.js?v=20261212003351';
+import { createSmartleadPortal } from './smartlead-portal.js?v=20261212003351';
+import { createColdCallInbox } from './cold-call-inbox.js?v=20261212003351';
+import { PAYMENT_CADENCES, TERM_UNITS } from './client-terms.js?v=20261212003351';
 
-let _w = null; // { deal, clientId, archived, sheetId, tagsDone, portal, coldInbox }
+let _w = null; // { deal, clientId, archived, sheetId, folderId, tagsDone, portal, coldInbox }
 const CURRENCIES = ['USD', 'AUD', 'CAD'];
 const TERMS_PPL = ['Net 7', 'Net 15', 'Net 30'];
 
@@ -40,7 +40,7 @@ const sel = (id, options) =>
 export function openWonModal(deal) {
   if (!isAdmin()) return; // admin-only
   const name = str(deal.company || deal.contact || '').trim();
-  _w = { deal, clientId: '', archived: false, sheetId: '', tagsDone: false, portal: null };
+  _w = { deal, clientId: '', archived: false, sheetId: '', folderId: '', tagsDone: false, portal: null };
   const tz = deriveTimezone(str(deal.location || deal.address || ''));
   const dup = findDuplicate(name);
   const dupBanner = dup
@@ -77,8 +77,15 @@ export function openWonModal(deal) {
             <div style="font-size:11px;color:#64748b;margin-top:3px">The day they said yes. Defaults to today — change it if you are logging this late, so the pipeline counts the close on the right day (Lars, 2026-09-18).</div>
           </div>
           <div style="grid-column:1/3">
-            <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#1e293b"><input type="checkbox" id="won-cold-calling"> Include cold calling</label>
-            <div style="font-size:11px;color:#64748b;margin-top:3px">Buys a contact@ .info inbox for their cold-call follow-ups (Zapmail → SmartLead, warm-up on). Needs the website above — the new domain forwards there.</div>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#1e293b"><input type="checkbox" id="won-cold-calling" checked> Include cold calling</label>
+            <div style="font-size:11px;color:#64748b;margin-top:3px">Buys a contact@ .info inbox for their cold-call follow-ups (Zapmail → SmartLead, warm-up on). Needs the website above — the new domain forwards there. On by default: every new client goes on the Cold Calling tab (Lars, 2026-12-08).</div>
+          </div>
+          <div style="grid-column:1/3">${lbl('Drive folder goes in')}
+            <select id="won-niche" style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;margin-top:3px">
+              <option value="landscaping" selected>Clients › Landscaping</option>
+              <option value="other">Clients › Other Clients</option>
+            </select>
+            <div style="font-size:11px;color:#64748b;margin-top:3px">The client's Drive folder is made here (an existing folder with their name is reused). Onboarding finds it; it never makes one.</div>
           </div>
         </div>
         <div id="won-billing-fields" style="margin-top:14px"></div>
@@ -265,6 +272,7 @@ function buildFields() {
       f.setupFeeLeadsBilled = 0;
     }
   }
+  if (_w) _w.niche = document.getElementById('won-niche')?.value || 'landscaping'; // Drive folder parent, not a clients column
   if (_w) _w.closedDate = closedDate; // for the Closed Won mark (runSteps), kept off `f` so it never reaches the clients row
   return f;
 }
@@ -275,7 +283,7 @@ function buildFields() {
 // finished later from Settings; before, a failed sheet or portal left the deal
 // sitting in Acquisition forever, and re-dragging it hit the duplicate block
 // against the client the first attempt had already made.
-const STEPS = ['Create client record', 'Remove deal from pipeline', 'Create Lead Tracker sheet', 'Create SmartLead tags'];
+const STEPS = ['Create client record', 'Remove deal from pipeline', 'Create Lead Tracker sheet', 'Create client Drive folder', 'Create SmartLead tags'];
 const STEP_PORTAL = 'Create SmartLead client portal';
 const STEP_COLD_INBOX = 'Order cold-calling inbox (contact@ .info)';
 // PPL clients don't get a Smartlead portal — we work their leads, they don't log in.
@@ -285,7 +293,7 @@ const stepsFor = (f) => [...STEPS,
 
 // Which step to resume from — the first one that hasn't completed. Every step is
 // idempotent, so re-running the failed one is always safe.
-const nextStep = () => !_w.clientId ? 0 : !_w.archived ? 1 : !_w.sheetId ? 2 : !_w.tagsDone ? 3
+const nextStep = () => !_w.clientId ? 0 : !_w.archived ? 1 : !_w.sheetId ? 2 : !_w.folderId ? 3 : !_w.tagsDone ? 4
   : (_w.steps.includes(STEP_PORTAL) && !_w.portal) ? _w.steps.indexOf(STEP_PORTAL)
   : _w.steps.indexOf(STEP_COLD_INBOX);
 
@@ -353,7 +361,7 @@ async function runSteps(f, startIdx) {
       // client, then removes it from `deals` — that is what clears the card.
       // The overlay lives on document.body, so it survives the render() this
       // triggers and the remaining steps keep reporting into it.
-      const { deleteDeal } = await import('./deals.js?v=20261211032417');
+      const { deleteDeal } = await import('./deals.js?v=20261212003351');
       await deleteDeal(_w.deal.id, 'Closed Won', f.name, { asOf: _w.closedDate || getToday() });
       _w.archived = true;
     }
@@ -366,7 +374,18 @@ async function runSteps(f, startIdx) {
       _w.sheetId = await ensureLeadTrackerSheet(_w.clientId, f.name, f.billingModel === 'retainer');
     }
     setFooterProgress(3, null);
-    if (startIdx <= 3 && !_w.tagsDone) {
+    if (startIdx <= 3 && !_w.folderId) {
+      // The client's Drive folder (client-folder-setup): reuses a folder already named like the
+      // client, else makes one in the chosen niche folder, and stores clients.drive_folder_id.
+      // The onboarding skill only finds it. Idempotent, so Retry is safe.
+      const r = await invokeEdgeFunction('client-folder-setup', { clientId: _w.clientId, niche: _w.niche || 'landscaping' });
+      if (!r?.folderId) throw new Error('Drive folder: ' + (r?.error || 'no folder returned'));
+      _w.folderId = r.folderId;
+      const c = state.clients.find(x => str(x.id) === str(_w.clientId));
+      if (c) c.drive_folder_id = r.folderId;
+    }
+    setFooterProgress(4, null);
+    if (startIdx <= 4 && !_w.tagsDone) {
       const r = await invokeEdgeFunction('create-smartlead-tags', { clientName: f.name });
       if (r?.error) throw new Error('SmartLead tags: ' + r.error);
       _w.tagsDone = true;
@@ -451,7 +470,7 @@ export function wonPortalCopy() {
 export async function wonModalLink(existingName) {
   const dealId = _w.deal.id;
   wonModalDismiss();
-  const { deleteDeal } = await import('./deals.js?v=20261211032417');
+  const { deleteDeal } = await import('./deals.js?v=20261212003351');
   deleteDeal(dealId, 'Closed Won', existingName);
   showToast(`Deal linked to existing client "${existingName}"`, 'success');
 }
