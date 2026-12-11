@@ -3,8 +3,8 @@
 // Calls go through invokeEdgeFunctionAsUser so the edge function sees the
 // caller's own session and can enforce admin-only (the anon key cannot).
 // ═══════════════════════════════════════════════════════════
-import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261211032417';
-import { sbUpdateDeal, camelToSnake } from './api.js?v=20261211032417';
+import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261212003351';
+import { sbUpdateDeal, camelToSnake } from './api.js?v=20261212003351';
 
 const call = (action, body = {}) => invokeEdgeFunctionAsUser('deal-invoice', { action, ...body });
 

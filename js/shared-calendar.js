@@ -10,7 +10,7 @@
 // board columns stay per client. Every screen that lists "meetings on this client's calendar" calls
 // calendarAppointments() (board data) or reads the client_calendar_appointments RPC (same rule in SQL,
 // migration 20261201000100) and tags the rows with splitCalendarRows(). DOM-free for node tests.
-import { upcomingClientAppointments } from './deal-appointment.js?v=20261211032417';
+import { upcomingClientAppointments } from './deal-appointment.js?v=20261212003351';
 
 const groupKey = c => String((c && (c.calendarGroup ?? c.calendar_group)) || '').trim().toLowerCase();
 
