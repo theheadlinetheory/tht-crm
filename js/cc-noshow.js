@@ -6,8 +6,8 @@
 // text makes no sense. The panel ticks off each text as GoHighLevel sends it and can stop the
 // sequence mid-flight. All state lives in the backend (ghl_cc_sync); this file only calls
 // ghl-cc-texts {action: status | noshow | stop, dealId}.
-import { callEdgeFunction } from './edge-auth.js?v=20261212003351';
-import { esc, jsArg } from './utils.js?v=20261212003351';
+import { callEdgeFunction } from './edge-auth.js?v=20261212010440';
+import { esc, jsArg } from './utils.js?v=20261212010440';
 
 const FN = 'ghl-cc-texts';
 const STEP_LABELS = ['+5 min', '+1 day', '+3 days'];
@@ -54,10 +54,18 @@ const BOX = 'border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:12p
 
 function panel(dealId) {
   const c = cache.get(dealId);
-  if (!c || (!c.data && c.busy)) return '';
+  // Always visible on a cold-call card (Tim, 2026-12-12: a hidden panel read as "the button is missing").
+  if (!c || (!c.data && c.busy)) return `<div style="${BOX} #e2e8f0;background:#f8fafc;color:#64748b">📱 Booking texts: checking…</div>`;
   const d = c.data;
-  if (!d) return c.error ? `<div style="${BOX} #fecaca;background:#fef2f2;color:#991b1b">Booking texts: ${esc(c.error)}</div>` : '';
-  if (!d.texted) return '';
+  if (!d) return `<div style="${BOX} #fecaca;background:#fef2f2;color:#991b1b">📱 Booking texts: could not load (${esc(c.error || 'unknown error')})
+    <button onclick="ccNoshowRetry(${jsArg(dealId)});event.stopPropagation()" style="margin-left:8px;padding:2px 8px;border:1px solid #fca5a5;background:#fff;border-radius:5px;cursor:pointer">Retry</button></div>`;
+  if (!d.texted) {
+    return `<div style="${BOX} #e2e8f0;background:#f8fafc;color:#475569">
+      <div style="margin-bottom:6px">📱 No booking texts on this card. Texts start when the demo is booked on the <b>Cold Calling demo link</b>.</div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <button disabled style="padding:5px 12px;background:#cbd5e1;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:not-allowed">No-show: start texts</button>
+        <span>Unavailable: ${esc(d.blockedReason || 'this booking was never texted')}</span></div></div>`;
+  }
 
   const appt = d.appointment?.status === 'confirmed'
     ? `Confirmation + reminders texted for <b>${esc(when(d.appointment.startAt))}</b>`
@@ -73,6 +81,7 @@ function panel(dealId) {
       <button ${dis ? 'disabled' : ''} onclick="ccNoshowStart(${jsArg(dealId)});event.stopPropagation()"
         style="padding:5px 12px;background:${dis ? '#cbd5e1' : '#dc2626'};color:#fff;border:none;border-radius:6px;font-weight:600;cursor:${dis ? 'not-allowed' : 'pointer'}">No-show: start texts</button>
       <span style="color:#475569">${d.canStart ? 'Only if we have NOT reached them another way (email, phone, iMessage).' : esc(d.blockedReason || '')}</span></div>`;
+    h += `<div style="color:#94a3b8;margin-top:6px">${STEP_LABELS.map((l, i) => `○ Text ${i + 1} (${l})`).join(' · ')}</div>`;
   } else {
     const sent = ns.sent || [];
     const steps = STEP_LABELS.map((lbl, i) => sent[i]
@@ -95,6 +104,7 @@ window.ccNoshowStart = (dealId) => {
   if (!confirm('Start the no-show texts (+5 min, +1 day, +3 days)?\n\nOnly do this if nobody has reached the lead another way.')) return;
   load(dealId, 'noshow');
 };
+window.ccNoshowRetry = (dealId) => load(dealId, 'status');
 window.ccNoshowStop = (dealId) => {
   if (!confirm('Stop the no-show texts? Texts not sent yet will not go out.')) return;
   load(dealId, 'stop');
