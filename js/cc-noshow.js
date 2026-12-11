@@ -6,8 +6,8 @@
 // text makes no sense. The panel ticks off each text as GoHighLevel sends it and can stop the
 // sequence mid-flight. All state lives in the backend (ghl_cc_sync); this file only calls
 // ghl-cc-texts {action: status | noshow | stop, dealId}.
-import { callEdgeFunction } from './edge-auth.js?v=20261211153346';
-import { esc, jsArg } from './utils.js?v=20261211153346';
+import { callEdgeFunction } from './edge-auth.js?v=20261211154125';
+import { esc, jsArg } from './utils.js?v=20261211154125';
 
 const FN = 'ghl-cc-texts';
 const STEP_LABELS = ['+5 min', '+1 day', '+3 days'];

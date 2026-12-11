@@ -12,13 +12,13 @@
 //   CCs are ALSO editable here, on the idle checklist and on review rows.
 //   Lars's signature appended. The Client Info sheet is NOT used.
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261211153346';
-import { state } from './app.js?v=20261211153346';
-import { render } from './render.js?v=20261211153346';
-import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=20261211153346';
-import { esc, str, svgIcon, jsArg } from './utils.js?v=20261211153346';
-import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20261211153346';
-import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, applyWeeklyGroupTemplate, mergeWeeklyGroups, weeklyGreeting } from './weekly-template.js?v=20261211153346';
+import { supabase } from './supabase-client.js?v=20261211154125';
+import { state } from './app.js?v=20261211154125';
+import { render } from './render.js?v=20261211154125';
+import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=20261211154125';
+import { esc, str, svgIcon, jsArg } from './utils.js?v=20261211154125';
+import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20261211154125';
+import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, applyWeeklyGroupTemplate, mergeWeeklyGroups, weeklyGreeting } from './weekly-template.js?v=20261211154125';
 
 // Both live on the fulfillment-dashboard Supabase project (verify_jwt=false)
 const STATS_PROXY_URL = 'https://zrmobsgcfcloufajemxj.supabase.co/functions/v1/smartlead-proxy';
@@ -189,6 +189,7 @@ export async function weeklyPrepare(){
     const campaigns = payload.data || [];
     w.statErrors = campaigns.filter(c=>c.error).map(c=>c.name+': '+c.error);
 
+    const activeClients = (state.clients||[]).filter(c=>c.status!=='inactive');
     const byClient = {};
     for(const c of runClients) byClient[c.name] = { client:c, sent:0, replies:0, positives:0, campaigns:[] };
     for(const camp of campaigns){
@@ -199,7 +200,9 @@ export async function weeklyPrepare(){
         const b = byClient[owner.name];
         b.sent += camp.sent||0; b.replies += camp.replies||0; b.positives += camp.positives||0;
         if(camp.sent>0) b.campaigns.push(camp.name);
-      } else if((camp.sent||0) > 0){
+      } else if((camp.sent||0) > 0 && !activeClients.some(c=>clientKeywords(c).some(k=>n.includes(k)))){
+        // Only campaigns NO active client claims are a problem. A campaign of
+        // an active client that simply is not ticked for this run is not.
         w.unmatched.push(`${camp.name} (${camp.sent} sent)`);
       }
     }
@@ -749,9 +752,11 @@ export function renderWeeklyUpdates(){
           ${w.step!=='done'?`<button ${btnP} ${w.step==='sending'?'disabled':''} onclick="weeklySendAll()">${svgIcon('send',14,'#fff')} ${w.step==='sending'?'Sending…':`Send All (${included})`}</button>`:''}
         </div>
       </div>
-      ${w.unmatched.length?`<div style="margin-top:8px;font-size:11.5px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px"><strong>Unmatched campaigns with sends</strong> (no active client's keywords match — add keywords in Settings → Clients): ${esc(w.unmatched.join(' · '))}</div>`:''}
       ${w.statErrors.length?`<div style="margin-top:8px;font-size:11.5px;color:var(--red)">Stats errors: ${esc(w.statErrors.join(' · '))}</div>`:''}
     </div>`;
+    // Below the sticky bar, not inside it: the list can run to a dozen lines
+    // and would cover the drafts all the way down the page.
+    if(w.unmatched.length) html += `<div style="margin:0 0 12px;font-size:11.5px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px"><strong>Unmatched campaigns with sends</strong> (no active client's keywords match — add keywords in Settings → Clients): ${esc(w.unmatched.join(' · '))}</div>`;
     html += withSends.map(r=>renderRow(r,w.rows.indexOf(r),w)).join('');
     if(zeroSend.length){
       html += `<div style="margin:18px 0 8px;font-size:12px;font-weight:700;color:var(--text-muted)">Skipped — 0 sends that week (tick to include anyway)</div>`;
