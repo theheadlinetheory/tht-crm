@@ -12,13 +12,13 @@
 //   CCs are ALSO editable here, on the idle checklist and on review rows.
 //   Lars's signature appended. The Client Info sheet is NOT used.
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261212010440';
-import { state } from './app.js?v=20261212010440';
-import { render } from './render.js?v=20261212010440';
-import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=20261212010440';
-import { esc, str, svgIcon, jsArg } from './utils.js?v=20261212010440';
-import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20261212010440';
-import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, weeklyGreeting } from './weekly-template.js?v=20261212010440';
+import { supabase } from './supabase-client.js?v=20261211153346';
+import { state } from './app.js?v=20261211153346';
+import { render } from './render.js?v=20261211153346';
+import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=20261211153346';
+import { esc, str, svgIcon, jsArg } from './utils.js?v=20261211153346';
+import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20261211153346';
+import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, applyWeeklyGroupTemplate, mergeWeeklyGroups, weeklyGreeting } from './weekly-template.js?v=20261211153346';
 
 // Both live on the fulfillment-dashboard Supabase project (verify_jwt=false)
 const STATS_PROXY_URL = 'https://zrmobsgcfcloufajemxj.supabase.co/functions/v1/smartlead-proxy';
@@ -217,7 +217,7 @@ export async function weeklyPrepare(){
     w.recapError = recap.failed || '';
 
     const tpl = currentTemplate();
-    w.rows = names.map((name)=>{
+    const perClient = names.map((name)=>{
       const b = byClient[name]; const p = (preview.clients||{})[name] || {};
       const first = str(p.first) || str(b.client.contactFirstName).trim().split(' ')[0] || 'there';
       const ccList = p.cc || [];
@@ -230,7 +230,7 @@ export async function weeklyPrepare(){
       // retainers get a blank. Same per_lead/retainer split as dashboard.js.
       const ppm = str(b.client.billingModel) !== 'retainer';
       const row = {
-        name, first, multiStakeholder, sent:b.sent, replies:b.replies, positives:b.positives, campaigns:b.campaigns,
+        name, first, multiStakeholder, greetName, ppm, group: str(b.client.weeklyUpdateGroup).trim(), sent:b.sent, replies:b.replies, positives:b.positives, campaigns:b.campaigns,
         to: str(p.to), cc: ccList.join(', '), threadFound: !!p.threadFound,
         previewError: p.error ? str(p.error) : '',
         sendStatus: null, error: ''
@@ -260,8 +260,15 @@ export async function weeklyPrepare(){
         unmatched: (recap.unmatched || []).includes(name)
       };
       row.ctxOpen = false;
-      row.body = applyWeeklyTemplate(tpl, { ...row, first: greetName, ppm, rangeLabel: range.label });
-      row.include = b.sent>0 && !!row.to;
+      return row;
+    });
+    // Clients sharing a Weekly Update Group (several locations of one
+    // customer — Timesavers Tampa + Orlando) collapse into ONE email whose
+    // stats are broken out per location. Rules live in weekly-template.js.
+    w.rows = mergeWeeklyGroups(perClient).map(row=>{
+      const tctx = { ...row, name: row.title || row.name, first: row.greetName, rangeLabel: range.label };
+      row.body = row.parts ? applyWeeklyGroupTemplate(tpl, tctx, row.parts) : applyWeeklyTemplate(tpl, tctx);
+      row.include = row.sent>0 && !!row.to;
       return row;
     }).sort((a,b)=>b.sent-a.sent || a.name.localeCompare(b.name));
 
@@ -280,7 +287,7 @@ export async function weeklySendAll(){
   const w = getWeekly();
   const targets = w.rows.filter(r=>r.include && r.sendStatus!=='sent');
   if(!targets.length){ alert('No clients selected to send.'); return; }
-  const preview = targets.map(r=>`• ${r.name} → ${r.to}`).join('\n');
+  const preview = targets.map(r=>`• ${r.title||r.name} → ${r.to}`).join('\n');
   if(!confirm(`Send ${targets.length} weekly update email${targets.length===1?'':'s'} now?\n\n${preview}\n\nSent from lars@theheadlinetheory.com on each client's "weekly update" thread (CC aidan@ + client stakeholders). Your signature is appended automatically.`)) return;
   w.step='sending';
   let sent=0, failed=0;
@@ -320,7 +327,7 @@ export async function weeklyTestSend(i){
   try{
     await sendFn({ action:'send', client_name:row.name, body_text:row.body, to_override:'lars@theheadlinetheory.com' });
     row.testStatus='sent';
-    showToast(`Test copy for ${row.name} sent to lars@theheadlinetheory.com (no client emailed)`, 'success');
+    showToast(`Test copy for ${row.title||row.name} sent to lars@theheadlinetheory.com (no client emailed)`, 'success');
   }catch(e){
     row.testStatus='failed';
     showToast('Test send failed: '+str(e.message), 'error');
@@ -588,7 +595,7 @@ function renderRow(r,i,w){
         <input type="checkbox" ${r.include?'checked':''} ${sendable&&w.step!=='sending'?'':'disabled'} style="width:16px;height:16px;accent-color:var(--purple);cursor:pointer"
           onchange="state.weekly.rows[${i}].include=this.checked;weeklyAutosave()">
         <div>
-          <div style="font-size:14px;font-weight:700;color:var(--text)">${esc(r.name)} ${badge}</div>
+          <div style="font-size:14px;font-weight:700;color:var(--text)">${esc(r.title||r.name)}${r.parts?` <span style="font-weight:600;color:var(--text-muted)">(${esc(r.parts.map(p=>p.label+' '+p.sent).join(' · '))})</span>`:''} ${badge}</div>
           <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             ${sendable?`<span>To: ${esc(r.to)}</span><span>·</span><span>CC:</span><input value="${attr(r.cc)}" ${w.step==='sending'?'disabled':''} onchange="weeklyCcChange(${i},this.value)" title="Comma-separated. Saved to this client's Additional Contacts, so it applies to every future week too. aidan@ is always included; anyone already on the To line is dropped." style="font-size:11.5px;font-family:var(--font);color:var(--text-secondary);border:1px solid var(--border);border-radius:6px;padding:2px 6px;min-width:280px;flex:1;max-width:420px">`:`<span style="color:var(--red);font-weight:600">${r.previewError?esc(r.previewError):'No primary email — set it in Settings → Clients → Client Contact Info'}</span>`}
             <span>·</span><span>${r.threadFound?'↩ replies into the weekly update thread':'✉ starts the weekly update thread'}</span>

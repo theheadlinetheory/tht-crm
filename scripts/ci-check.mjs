@@ -102,6 +102,8 @@ const REQUIRED_FEATURES = [
   { file: 'weekly-template.js', needle: 'export function weeklyGreeting',    feature: 'Weekly Updates: "Hey Team" when >1 client address is on the email (To or Cc)' },
   { file: 'weekly-template.js', needle: "'{PPM_NOTE}': ctx.ppm ? PPM_NOTE : ''", feature: 'Weekly Updates: {PPM_NOTE} sentence for pay-per-meeting clients only' },
   { file: 'weekly-updates.js', needle: 'weeklyGreeting(first, p.to, ccList, b.client.weeklyUpdateGreeting)', feature: 'Weekly Updates: greeting resolved from To AND Cc at Prepare' },
+  { file: 'weekly-updates.js', needle: 'mergeWeeklyGroups(perClient)', feature: 'Weekly Updates: clients sharing a Weekly Update Group get ONE email, stats per location (Timesavers Tampa + Orlando)' },
+  { file: 'weekly-template.js', needle: 'export function applyWeeklyGroupTemplate', feature: 'Weekly Updates: per-location stats lines in a grouped email' },
   { file: 'client-panel.js',       needle: "editableBlock('otherContacts', cl)",         feature: 'Client card: Weekly Update CCs field' },
   // The update's TO line is its own field, not the lead-delivery address
   // (Denair delivers leads to an attribution inbox nobody reads).

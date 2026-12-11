@@ -3,7 +3,7 @@
 // (greeting rule + template tokens). Import-free like weekly-context.js, so
 // node can load it. Run: node scripts/test-weekly-template.mjs
 import assert from 'node:assert/strict';
-import { weeklyGreeting, applyWeeklyTemplate, PPM_NOTE, DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS } from '../js/weekly-template.js';
+import { weeklyGreeting, applyWeeklyTemplate, applyWeeklyGroupTemplate, weeklyGroupLabels, mergeWeeklyGroups, PPM_NOTE, DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS } from '../js/weekly-template.js';
 
 let passed = 0;
 const test = (name, fn) => {
@@ -77,6 +77,77 @@ test('every advertised token is substituted (none survive into the body)', () =>
   const tpl = WEEKLY_TOKENS.join(' | ');
   const out = applyWeeklyTemplate(tpl, { ...ctx, ppm: true });
   for (const t of WEEKLY_TOKENS) assert.ok(!out.includes(t), `${t} leaked`);
+});
+
+// ── Weekly Update Group: several locations of one customer, one email.
+test('location labels drop the shared lead-in of the client names', () => {
+  assert.deepEqual(weeklyGroupLabels(['Timesavers Tampa', 'Timesavers Orlando']), ['Tampa', 'Orlando']);
+  assert.deepEqual(weeklyGroupLabels(['timesavers Tampa', 'Timesavers Orlando Inc']), ['Tampa', 'Orlando Inc']);
+});
+test('names with no shared lead-in, or one that would go blank, stay whole', () => {
+  assert.deepEqual(weeklyGroupLabels(['Acme North', 'Zenith South']), ['Acme North', 'Zenith South']);
+  assert.deepEqual(weeklyGroupLabels(['Timesavers', 'Timesavers Orlando']), ['Timesavers', 'Timesavers Orlando']);
+});
+const PARTS = [{ label: 'Tampa', sent: 4210, replies: 31, positives: 6 }, { label: 'Orlando', sent: 1050, replies: 8, positives: 2 }];
+const gctx = { first: 'Joel', name: 'Timesavers', sent: 5260, replies: 39, positives: 8, rangeLabel: 'Dec 5 – Dec 11' };
+test('group: one stats line per location, the meeting sentence once after them', () => {
+  assert.equal(applyWeeklyGroupTemplate(LIVE_TPL, { ...gctx, ppm: true }, PARTS),
+    'Hey Joel,\n\nQuick end of week update.\n\nTampa: This week we sent 4210 emails, got 31 responses, and 6 positive responses.\n\nOrlando: This week we sent 1050 emails, got 8 responses, and 2 positive responses.\n\nStill in talks with some of them to figure out meeting times.\n\nHave an awesome weekend!');
+});
+test('group, retainer: no meeting sentence', () => {
+  const out = applyWeeklyGroupTemplate(LIVE_TPL, { ...gctx, ppm: false }, PARTS);
+  assert.ok(!out.includes('Still in talks'));
+  assert.ok(out.includes('Orlando: This week we sent 1050 emails, got 8 responses, and 2 positive responses.\n\nHave an awesome weekend!'));
+});
+test('group: a location with no sends and no replies is left out, the label stays', () => {
+  const out = applyWeeklyGroupTemplate(LIVE_TPL, { ...gctx, ppm: true }, [PARTS[0], { label: 'Orlando', sent: 0, replies: 0, positives: 0 }]);
+  assert.ok(out.includes('Tampa: This week we sent 4210 emails'));
+  assert.ok(!out.includes('Orlando'));
+});
+test('group: nobody sent → every location is still listed', () => {
+  const out = applyWeeklyGroupTemplate(LIVE_TPL, { ...gctx, ppm: false }, PARTS.map(p => ({ ...p, sent: 0, replies: 0, positives: 0 })));
+  assert.ok(out.includes('Tampa: This week we sent 0 emails') && out.includes('Orlando: This week we sent 0 emails'));
+});
+test('group: a template without a stats line falls back to the combined totals', () => {
+  assert.equal(applyWeeklyGroupTemplate('Hey {CLIENT_FIRST}, all good.', { ...gctx, ppm: true }, PARTS), 'Hey Joel, all good.');
+});
+test('group: no token survives into the body', () => {
+  const out = applyWeeklyGroupTemplate(WEEKLY_TOKENS.join(' | '), { ...gctx, ppm: true }, PARTS);
+  for (const t of WEEKLY_TOKENS) assert.ok(!out.includes(t), `${t} leaked`);
+});
+
+// ── Merging the rows of one group into one email row.
+const mk = (name, o = {}) => ({ name, group: '', to: 'x@y.com', threadFound: false, sent: 0, replies: 0, positives: 0, campaigns: [],
+  ctx: { meetings: [], passed: [], work: [], swcl: [], checkins: { had: [], upcoming: [] }, errors: [], unmatched: false }, ...o });
+test('merge: two locations become one row on the existing thread, stats split per location', () => {
+  const rows = [
+    mk('Acme', { sent: 9 }),
+    mk('Timesavers Orlando', { group: 'Timesavers', sent: 1050, replies: 8, positives: 2, campaigns: ['O1'], ctx: { ...mk('x').ctx, meetings: [{ leadName: 'B' }], unmatched: true } }),
+    mk('Timesavers Tampa', { group: 'timesavers ', threadFound: true, sent: 4210, replies: 31, positives: 6, campaigns: ['T1', 'T2'], ctx: { ...mk('x').ctx, meetings: [{ leadName: 'A' }] } }),
+  ];
+  const out = mergeWeeklyGroups(rows);
+  assert.equal(out.length, 2);
+  assert.equal(out[0].name, 'Acme');
+  const g = out[1];
+  assert.equal(g.name, 'Timesavers Tampa');           // sends on Tampa's existing thread
+  assert.equal(g.title, 'timesavers');
+  assert.deepEqual(g.members, ['Timesavers Tampa', 'Timesavers Orlando']);
+  assert.deepEqual(g.parts.map(p => [p.label, p.sent, p.replies, p.positives]), [['Tampa', 4210, 31, 6], ['Orlando', 1050, 8, 2]]);
+  assert.deepEqual([g.sent, g.replies, g.positives], [5260, 39, 8]);
+  assert.deepEqual(g.campaigns, ['T1', 'T2', 'O1']);
+  assert.deepEqual(g.ctx.meetings.map(m => m.leadName), ['A', 'B']);
+  assert.equal(g.ctx.unmatched, false);
+});
+test('merge: a group with one member in the run, and ungrouped rows, are untouched', () => {
+  const rows = [mk('Timesavers Tampa', { group: 'Timesavers', sent: 5 }), mk('Acme'), mk('Zen')];
+  const out = mergeWeeklyGroups(rows);
+  assert.deepEqual(out, rows);
+  assert.equal(out[0].parts, undefined);
+});
+test('merge: no thread yet → the member with a To address leads, first by name', () => {
+  const out = mergeWeeklyGroups([mk('B Two', { group: 'g', to: '' }), mk('B One', { group: 'g' }), mk('B Three', { group: 'g' })]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].name, 'B One');
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ' — with FAILURES' : ''}`);
