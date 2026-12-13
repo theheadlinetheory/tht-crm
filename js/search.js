@@ -1,14 +1,14 @@
 // ═══════════════════════════════════════════════════════════
 // SEARCH — Global search, activity badges, pipeline helpers
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261211154125';
-import { ACQUISITION_STAGES, NURTURE_STAGES, CLIENT_PALETTE, ALL_PIPELINES } from './config.js?v=20261211154125';
-import { render } from './render.js?v=20261211154125';
-import { getToday } from './utils.js?v=20261211154125';
-import { isEmployee, isAdmin, isSdr, getOwnerNameForDeal } from './auth.js?v=20261211154125';
-import { lookupClientInfo } from './client-info.js?v=20261211154125';
-import { dealChannel } from './acquisition-channel.js?v=20261211154125';
-import { coldCallStages, coldCallDeals } from './cold-calling-tab.js?v=20261211154125';
+import { state } from './app.js?v=20261213054912';
+import { ACQUISITION_STAGES, NURTURE_STAGES, CLIENT_PALETTE, ALL_PIPELINES } from './config.js?v=20261213054912';
+import { render } from './render.js?v=20261213054912';
+import { getToday } from './utils.js?v=20261213054912';
+import { isEmployee, isAdmin, isSdr, getOwnerNameForDeal } from './auth.js?v=20261213054912';
+import { lookupClientInfo } from './client-info.js?v=20261213054912';
+import { dealChannel } from './acquisition-channel.js?v=20261213054912';
+import { coldCallStages, coldCallDeals } from './cold-calling-tab.js?v=20261213054912';
 
 export function globalSearch(q){
   // Re-entrancy guard. restorePreserve() re-focuses the search input after

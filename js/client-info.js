@@ -1,11 +1,11 @@
 // ═══════════════════════════════════════════════════════════
 // CLIENT-INFO — Client data, thread IDs, lookup functions
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20261211154125';
-import { CLIENT_PALETTE } from './config.js?v=20261211154125';
-import { str, uid } from './utils.js?v=20261211154125';
-import { sbCreateClient, camelToSnake } from './api.js?v=20261211154125';
-import { answeredQuestions } from './client-acquisition.js?v=20261211154125';
+import { state, store, pendingWrites } from './app.js?v=20261213054912';
+import { CLIENT_PALETTE } from './config.js?v=20261213054912';
+import { str, uid } from './utils.js?v=20261213054912';
+import { sbCreateClient, sbUpdateClient, camelToSnake } from './api.js?v=20261213054912';
+import { answeredQuestions } from './client-acquisition.js?v=20261213054912';
 
 // ─── Derive campaign keyword from client name ───
 const SKIP_PREFIXES = /^(the|a|an)\s+/i;
@@ -207,6 +207,50 @@ export async function createClientRecord(fields) {
 }
 
 window.createClientRecord = createClientRecord;
+
+// ─── Reactivate Client Record (returning client) ───
+// clients.name is UNIQUE, so a returning client can never get a second row — the
+// insert fails on clients_name_key and the Won modal's first step can only fail
+// (High Southern Scapes, 2026-12-11: "Create anyway" died, "Link to existing"
+// archived the deal but left them inactive with nothing set up). Instead the Won
+// modal brings the OLD row back: same id, so their past leads, billing, Lead
+// Tracker sheet, Drive folder and portal stay attached and are reused.
+// Admin-only by way of the modal; clients_money_guard reverts status/billing on
+// any non-admin update, so this needs an admin session to stick.
+// Billing fields describe the NEW deal, so a blank one clears the old value
+// (else a stale launch date / prepaid term would drive invoicing). Every other
+// blank field keeps what the old row knew.
+const REACTIVATE_ALWAYS = new Set(['launchDate', 'prepaidMonths', 'initialTermLength', 'initialTermUnit',
+  'agreementType', 'monthlyRetainer', 'leadCost', 'setupFeeTotal', 'setupFeeDeposit', 'setupFeeSpreadCount', 'setupFeeLeadsBilled']);
+export async function reactivateClientRecord(existing, fields) {
+  const upd = {};
+  for (const [k, v] of Object.entries(fields)) {
+    if (k === 'id' || k === 'name') continue; // the name stays the old row's — it is the unique key
+    if (REACTIVATE_ALWAYS.has(k)) { upd[k] = (v === '' || v == null) ? null : v; continue; }
+    if (v === '' || v == null) continue;
+    upd[k] = v;
+  }
+  if (fields.billingModel === 'per_lead' && !('setupFeeTotal' in fields)) {
+    // no split this time — don't let the old deal's split keep adding to new meetings
+    Object.assign(upd, { setupFeeTotal: 0, setupFeeDeposit: 0, setupFeeSpreadCount: 0, setupFeeLeadsBilled: 0 });
+  }
+  upd.status = 'active';
+  // Blank keywords → the full name, not deriveKeyword's first word: "High Southern Scapes" → "high" would
+  // claim any campaign with "high" in it (the Light DMV hijack, 2026-09-17). Campaigns are named
+  // "<Client Name> #N - …", so the full name always matches theirs and nobody else's.
+  const kw = str(existing.name).trim().toLowerCase();
+  if (!str(existing.campaignName)) upd.campaignName = kw;
+  if (!str(existing.campaignKeywords)) upd.campaignKeywords = kw;
+  const row = { ...camelToSnake(upd), ended_on: null, ended_by: null, end_reason: null, end_notes: null };
+  pendingWrites.value++;
+  try {
+    await sbUpdateClient(existing.id, row);
+  } finally {
+    pendingWrites.value--;
+  }
+  Object.assign(existing, upd, { endedOn: null, endedBy: null, endReason: null, endNotes: null });
+  return existing;
+}
 
 // Expose to inline HTML handlers
 window.findClientForDeal = findClientForDeal;
