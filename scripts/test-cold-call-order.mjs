@@ -50,10 +50,10 @@ test('the rep email is matched whatever its case', () => {
   assert.deepEqual(savedRepOrder(null, KRISHA), []);
 });
 
-test('a dragged order is kept exactly: capped and pay-per-meeting clients can sit anywhere, only a snowstorm jumps it', () => {
+test('a dragged order is kept exactly: capped and pay-per-meeting clients can sit anywhere, a snowstorm client included', () => {
   const rows = [row('Alpha'), row('Ret', { retainer: true }), row('Snow', { snow: { active: true } }), row('Capped', { capped: true }), row('Echo')];
   const q = repQueue(rows, { email: KRISHA, covers: () => true, order: [], orderByRep: { [KRISHA]: ['Capped', 'Echo', 'Alpha', 'Ret', 'Snow'] } });
-  assert.deepEqual(names(q), ['Snow', 'Capped', 'Echo', 'Alpha', 'Ret']);
+  assert.deepEqual(names(q), ['Capped', 'Echo', 'Alpha', 'Ret', 'Snow']);
 });
 
 test('capped clients no longer sink in the automatic order either', () => {
@@ -64,9 +64,9 @@ test('capped clients no longer sink in the automatic order either', () => {
 test('a new client (first two weeks) starts on top, in front of a dragged order it is not in yet, and can then be dragged anywhere', () => {
   const nc = { start: '2026-12-01', until: '2026-12-15' };
   const rows = [row('Alpha'), row('Ret', { retainer: true }), row('Snow', { snow: { active: true } }), row('New', { newClient: nc })];
-  assert.deepEqual(names(sortClientRows(rows, [])), ['Snow', 'New', 'Ret', 'Alpha']);
-  assert.deepEqual(names(sortClientRows(rows, ['Alpha', 'Ret'])), ['Snow', 'New', 'Alpha', 'Ret']);
-  assert.deepEqual(names(sortClientRows(rows, ['Alpha', 'New', 'Ret'])), ['Snow', 'Alpha', 'New', 'Ret']);
+  assert.deepEqual(names(sortClientRows(rows, [])), ['New', 'Ret', 'Alpha', 'Snow']);
+  assert.deepEqual(names(sortClientRows(rows, ['Alpha', 'Ret'])), ['New', 'Alpha', 'Ret', 'Snow']);
+  assert.deepEqual(names(sortClientRows(rows, ['Alpha', 'New', 'Ret'])), ['Alpha', 'New', 'Ret', 'Snow']);
 });
 
 test('a client given to the rep after their order was saved still shows, behind the saved ones, in the all-clients order', () => {
@@ -139,8 +139,8 @@ test('sorted view saved as the order: the queue is that order with the rules on 
   const current = sortClientRows(rows, []);
   const view = names(sortByAllMeetings(current, r => t[r.name], 'asc'));
   assert.deepEqual(view, ['Capped', 'Echo', 'Alpha', 'Ret', 'Pin', 'Snow']);
-  // Saved as the dragged order: snowstorm first, the rest exactly as sorted.
-  assert.deepEqual(names(sortClientRows(rows, view)), ['Snow', 'Capped', 'Echo', 'Alpha', 'Ret', 'Pin']);
+  // Saved as the dragged order: exactly as sorted, a snowstorm client stays where it was put.
+  assert.deepEqual(names(sortClientRows(rows, view)), view);
   // With no rule in play the saved queue is the sorted view itself.
   const plain = sortClientRows(ROWS.filter(r => !r.retainer), []);
   const plainView = names(sortByAllMeetings(plain, totalOf, 'asc'));

@@ -42,23 +42,23 @@
 //   The same assignments can be changed per client from its row in Manager → Clients this week (the rep names under
 //   the client open a picker). Rules and the one save both views use: cold-call-assign.js + changeAssign().
 
-import { state } from './app.js?v=20261213055537';
-import { render } from './render.js?v=20261213055537';
-import { supabase } from './supabase-client.js?v=20261213055537';
-import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261213055537';
-import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261213055537';
-import { registerActions } from './delegate.js?v=20261213055537';
-import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261213055537';
-import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261213055537';
-import { sortClientRows, repQueue, savedRepOrder, moveName, sortByAllMeetings, nextMeetingsSort, pinInRepOrders } from './cold-call-order.js?v=20261213055537';
-import { normalizeAssignment, coversClient, repClientState, toggleChosenClient, toggleListValue, toChosenClients, switchMode, applyRepChange } from './cold-call-assign.js?v=20261213055537';
-import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261213055537';
-import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261213055537';
-import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261213055537';
-import { renderMyPay, resetMyPay } from './my-pay.js?v=20261213055537';
-import { renderAcquisitionTab, ensureAcqData, reloadAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261213055537';
-import { leadCardId, matchLeadCards } from './lead-card.js?v=20261213055537';
-import { renderCallingNow, renderCallingFor } from './calling-now.js?v=20261213055537';
+import { state } from './app.js?v=20261213094854';
+import { render } from './render.js?v=20261213094854';
+import { supabase } from './supabase-client.js?v=20261213094854';
+import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261213094854';
+import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261213094854';
+import { registerActions } from './delegate.js?v=20261213094854';
+import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261213094854';
+import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261213094854';
+import { sortClientRows, repQueue, savedRepOrder, moveName, sortByAllMeetings, nextMeetingsSort, pinInRepOrders } from './cold-call-order.js?v=20261213094854';
+import { normalizeAssignment, coversClient, repClientState, toggleChosenClient, toggleListValue, toChosenClients, switchMode, applyRepChange } from './cold-call-assign.js?v=20261213094854';
+import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261213094854';
+import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261213094854';
+import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261213094854';
+import { renderMyPay, resetMyPay } from './my-pay.js?v=20261213094854';
+import { renderAcquisitionTab, ensureAcqData, reloadAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261213094854';
+import { leadCardId, matchLeadCards } from './lead-card.js?v=20261213094854';
+import { renderCallingNow, renderCallingFor } from './calling-now.js?v=20261213094854';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
 
@@ -288,7 +288,7 @@ export function coldCallClients() {
 
 // ─── Snowstorm priority ───
 // The day before a storm through SNOW_AFTER_DAYS after it is when property managers find out their snow vendor
-// can't keep up, so those clients jump to the top of the queue. Storms come from the fulfillment snowstorm-alert
+// can't keep up, so those clients are flagged in the queue (the flag no longer moves them, 2026-12-13). Storms come from the fulfillment snowstorm-alert
 // function (Open-Meteo forecast for each snow client's watch cities); the manager can switch it on or off by hand.
 const SNOW_BEFORE_DAYS = 1, SNOW_AFTER_DAYS = 3, SNOW_HEADS_UP_DAYS = 5, SNOW_MANUAL_DAYS = 4;
 const addDays = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -315,7 +315,7 @@ function snowBadge(r) {
   }
   if (sn.upcoming) {
     const s = sn.upcoming;
-    return ` <span title="${esc(`${s.cm} cm forecast in ${(s.cities || []).join(', ')}. This client moves to the top the day before.`)}" style="font-size:10px;font-weight:700;color:#0369a1;background:#e0f2fe;padding:1px 7px;border-radius:8px;white-space:nowrap">❄️ Snow ${esc(fmtDay(s.start))}</span>`;
+    return ` <span title="${esc(`${s.cm} cm forecast in ${(s.cities || []).join(', ')}. This client is flagged to call from the day before.`)}" style="font-size:10px;font-weight:700;color:#0369a1;background:#e0f2fe;padding:1px 7px;border-radius:8px;white-space:nowrap">❄️ Snow ${esc(fmtDay(s.start))}</span>`;
   }
   return '';
 }
@@ -418,7 +418,7 @@ function clientRows() {
   }
   return rows;
 }
-/** All clients in call order. The rules live in cold-call-order.js: snowstorm clients first, then the manager's dragged order as it is. */
+/** All clients in call order. The rules live in cold-call-order.js: the manager's dragged order as it is. */
 export function rankedClients() {
   return sortClientRows(clientRows(), cc.order);
 }
@@ -853,9 +853,9 @@ function managerHtml() {
         <td style="${td}" data-cc-all-meetings title="${am.coldCall} cold call + ${am.email} email">${state.trackerLoaded ? am.total : '…'}</td>
         <td style="${td}" data-cc-month-meetings title="${am.coldCallMonth} cold call + ${am.emailMonth} email">${state.trackerLoaded ? am.totalMonth : '…'}</td>
         <td style="${td}">${t.dials}</td><td style="${td}">${t.connections}</td><td style="${td}">${t.connectRate == null ? '—' : t.connectRate + '%'}</td>
-        <td style="${td};white-space:nowrap"><button data-action="ccSnow" data-name="${esc(r.name)}" title="${r.snow.active ? 'Take this client off snowstorm priority for now' : 'Put this client at the top of the queue for the next ' + SNOW_MANUAL_DAYS + ' days'}" style="font-size:11px;padding:3px 9px;border:1px solid ${r.snow.active ? '#0284c7' : 'var(--border)'};border-radius:6px;background:${r.snow.active ? '#e0f2fe' : '#fff'};color:${r.snow.active ? '#0369a1' : '#334155'};cursor:pointer;font-weight:600">${r.snow.active ? '❄️ End snow priority' : '❄️ Snow priority'}</button></td></tr>`;
+        <td style="${td};white-space:nowrap"><button data-action="ccSnow" data-name="${esc(r.name)}" title="${r.snow.active ? 'Take this client off snowstorm priority for now' : 'Flag this client as a snowstorm client for the next ' + SNOW_MANUAL_DAYS + ' days'}" style="font-size:11px;padding:3px 9px;border:1px solid ${r.snow.active ? '#0284c7' : 'var(--border)'};border-radius:6px;background:${r.snow.active ? '#e0f2fe' : '#fff'};color:${r.snow.active ? '#0369a1' : '#334155'};cursor:pointer;font-weight:600">${r.snow.active ? '❄️ End snow priority' : '❄️ Snow priority'}</button></td></tr>`;
     }).join('')}</tbody></table>
-    <div style="font-size:11px;color:#94a3b8;margin-top:6px">Drag a client by ⋮⋮ to move it up or down the call queue. Any client can go anywhere. ⭐ New clients start at the top for ${NEW_CLIENT_DAYS} days after onboarding. ❄️ Snowstorm clients jump to the top from the day before a storm until ${SNOW_AFTER_DAYS} days after it (forecast for each snow client's watch cities${cc.snowUpdated ? ', checked ' + esc(new Date(cc.snowUpdated).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : ''}). ${ownOrder ? `<b style="color:#475569">Using ${as ? esc(repName(as)) + '\'s own' : 'your'} dragged order.</b> <button data-action="ccResetOrder" style="font-size:11px;padding:1px 8px;border:1px solid var(--border);border-radius:6px;background:#fff;color:#334155;cursor:pointer">${as ? 'Reset to the all-clients order' : 'Reset to automatic order'}</button>` : cc.order.length ? 'Using the all-clients dragged order.' : 'Automatic order: fewest meetings this week first.'} The week resets every Monday.</div>`
+    <div style="font-size:11px;color:#94a3b8;margin-top:6px">Drag a client by ⋮⋮ to move it up or down the call queue. Any client can go anywhere. ⭐ New clients start at the top for ${NEW_CLIENT_DAYS} days after onboarding. ❄️ Snowstorm clients are flagged from the day before a storm until ${SNOW_AFTER_DAYS} days after it (forecast for each snow client's watch cities${cc.snowUpdated ? ', checked ' + esc(new Date(cc.snowUpdated).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : ''}). ${ownOrder ? `<b style="color:#475569">Using ${as ? esc(repName(as)) + '\'s own' : 'your'} dragged order.</b> <button data-action="ccResetOrder" style="font-size:11px;padding:1px 8px;border:1px solid var(--border);border-radius:6px;background:#fff;color:#334155;cursor:pointer">${as ? 'Reset to the all-clients order' : 'Reset to automatic order'}</button>` : cc.order.length ? 'Using the all-clients dragged order.' : 'Automatic order: fewest meetings this week first.'} The week resets every Monday.</div>`
     : `<div style="font-size:12px;color:#94a3b8">${as && everyone.length ? 'No cold-calling clients in ' + esc(assignmentText(assignmentFor(as))) + '.' : 'No clients switched on yet. Use the list below.'}</div>`, `<div style="display:flex;align-items:center;gap:10px">${asPicker}</div>`);
 
   // Reps: one row each, every number coloured against its quota (the week pro-rated to today).
@@ -1494,7 +1494,7 @@ function passedHtml() {
 async function bringBack(id) {
   const r = Array.isArray(cc.passed) && cc.passed.find(x => x.id === id);
   if (!r) return;
-  const { bringBackDeal } = await import('./passed-off.js?v=20261213055537');
+  const { bringBackDeal } = await import('./passed-off.js?v=20261213094854');
   if (!(await bringBackDeal({ ...r, coldCall: true }))) return;
   cc.passed = cc.passed.filter(x => x.id !== id);
   cc.tracker = null;
@@ -1532,7 +1532,7 @@ async function removeBooking(dealId) {
   if (error) { alert('Could not update the meeting count, nothing was removed: ' + error.message); return; }
   for (const r of cc.calls || []) if (r.deal_id === dealId) r.not_counted = 'Removed: ' + reason;
   const [{ sbCreateInteraction }, { deleteDeal }] = await Promise.all([
-    import('./api.js?v=20261213055537'), import('./deals.js?v=20261213055537')]);
+    import('./api.js?v=20261213094854'), import('./deals.js?v=20261213094854')]);
   try { await sbCreateInteraction({ deal_id: dealId, type: 'Note', content: `Removed — cold-call appointment: ${reason} · ${(rows || []).length} dial(s) no longer counted · marked in the CRM` }); }
   catch (e) { console.warn('[removeBooking] note not saved', e && e.message); }
   await deleteDeal(dealId, 'Removed — ' + reason);
@@ -1606,7 +1606,7 @@ registerActions({
   async ccSync() {
     cc.syncing = true; cc.syncNote = ''; cc.syncFailed = false; render();
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261213055537');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261213094854');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', {});
       // One sync at a time (audit A3 #4, 2026-11-13): a Refresh during the 2-minute cron's run is skipped.
       if (out.skipped) {
@@ -1617,7 +1617,7 @@ registerActions({
       }
       await Promise.all([loadAll(), reloadAcqData()]); // client calls + the Acquisition tab's own data
       // The cards too: the sync can create one ("1 new card") that this tab otherwise saw only at the next 2-minute sync.
-      const { initialSync } = await import('./api.js?v=20261213055537');
+      const { initialSync } = await import('./api.js?v=20261213094854');
       await initialSync(false);
     } catch (e) {
       cc.syncNote = 'Refresh failed: ' + e.message; cc.syncFailed = true;
@@ -1628,7 +1628,7 @@ registerActions({
   ccOpenDeal(el) {
     const id = el.dataset.id;
     if (!state.deals.some(d => String(d.id) === String(id))) { alert('That card is no longer on the board (delivered or archived).'); return; }
-    import('./deal-modal.js?v=20261213055537').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261213094854').then(m => m.openDeal(id));
   },
   ccTrackerScope(el) { cc.trackerScope = el.dataset.scope; render(); },
   ccQueueAs(el, e) { if (e.type !== 'change') return; cc.queueAs = el.value; render(); },
@@ -1654,7 +1654,7 @@ registerActions({
     const clients = coldCallClients().filter(c => covers(assignmentFor(email), c)).map(c => c.name);
     const say = t => { cc.jcAssign[email] = t; render(); };
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261213055537');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261213094854');
       say('Checking JustCall…');
       const plan = await invokeEdgeFunctionAsUser('justcall-assign', { email, clients, dry_run: true });
       if (plan.error) throw new Error(plan.error);
@@ -1675,7 +1675,7 @@ registerActions({
     const say = t => { cc.jcAssign['hide:' + name] = t; render(); };
     delete cc.jcHide[name];
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261213055537');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261213094854');
       say('Checking JustCall…');
       const plan = await invokeEdgeFunctionAsUser('justcall-assign', { email, clients: [name], dry_run: true });
       if (plan.error) throw new Error(plan.error);
@@ -1700,7 +1700,7 @@ registerActions({
     if (!ids.length) return;
     delete cc.jcHide[name];
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261213055537');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261213094854');
       say('Moving…');
       const out = await invokeEdgeFunctionAsUser('justcall-assign', { email: h.email, clients: [name], campaign_ids: ids });
       if (out.error) throw new Error(out.error);
@@ -1847,7 +1847,7 @@ registerActions({
   async ccTranscribe(el) {
     el.disabled = true; el.textContent = 'Transcribing…';
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261213055537');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261213094854');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', { action: 'transcribe', call_id: Number(el.dataset.id) });
       const box = document.createElement('div');
       box.style.cssText = 'white-space:pre-wrap;font-size:11px;max-height:260px;overflow:auto;background:#fff;border-radius:6px;padding:8px;margin-top:4px';
