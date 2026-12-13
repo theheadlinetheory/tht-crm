@@ -7,7 +7,7 @@
 // ═══════════════════════════════════════════════════════════
 import { state } from './app.js?v=20261211154125';
 import { str, esc, jsArg, getToday } from './utils.js?v=20261211154125';
-import { createClientRecord, deriveTimezone } from './client-info.js?v=20261211154125';
+import { createClientRecord, reactivateClientRecord, deriveTimezone } from './client-info.js?v=20261211154125';
 import { ensureLeadTrackerSheet } from './lead-tracker-sheet.js?v=20261211154125';
 import { invokeEdgeFunction, showToast } from './api.js?v=20261211154125';
 import { isAdmin } from './auth.js?v=20261211154125';
@@ -29,6 +29,13 @@ function findDuplicate(name) {
     return cn === n || cn.includes(n) || n.includes(cn);
   }) || null;
 }
+// clients.name is UNIQUE (clients_name_key): a second row with a taken name can never be inserted.
+const nameTaken = (name) => {
+  const n = str(name).trim().toLowerCase();
+  return !!n && state.clients.some((c) => str(c.name).trim().toLowerCase() === n);
+};
+// A returning client: the duplicate is an ended (inactive) client. Ticked → step 1 brings that row back.
+const reactivating = () => !!(_w?.reactivate && document.getElementById('won-reactivate')?.checked);
 
 const inp = (id, value, ph = '') =>
   `<input id="${id}" value="${esc(str(value))}" placeholder="${esc(ph)}" style="width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;margin-top:3px">`;
@@ -43,17 +50,31 @@ export function openWonModal(deal) {
   _w = { deal, clientId: '', archived: false, sheetId: '', folderId: '', tagsDone: false, portal: null };
   const tz = deriveTimezone(str(deal.location || deal.address || ''));
   const dup = findDuplicate(name);
-  const dupBanner = dup
+  // An ended client coming back can't be "created" (the name is taken) and "Link to existing" would leave
+  // them inactive with nothing set up — so the modal offers to REACTIVATE their old record and runs every
+  // setup step against it (High Southern Scapes, 2026-12-11). Ticked by default on an exact name match.
+  const returning = dup && str(dup.status) === 'inactive';
+  if (returning) _w.reactivate = dup;
+  const exact = returning && norm(str(dup.name)) === norm(name);
+  const ended = returning && str(dup.endedOn) ? ` (ended ${esc(str(dup.endedOn).slice(0, 10))})` : '';
+  const dupBanner = returning
+    ? `<div style="margin:0 0 12px;padding:10px 12px;background:#ecfdf5;border:1px solid #6ee7b7;border-radius:8px;font-size:12px;color:#065f46">
+        Returning client: <strong>${esc(dup.name)}</strong> is a past client${ended}.
+        <label style="display:flex;align-items:flex-start;gap:6px;margin-top:6px;font-weight:600"><input type="checkbox" id="won-reactivate" ${exact ? 'checked' : ''} onchange="wonToggleReactivate()"> Reactivate ${esc(dup.name)} — same company coming back</label>
+        <div style="margin-top:4px;color:#047857">Brings their old record back to active with the details below, and reuses their Lead Tracker sheet and Drive folder. Every setup step still runs. Untick only if this is a different company — then give it a different name.</div>
+      </div>`
+    : dup
     ? `<div style="margin:0 0 12px;padding:10px 12px;background:#fef3c7;border:1px solid #fcd34d;border-radius:8px;font-size:12px;color:#92400e">
         Possible duplicate: <strong>${esc(dup.name)}</strong> already exists.
         <label style="display:block;margin-top:6px"><input type="checkbox" id="won-dup-override"> Create anyway</label>
+        ${norm(str(dup.name)) === norm(name) ? '<div style="margin-top:2px">Same name — to create a separate client, change the name above first (e.g. add the city). Names must be unique.</div>' : ''}
         <button onclick="wonModalLink(${jsArg(dup.name)})" style="margin-top:6px;padding:4px 10px;background:#f59e0b;color:#fff;border:none;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer">Link to existing instead</button>
       </div>`
     : '';
   const html = `<div id="won-overlay" style="position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.5);display:flex;justify-content:center;align-items:flex-start;padding:40px 20px;overflow-y:auto" onclick="if(event.target===this)wonModalDismiss()">
     <div style="background:#fff;border-radius:12px;max-width:560px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.25)" onclick="event.stopPropagation()">
       <div style="padding:18px 22px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center">
-        <h2 style="margin:0;font-size:17px;color:#1e293b">Close Won — Create Client</h2>
+        <h2 id="won-title" style="margin:0;font-size:17px;color:#1e293b">Close Won — Create Client</h2>
         <button onclick="wonModalDismiss()" style="background:none;border:none;font-size:22px;color:#94a3b8;cursor:pointer">&times;</button>
       </div>
       <div id="won-body" style="padding:20px 22px;max-height:72vh;overflow-y:auto">
@@ -92,12 +113,29 @@ export function openWonModal(deal) {
       </div>
       <div id="won-footer" style="padding:14px 22px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;gap:8px">
         <button onclick="wonModalDismiss()" style="padding:8px 16px;background:#f1f5f9;color:#475569;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer">Cancel</button>
-        <button onclick="wonModalSubmit()" style="padding:8px 18px;background:#4f46e5;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer">Create Client</button>
+        <button id="won-submit" onclick="wonModalSubmit()" style="padding:8px 18px;background:#4f46e5;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer">Create Client</button>
       </div>
     </div>
   </div>`;
   document.body.insertAdjacentHTML('beforeend', html);
   renderBillingFields('retainer');
+  if (returning) wonToggleReactivate();
+}
+
+// Reactivating keeps the old record's name (the unique key), so the name box is locked while ticked.
+export function wonToggleReactivate() {
+  const on = reactivating();
+  const nameEl = document.getElementById('won-name');
+  if (nameEl) {
+    if (on) { nameEl.dataset.typed = nameEl.value; nameEl.value = str(_w.reactivate.name); }
+    else if (nameEl.dataset.typed != null) nameEl.value = nameEl.dataset.typed;
+    nameEl.readOnly = on;
+    nameEl.style.background = on ? '#f1f5f9' : '';
+  }
+  const t = document.getElementById('won-title');
+  if (t) t.textContent = on ? 'Close Won — Reactivate Client' : 'Close Won — Create Client';
+  const b = document.getElementById('won-submit');
+  if (b) b.textContent = on ? 'Reactivate Client' : 'Create Client';
 }
 
 function renderBillingFields(type) {
@@ -273,6 +311,7 @@ function buildFields() {
     }
   }
   if (_w) _w.niche = document.getElementById('won-niche')?.value || 'landscaping'; // Drive folder parent, not a clients column
+  if (_w?.useReactivate) f.name = str(_w.reactivate.name); // the old row's name is the unique key — never renamed here
   if (_w) _w.closedDate = closedDate; // for the Closed Won mark (runSteps), kept off `f` so it never reaches the clients row
   return f;
 }
@@ -287,7 +326,8 @@ const STEPS = ['Create client record', 'Remove deal from pipeline', 'Create Lead
 const STEP_PORTAL = 'Create SmartLead client portal';
 const STEP_COLD_INBOX = 'Order cold-calling inbox (contact@ .info)';
 // PPL clients don't get a Smartlead portal — we work their leads, they don't log in.
-const stepsFor = (f) => [...STEPS,
+const STEP_REACTIVATE = 'Reactivate client record';
+const stepsFor = (f) => [...(_w?.useReactivate ? [STEP_REACTIVATE, ...STEPS.slice(1)] : STEPS),
   ...(f.billingModel === 'retainer' ? [STEP_PORTAL] : []),
   ...(f.coldCalling ? [STEP_COLD_INBOX] : [])];
 
@@ -317,15 +357,25 @@ function setFooterProgress(activeIdx, failedIdx) {
 }
 
 export async function wonModalSubmit() {
+  _w.useReactivate = reactivating(); // fixed for this run, so Retry resumes the same way
   const f = buildFields();
   if (!f.name) { showToast('Client name is required', 'error'); return; }
   const setupErr = f.billingModel === 'per_lead' ? setupSplitError(readSetupSplit()) : '';
   if (setupErr) { showToast('Setup fee split: ' + setupErr, 'error'); return; }
-  const dup = findDuplicate(f.name);
-  if (dup && !document.getElementById('won-dup-override')?.checked) {
-    showToast('Duplicate client — check "Create anyway" or Link to existing', 'warning');
-    return;
+  if (!_w.useReactivate) {
+    // The insert would only fail on clients_name_key — say why up front instead of a red step 1.
+    if (nameTaken(f.name)) {
+      showToast(`A client named "${f.name}" already exists — ${_w.reactivate ? 'tick Reactivate' : 'change the name'} instead`, 'error');
+      return;
+    }
+    const dup = findDuplicate(f.name);
+    if (dup && !_w.reactivate && !document.getElementById('won-dup-override')?.checked) {
+      showToast('Duplicate client — check "Create anyway" or Link to existing', 'warning');
+      return;
+    }
   }
+  const sub = document.getElementById('won-reactivate');
+  if (sub) sub.disabled = true;
   await runSteps(f, 0);
 }
 
@@ -351,7 +401,7 @@ async function runSteps(f, startIdx) {
   try {
     setFooterProgress(startIdx, null);
     if (startIdx <= 0) {
-      const c = await createClientRecord(f);
+      const c = _w.useReactivate ? await reactivateClientRecord(_w.reactivate, f) : await createClientRecord(f);
       _w.clientId = c.id;
       _w.client = c; // kept so the portal step can mirror onto the live row
     }
@@ -415,6 +465,7 @@ async function runSteps(f, startIdx) {
     setFooterProgress(_w.steps.length, null);
     await bookCheckinPlaceholder(_w.clientId);
     const clientName = f.name;
+    const verb = _w.useReactivate ? 'reactivated' : 'created';
     const portal = _w.portal;
     const coldInbox = _w.coldInbox;
     wonModalDismiss();
@@ -424,7 +475,7 @@ async function runSteps(f, startIdx) {
     // clients row, which is readable with this repo's public anon key. Slack is
     // the durable copy.
     if (portal?.password) showPortalCredentials(clientName, portal);
-    else showToast(`Client "${clientName}" created and deal won`, 'success');
+    else showToast(`Client "${clientName}" ${verb} and deal won`, 'success');
   } catch (e) {
     const failedIdx = nextStep();
     setFooterProgress(failedIdx, failedIdx);
@@ -483,6 +534,7 @@ window.wonToggleLaunchTBD = wonToggleLaunchTBD;
 window.wonTogglePrepaid = wonTogglePrepaid;
 window.wonUpdatePrepaidNote = wonUpdatePrepaidNote;
 window.wonModalLink = wonModalLink;
+window.wonToggleReactivate = wonToggleReactivate;
 window.wonToggleSetupSplit = wonToggleSetupSplit;
 window.wonUpdateSetupNote = wonUpdateSetupNote;
 window.wonPortalDismiss = wonPortalDismiss;
