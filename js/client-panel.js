@@ -25,19 +25,19 @@
 // mid-edit. Edits save straight to Supabase (debounced) and patch the affected
 // DOM nodes in place — the panel is never wholesale re-rendered while open.
 
-import { state } from './app.js?v=20261213054912';
-import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261213054912';
-import { isAdmin, isEmployee } from './auth.js?v=20261213054912';
-import { lookupClientInfo } from './client-info.js?v=20261213054912';
-import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261213054912';
-import { registerActions } from './delegate.js?v=20261213054912';
-import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261213054912';
-import { parseProperties, areaOf, copyBtn } from './client-properties.js?v=20261213054912';
-import { renderCallSheetLink } from './call-sheet.js?v=20261213054912';
-import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261213054912';
-import { clientUnderContractHtml } from './cold-calling-tab.js?v=20261213054912';
-import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261213054912';
-import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261213054912';
+import { state } from './app.js?v=20261213055537';
+import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261213055537';
+import { isAdmin, isEmployee } from './auth.js?v=20261213055537';
+import { lookupClientInfo } from './client-info.js?v=20261213055537';
+import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261213055537';
+import { registerActions } from './delegate.js?v=20261213055537';
+import { buildAcquisitionCard, indexWonCards, matchCardForClient, answeredQuestions } from './client-acquisition.js?v=20261213055537';
+import { parseProperties, areaOf, copyBtn } from './client-properties.js?v=20261213055537';
+import { renderCallSheetLink } from './call-sheet.js?v=20261213055537';
+import { findPolygonForClient, renderServiceAreaMap } from './maps.js?v=20261213055537';
+import { clientUnderContractHtml } from './cold-calling-tab.js?v=20261213055537';
+import { CALL_FIELDS, callCardHtml, onCallCardOpen, showPane, syncImportantDot } from './client-call-card.js?v=20261213055537';
+import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261213055537';
 
 const OVERLAY_ID = 'client-info-overlay';
 const MAP_KEY = 'client-panel'; // activeMapInstances key for the panel's map (no deal behind it)
