@@ -4,11 +4,11 @@
 // All mutations go through store.* methods to prevent direct
 // state tampering and ensure consistent re-renders.
 
-import { render, refreshModal } from './render.js?v=20261213094854';
+import { render, refreshModal } from './render.js?v=20261214010317';
 
 // ─── Raw State (private — modules should use store.*) ───
 /** Cold Calling sub-tabs a #cold_calling/<id> link can open ('queue' is the bare #cold_calling). */
-export const COLD_CALL_SUBTABS = ['pipeline','leaderboard','tracker','passed','industries','feedback','manager','acquisition','mypay'];
+export const COLD_CALL_SUBTABS = ['pipeline','callbacks','leaderboard','tracker','passed','industries','feedback','manager','acquisition','mypay'];
 
 export const state = {
   deals: [],

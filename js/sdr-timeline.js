@@ -3,7 +3,7 @@
 // (sdr-metrics sessionsOf, 15-min gap rule). Client sessions purple, acquisition teal. Used by Cold Calling →
 // Acquisition (acquisition only) and the SDR Scorecard (both kinds, admins).
 // ═══════════════════════════════════════════════════════════
-import { esc } from './utils.js?v=20261213094854';
+import { esc } from './utils.js?v=20261214010317';
 
 const FROM_H = 6, TO_H = 21;
 const COLOR = { client: '#7c3aed', acquisition: '#0891b2' };

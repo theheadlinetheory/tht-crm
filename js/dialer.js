@@ -1,12 +1,12 @@
 // ═══════════════════════════════════════════════════════════
 // DIALER — JustCall Dialer (embedded iframe via SDK protocol)
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261213094854';
-import { str, esc, uid, getToday } from './utils.js?v=20261213094854';
-import { invokeEdgeFunction, sbCreateActivity, camelToSnake } from './api.js?v=20261213094854';
-import { getBestNumberForLead, getRegionForPhone, recordCallOutcome } from './number-health.js?v=20261213094854';
-import { JUSTCALL_USER_MAP } from './config.js?v=20261213094854';
-import { currentUser } from './auth.js?v=20261213094854';
+import { state } from './app.js?v=20261214010317';
+import { str, esc, uid, getToday } from './utils.js?v=20261214010317';
+import { invokeEdgeFunction, sbCreateActivity, camelToSnake } from './api.js?v=20261214010317';
+import { getBestNumberForLead, getRegionForPhone, recordCallOutcome } from './number-health.js?v=20261214010317';
+import { JUSTCALL_USER_MAP } from './config.js?v=20261214010317';
+import { currentUser } from './auth.js?v=20261214010317';
 
 const DIALER_URL = 'https://app.justcall.io/dialer';
 let dialerReady = false;
@@ -70,23 +70,39 @@ export async function callInJustCall(dealId, phoneField){
   if(!deal) return;
   const phone = phoneField === 'mobilePhone' ? (str(deal.mobilePhone) || str(deal.phone)) : (str(deal.phone) || str(deal.mobilePhone));
   if(!phone){ alert('No phone number on this deal.'); return; }
-  const digits = phone.replace(/\D/g, '');
-  const formatted = digits.length === 10 ? '+1' + digits
-    : digits.length === 11 && digits[0] === '1' ? '+' + digits
-    : '+' + digits;
+  openDialer({ phone, title: deal.contact || deal.company, dealId });
+}
 
-  // Smart number selection — picks healthiest number closest to lead's area code
-  // Falls back to default JustCall number if health data isn't loaded
-  const bestNumber = getBestNumberForLead(formatted);
+/**
+ * Ring a number that may have no card (a callback from Cold Calling → Callbacks). callerId = the JustCall line to
+ * call from — the one they rang, so they see a number they know. dealId, when the caller has a card, keeps the
+ * usual outcome logging on that card.
+ */
+export function callNumberInJustCall(phone, title, callerId, dealId){
+  if(!str(phone)){ alert('No phone number.'); return; }
+  openDialer({ phone, title, dealId: dealId || null, callerId });
+}
+
+const toE164 = p => {
+  const digits = String(p).replace(/\D/g, '');
+  return digits.length === 10 ? '+1' + digits : '+' + digits;
+};
+
+function openDialer({ phone, title, dealId, callerId }){
+  const formatted = toE164(phone);
+
+  // A given line wins; otherwise smart number selection — healthiest number closest to the lead's area code,
+  // falling back to the default JustCall number if health data isn't loaded.
+  const bestNumber = callerId ? { number: toE164(callerId), region: '' } : getBestNumberForLead(formatted);
   const outboundNumber = bestNumber ? bestNumber.number : null;
 
   // Show the widget
   const widget = document.getElementById('justcall-widget');
-  const title = document.getElementById('justcall-widget-title');
+  const titleEl = document.getElementById('justcall-widget-title');
   const dialerEl = document.getElementById('justcall-dialer');
   const formattedOutbound = outboundNumber ? outboundNumber.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3') : '';
 
-  title.textContent = deal.contact || deal.company || formatted;
+  titleEl.textContent = title || formatted;
   widget.style.display = 'flex';
   widget.style.height = '90vh';
   dialerEl.style.display = '';
@@ -94,8 +110,8 @@ export async function callInJustCall(dealId, phoneField){
   const regionBadge = document.getElementById('justcall-region-badge');
   if(regionBadge) regionBadge.textContent = outboundNumber ? 'From: ' + formattedOutbound + (bestNumber && bestNumber.region ? ' (' + bestNumber.region + ')' : '') : '';
 
-  // Track current call for outcome logging
-  currentCallDealId = dealId;
+  // Track current call for outcome logging (no card = nothing to log against)
+  currentCallDealId = dealId || null;
   currentCallNumber = outboundNumber;
   currentCallPhone = formatted;
 
@@ -176,7 +192,7 @@ async function onCallEnded(){
     }));
 
     // The webhook has had a few seconds by now — pull its touchpoint in.
-    const { refreshModal } = await import('./render.js?v=20261213094854');
+    const { refreshModal } = await import('./render.js?v=20261214010317');
     // selectedDeal is the deal object, not its id — this never matched (Tim, 2026-11-12).
     if(state.selectedDeal && String(state.selectedDeal.id) === String(dealId)) refreshModal();
 
