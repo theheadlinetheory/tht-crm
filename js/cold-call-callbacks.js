@@ -13,22 +13,25 @@
 // "Call back" rings from the line they called (lines are shared between clients, so the line is never used to guess
 // the client — only so they see a number they know).
 // "Rep" filters the tab to the callers one rep dialled last (Aidan 2026-12-14); it does not change the sub-tab badge.
+// The rep is the LOGIN that made the dial (cold_calls.agent_email), never inbound_calls.last_dial_agent: that is the
+// JustCall display name, which changes over time and is shared between seats ("Marcell C" / "Marcell .C" /
+// "Ivan Kolesnikov" are one login, "Aidan Hutchinson" is two). The dropdown lists the same reps as Manager → "View the queue as".
 // SDRs see the callbacks of the clients they call for, plus callers nobody could match; THT acquisition leads are
 // managers only.
 
-import { state } from './app.js?v=20261214135038';
-import { render } from './render.js?v=20261214135038';
-import { supabase } from './supabase-client.js?v=20261214135038';
-import { esc, str } from './utils.js?v=20261214135038';
-import { currentUser, isSdr } from './auth.js?v=20261214135038';
-import { registerActions } from './delegate.js?v=20261214135038';
-import { callNumberInJustCall } from './dialer.js?v=20261214135038';
+import { state } from './app.js?v=20261214135359';
+import { render } from './render.js?v=20261214135359';
+import { supabase } from './supabase-client.js?v=20261214135359';
+import { esc, str } from './utils.js?v=20261214135359';
+import { currentUser, isSdr } from './auth.js?v=20261214135359';
+import { registerActions } from './delegate.js?v=20261214135359';
+import { callNumberInJustCall } from './dialer.js?v=20261214135359';
 
 const LOOKBACK_DAYS = 30;
 const RECENT_DAYS = 14;     // open callbacks older than this fold away under "Older"
 const DONE_SHOW_DAYS = 7;
 
-const cb = { rows: null, loading: false, error: '', attaching: null, showOlder: false, showDone: false, channel: null, rep: '' };
+const cb = { rows: null, loading: false, error: '', attaching: null, showOlder: false, showDone: false, channel: null, rep: '', dialer: new Map(), nameEmail: new Map() };
 
 const SOURCE = {
   deal: ['CRM card', '#dcfce7', '#15803d'],
@@ -60,11 +63,44 @@ async function loadCallbacks() {
   const { data, error } = await supabase.from('inbound_calls').select('*').gte('called_at', since)
     .order('called_at', { ascending: false }).limit(1000);
   cb.rows = error ? [] : (data || []);
+  await loadDialers(cb.rows).catch(() => null);
   cb.error = error ? error.message : '';
   cb.loading = false;
   watch();
   render();
 }
+
+/** Which login made each caller's last dial. Fills cb.dialer (inbound call_id → email) and cb.nameEmail (a JustCall
+ *  display name → email, only for names that belong to one login) as the fallback when the dial row is not found. */
+async function loadDialers(rows) {
+  const phones = [...new Set(rows.filter(r => r.last_dial_at && r.phone10).map(r => r.phone10))];
+  const dials = [];
+  for (let i = 0; i < phones.length; i += 150) {
+    const { data, error } = await supabase.from('cold_calls').select('phone10,agent_email,agent_name,called_at')
+      .in('phone10', phones.slice(i, i + 150)).order('called_at', { ascending: false }).limit(5000);
+    if (error) throw error;
+    dials.push(...(data || []));
+  }
+  const byPhone = new Map(), names = new Map();
+  for (const d of dials) {
+    const e = str(d.agent_email).toLowerCase();
+    if (!e) continue;
+    if (!byPhone.has(d.phone10)) byPhone.set(d.phone10, []);
+    byPhone.get(d.phone10).push({ e, t: Date.parse(d.called_at) });
+    if (d.agent_name) names.set(d.agent_name, names.has(d.agent_name) && names.get(d.agent_name) !== e ? '' : e);
+  }
+  const dialer = new Map();
+  for (const r of rows) {
+    if (!r.last_dial_at) continue;
+    const t = Date.parse(r.last_dial_at), list = byPhone.get(r.phone10) || [];
+    const hit = list.find(d => Math.abs(d.t - t) < 60000) || list.find(d => d.t <= t);
+    if (hit) dialer.set(r.call_id, hit.e);
+  }
+  cb.dialer = dialer;
+  cb.nameEmail = new Map([...names].filter(([, e]) => e));
+}
+/** The login that dialled this caller last, or '' when there is no dial (or it can't be tied to a login). */
+const dialerOf = r => cb.dialer.get(r.call_id) || cb.nameEmail.get(r.last_dial_agent) || '';
 
 /** Realtime: a new call or a close shows up without a reload (skipped while someone is typing). */
 function watch() {
@@ -107,10 +143,10 @@ export function openCallbackCount(canSee) {
 const chip = (label, bg, fg) => `<span style="font-size:10px;font-weight:700;background:${bg};color:${fg};padding:2px 7px;border-radius:8px;white-space:nowrap">${esc(label)}</span>`;
 const btn = (action, label, data, style = '') => `<button data-action="${action}" ${data} style="font-size:11px;padding:4px 10px;border:1px solid var(--border);background:#fff;border-radius:6px;cursor:pointer;font-weight:600;${style}">${label}</button>`;
 
-function matchLine(r) {
+function matchLine(r, repNames) {
   if (!r.match_source) return '<span style="color:#b45309">No match: not on any card, dial or list. Ring back and attach it to a card.</span>';
   const who = r.client_name ? `<b>${esc(r.client_name)}</b> lead` : isAcq(r) ? '<b>THT acquisition</b> lead' : 'Lead';
-  const dial = r.last_dial_at ? ` · ${esc(r.last_dial_agent || 'we')} dialled ${esc(when(r.last_dial_at))}${r.last_dial_outcome ? ` (${esc(r.last_dial_outcome)})` : ''}` : '';
+  const dial = r.last_dial_at ? ` · ${esc(repNames.get(dialerOf(r)) || r.last_dial_agent || 'we')} dialled ${esc(when(r.last_dial_at))}${r.last_dial_outcome ? ` (${esc(r.last_dial_outcome)})` : ''}` : '';
   const stage = r.deal_stage && r.match_source !== 'cold_call' ? ` · card in <i>${esc(r.deal_stage)}</i>${r.deal_archived ? ' (archived)' : ''}` : '';
   const list = r.campaign_name ? ` · list: ${esc(r.campaign_name)}` : '';
   return who + dial + stage + list;
@@ -127,7 +163,7 @@ function attachHtml(r) {
   </div>`;
 }
 
-function callerCard(calls) {
+function callerCard(calls, repNames) {
   const r = calls[0]; // newest call carries the freshest match
   const open = calls.filter(c => c.status === 'open');
   const name = r.company || r.contact_name || 'Unknown caller';
@@ -148,7 +184,7 @@ function callerCard(calls) {
       </div>
       <div style="display:flex;gap:4px;flex-shrink:0">${chip(srcLabel, bg, fg)}${r.match_count > 1 ? chip(`on ${r.match_count} clients' lists`, '#fee2e2', '#b91c1c') : ''}</div>
     </div>
-    <div style="font-size:12px;color:#475569;margin-top:6px">${matchLine(r)}</div>
+    <div style="font-size:12px;color:#475569;margin-top:6px">${matchLine(r, repNames)}</div>
     ${done ? `<div style="font-size:11px;margin-top:6px;color:#15803d"><b>${doneTxt}</b>${r.handled_note ? ' · ' + esc(r.handled_note) : ''}</div>` : `
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
       ${btn('cbCall', 'Call back', `data-phone="${phone}" data-line="${esc(r.justcall_number || '')}" data-title="${esc(name)}" data-deal="${esc(onBoard ? r.deal_id : '')}"`, 'background:#f97316;border-color:#f97316;color:#fff')}
@@ -163,8 +199,9 @@ function callerCard(calls) {
   </div>`;
 }
 
-/** The sub-tab body. section = the tab's card wrapper; canSee(clientName) = the SDR's assignment rule. */
-export function renderCallbacks(section, canSee) {
+/** The sub-tab body. section = the tab's card wrapper; canSee(clientName) = the SDR's assignment rule;
+ *  reps = [{email, name}], the tab's rep list (the one Manager → "View the queue as" shows). */
+export function renderCallbacks(section, canSee, reps = []) {
   if (!cb.rows) {
     if (!cb.loading) loadCallbacks();
     return section('Callbacks', '<div style="font-size:12px;color:#94a3b8">Loading…</div>');
@@ -174,26 +211,27 @@ export function renderCallbacks(section, canSee) {
   const recent = Date.now() - RECENT_DAYS * 864e5;
   const doneSince = Date.now() - DONE_SHOW_DAYS * 864e5;
   const all = groupByCaller(rows);
-  // Rep filter: the rep who dialled this caller last (what the card's "X dialled" line shows).
+  // Rep filter: the login that dialled this caller last. Anything else (no dial, a login no longer on the team) is "No dial on record".
   const NO_DIAL = '__none';
-  const repOf = g => str(g[0].last_dial_agent) || NO_DIAL;
-  const waiting = all.filter(g => g.some(c => c.status === 'open'));
+  const repNames = new Map(reps.map(r => [r.email, r.name]));
+  const repOf = g => (repNames.has(dialerOf(g[0])) ? dialerOf(g[0]) : NO_DIAL);
+  const since = Date.now() - RECENT_DAYS * 864e5;
+  const waiting = all.filter(g => g.some(c => c.status === 'open') && Date.parse(g[0].called_at) >= since);
   const counts = new Map();
   for (const g of waiting) counts.set(repOf(g), (counts.get(repOf(g)) || 0) + 1);
-  const reps = [...counts.keys()].filter(k => k !== NO_DIAL).sort((a, b) => a.localeCompare(b));
-  if (cb.rep && !counts.has(cb.rep)) cb.rep = '';
+  if (cb.rep && cb.rep !== NO_DIAL && !repNames.has(cb.rep)) cb.rep = '';
   const groups = cb.rep ? all.filter(g => repOf(g) === cb.rep) : all;
   const opt = (v, label) => `<option value="${esc(v)}"${cb.rep === v ? ' selected' : ''}>${esc(label)}</option>`;
   const repFilter = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:12px;color:#475569">Rep
     <select data-action="cbRep" style="padding:4px 8px;font-size:12px;border:1px solid var(--border);border-radius:6px">
-      ${opt('', `All reps (${waiting.length})`)}${reps.map(k => opt(k, `${k} (${counts.get(k)})`)).join('')}${counts.has(NO_DIAL) ? opt(NO_DIAL, `No dial on record (${counts.get(NO_DIAL)})`) : ''}
+      ${opt('', `All reps (${waiting.length})`)}${reps.map(r => opt(r.email, `${r.name} (${counts.get(r.email) || 0})`)).join('')}${opt(NO_DIAL, `No dial on record (${counts.get(NO_DIAL) || 0})`)}
     </select></div>`;
   const isOpen = g => g.some(c => c.status === 'open');
   const openNow = groups.filter(g => isOpen(g) && Date.parse(g[0].called_at) >= recent);
   const older = groups.filter(g => isOpen(g) && Date.parse(g[0].called_at) < recent);
   const done = groups.filter(g => !isOpen(g) && g[0].call_type !== 'answered' && Date.parse(g[0].called_at) >= doneSince);
   const intro = `<div style="font-size:12px;color:#475569;margin-bottom:10px">Everyone who rang our JustCall lines and wasn't answered, matched to their card, the dial we made or the list they're on. Updated every 3 minutes. A callback clears by itself once anyone dials the number back; use <b>Called back</b> if you rang from another phone.</div>`;
-  const list = gs => gs.map(callerCard).join('');
+  const list = gs => gs.map(g => callerCard(g, repNames)).join('');
   const toggle = (action, shown, n, label) => `<button data-action="${action}" style="font-size:12px;border:none;background:none;color:#2563eb;cursor:pointer;padding:0">${shown ? 'Hide' : 'Show'} ${label} (${n})</button>`;
   return section(`To call back (${openNow.length})`, intro + repFilter + (openNow.length ? list(openNow) : '<div style="font-size:12px;color:#94a3b8">Nobody waiting. 🎉</div>'))
     + (older.length ? section(`Older than ${RECENT_DAYS} days, still open (${older.length})`, toggle('cbToggleOlder', cb.showOlder, older.length, 'them') + (cb.showOlder ? '<div style="margin-top:8px">' + list(older) + '</div>' : '')) : '')
