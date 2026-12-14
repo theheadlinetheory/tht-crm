@@ -1,14 +1,14 @@
 // ═══════════════════════════════════════════════════════════
 // ARCHIVE — Admin archive (Deals sheet archive), load/render
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20261214202056';
-import { render } from './render.js?v=20261214202056';
-import { sbGetArchive, sbRestoreFromArchive, normalizeRow, supabase } from './api.js?v=20261214202056';
-import { esc, str, fmtDate } from './utils.js?v=20261214202056';
-import { registerActions } from './delegate.js?v=20261214202056';
-import { openDeal } from './deal-modal.js?v=20261214202056';
-import { filterSelect } from './html-helpers.js?v=20261214202056';
-import { loadJourneys, journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20261214202056';
+import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20261214135038';
+import { render } from './render.js?v=20261214135038';
+import { sbGetArchive, sbRestoreFromArchive, normalizeRow, supabase } from './api.js?v=20261214135038';
+import { esc, str, fmtDate } from './utils.js?v=20261214135038';
+import { registerActions } from './delegate.js?v=20261214135038';
+import { openDeal } from './deal-modal.js?v=20261214135038';
+import { filterSelect } from './html-helpers.js?v=20261214135038';
+import { loadJourneys, journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20261214135038';
 
 export async function loadArchive(silent){
   if(!silent){
@@ -185,7 +185,7 @@ export async function restoreFromArchive(id){
     return;
   } finally { pendingWrites.value--; }
   store.removeArchiveItem(id);
-  const { initialSync } = await import('./api.js?v=20261214202056');
+  const { initialSync } = await import('./api.js?v=20261214135038');
   await initialSync();
 }
 

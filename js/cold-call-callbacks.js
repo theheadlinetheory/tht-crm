@@ -12,22 +12,23 @@
 //
 // "Call back" rings from the line they called (lines are shared between clients, so the line is never used to guess
 // the client — only so they see a number they know).
+// "Rep" filters the tab to the callers one rep dialled last (Aidan 2026-12-14); it does not change the sub-tab badge.
 // SDRs see the callbacks of the clients they call for, plus callers nobody could match; THT acquisition leads are
 // managers only.
 
-import { state } from './app.js?v=20261214202056';
-import { render } from './render.js?v=20261214202056';
-import { supabase } from './supabase-client.js?v=20261214202056';
-import { esc, str } from './utils.js?v=20261214202056';
-import { currentUser, isSdr } from './auth.js?v=20261214202056';
-import { registerActions } from './delegate.js?v=20261214202056';
-import { callNumberInJustCall } from './dialer.js?v=20261214202056';
+import { state } from './app.js?v=20261214135038';
+import { render } from './render.js?v=20261214135038';
+import { supabase } from './supabase-client.js?v=20261214135038';
+import { esc, str } from './utils.js?v=20261214135038';
+import { currentUser, isSdr } from './auth.js?v=20261214135038';
+import { registerActions } from './delegate.js?v=20261214135038';
+import { callNumberInJustCall } from './dialer.js?v=20261214135038';
 
 const LOOKBACK_DAYS = 30;
 const RECENT_DAYS = 14;     // open callbacks older than this fold away under "Older"
 const DONE_SHOW_DAYS = 7;
 
-const cb = { rows: null, loading: false, error: '', attaching: null, showOlder: false, showDone: false, channel: null };
+const cb = { rows: null, loading: false, error: '', attaching: null, showOlder: false, showDone: false, channel: null, rep: '' };
 
 const SOURCE = {
   deal: ['CRM card', '#dcfce7', '#15803d'],
@@ -172,7 +173,21 @@ export function renderCallbacks(section, canSee) {
   const rows = visibleRows(canSee);
   const recent = Date.now() - RECENT_DAYS * 864e5;
   const doneSince = Date.now() - DONE_SHOW_DAYS * 864e5;
-  const groups = groupByCaller(rows);
+  const all = groupByCaller(rows);
+  // Rep filter: the rep who dialled this caller last (what the card's "X dialled" line shows).
+  const NO_DIAL = '__none';
+  const repOf = g => str(g[0].last_dial_agent) || NO_DIAL;
+  const waiting = all.filter(g => g.some(c => c.status === 'open'));
+  const counts = new Map();
+  for (const g of waiting) counts.set(repOf(g), (counts.get(repOf(g)) || 0) + 1);
+  const reps = [...counts.keys()].filter(k => k !== NO_DIAL).sort((a, b) => a.localeCompare(b));
+  if (cb.rep && !counts.has(cb.rep)) cb.rep = '';
+  const groups = cb.rep ? all.filter(g => repOf(g) === cb.rep) : all;
+  const opt = (v, label) => `<option value="${esc(v)}"${cb.rep === v ? ' selected' : ''}>${esc(label)}</option>`;
+  const repFilter = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:12px;color:#475569">Rep
+    <select data-action="cbRep" style="padding:4px 8px;font-size:12px;border:1px solid var(--border);border-radius:6px">
+      ${opt('', `All reps (${waiting.length})`)}${reps.map(k => opt(k, `${k} (${counts.get(k)})`)).join('')}${counts.has(NO_DIAL) ? opt(NO_DIAL, `No dial on record (${counts.get(NO_DIAL)})`) : ''}
+    </select></div>`;
   const isOpen = g => g.some(c => c.status === 'open');
   const openNow = groups.filter(g => isOpen(g) && Date.parse(g[0].called_at) >= recent);
   const older = groups.filter(g => isOpen(g) && Date.parse(g[0].called_at) < recent);
@@ -180,7 +195,7 @@ export function renderCallbacks(section, canSee) {
   const intro = `<div style="font-size:12px;color:#475569;margin-bottom:10px">Everyone who rang our JustCall lines and wasn't answered, matched to their card, the dial we made or the list they're on. Updated every 3 minutes. A callback clears by itself once anyone dials the number back; use <b>Called back</b> if you rang from another phone.</div>`;
   const list = gs => gs.map(callerCard).join('');
   const toggle = (action, shown, n, label) => `<button data-action="${action}" style="font-size:12px;border:none;background:none;color:#2563eb;cursor:pointer;padding:0">${shown ? 'Hide' : 'Show'} ${label} (${n})</button>`;
-  return section(`To call back (${openNow.length})`, intro + (openNow.length ? list(openNow) : '<div style="font-size:12px;color:#94a3b8">Nobody waiting. 🎉</div>'))
+  return section(`To call back (${openNow.length})`, intro + repFilter + (openNow.length ? list(openNow) : '<div style="font-size:12px;color:#94a3b8">Nobody waiting. 🎉</div>'))
     + (older.length ? section(`Older than ${RECENT_DAYS} days, still open (${older.length})`, toggle('cbToggleOlder', cb.showOlder, older.length, 'them') + (cb.showOlder ? '<div style="margin-top:8px">' + list(older) + '</div>' : '')) : '')
     + (done.length ? section(`Dealt with, last ${DONE_SHOW_DAYS} days (${done.length})`, toggle('cbToggleDone', cb.showDone, done.length, 'them') + (cb.showDone ? '<div style="margin-top:8px">' + list(done) + '</div>' : '')) : '');
 }
@@ -224,6 +239,7 @@ registerActions({
     if (error) { alert('Could not attach: ' + error.message); el.disabled = false; return; }
     cb.attaching = null; cb.rows = null; loadCallbacks();
   },
+  cbRep(el, e) { if (e.type !== 'change') return; cb.rep = el.value; render(); },
   cbToggleOlder() { cb.showOlder = !cb.showOlder; render(); },
   cbToggleDone() { cb.showDone = !cb.showDone; render(); },
 });
