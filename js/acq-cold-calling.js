@@ -5,18 +5,18 @@
 // dialer time, sdr_time_daily) and the day's sessions. Math: acq-metrics.js, sdr-time.js, sdr-metrics.js.
 // Spec: docs/superpowers/specs/2026-12-02-acquisition-cold-calling-visibility-design.md
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261214010317';
-import { render } from './render.js?v=20261214010317';
-import { supabase } from './supabase-client.js?v=20261214010317';
-import { esc } from './utils.js?v=20261214010317';
-import { isAdmin } from './auth.js?v=20261214010317';
-import { registerActions } from './delegate.js?v=20261214010317';
-import { selectAllPages } from './paging.js?v=20261214010317';
-import { etDay, sessionsOf } from './sdr-metrics.js?v=20261214010317';
-import { timeForDay } from './sdr-time.js?v=20261214010317';
-import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261214010317';
-import { renderTimeline } from './sdr-timeline.js?v=20261214010317';
-import { section, th, td } from './cold-calling-tab.js?v=20261214010317';
+import { state } from './app.js?v=20261214202056';
+import { render } from './render.js?v=20261214202056';
+import { supabase } from './supabase-client.js?v=20261214202056';
+import { esc } from './utils.js?v=20261214202056';
+import { isAdmin } from './auth.js?v=20261214202056';
+import { registerActions } from './delegate.js?v=20261214202056';
+import { selectAllPages } from './paging.js?v=20261214202056';
+import { etDay, sessionsOf } from './sdr-metrics.js?v=20261214202056';
+import { timeForDay } from './sdr-time.js?v=20261214202056';
+import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261214202056';
+import { renderTimeline } from './sdr-timeline.js?v=20261214202056';
+import { section, th, td } from './cold-calling-tab.js?v=20261214202056';
 
 const LOOKBACK_DAYS = 365;
 const POLL_MS = 60000;

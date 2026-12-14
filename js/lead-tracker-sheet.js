@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════════
 // LEAD-TRACKER-SHEET — UI-free helper for creating/linking sheets
 // ═══════════════════════════════════════════════════════════
-import { invokeEdgeFunction, sbUpdateClient } from './api.js?v=20261214010317';
-import { state } from './app.js?v=20261214010317';
+import { invokeEdgeFunction, sbUpdateClient } from './api.js?v=20261214202056';
+import { state } from './app.js?v=20261214202056';
 
 // Create + link a client's Lead Tracker sheet if it doesn't have one yet.
 // Idempotent: returns the existing sheetId when already present (ONE sheet per client).
