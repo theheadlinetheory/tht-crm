@@ -13,14 +13,15 @@
 // months are the same day rows grouped in the browser (funnel-trend-group.js,
 // tested). The offer and channel chips on the Funnel tab apply here too.
 
-import { esc } from './utils.js?v=20261215114308';
-import { state } from './app.js?v=20261215114308';
-import { multiFilterDropdown } from './html-helpers.js?v=20261215114308';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261215114308';
-import { todayYmdLA, addDays } from './funnel-period.js?v=20261215114308';
-import { groupDays, avgComplete, dowOf, shortDay } from './funnel-trend-group.js?v=20261215114308';
-import { authedFetch } from './edge-auth.js?v=20261215114308';
-import { CHANNEL_SERIES, channelDayRows, channelShares, donutHtml } from './funnel-channel-mix.js?v=20261215114308'; // session token, not the anon key (A2#2, S1, 2026-11-13)
+import { esc } from './utils.js?v=20261215114743';
+import { state } from './app.js?v=20261215114743';
+import { multiFilterDropdown } from './html-helpers.js?v=20261215114743';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261215114743';
+import { todayYmdLA, addDays, rangeLabel, rangeDays } from './funnel-period.js?v=20261215114743';
+import { rangeCalendar } from './range-calendar.js?v=20261215114743';
+import { groupDays, avgComplete, dowOf, shortDay } from './funnel-trend-group.js?v=20261215114743';
+import { authedFetch } from './edge-auth.js?v=20261215114743';
+import { CHANNEL_SERIES, channelDayRows, channelShares, donutHtml } from './funnel-channel-mix.js?v=20261215114743'; // session token, not the anon key (A2#2, S1, 2026-11-13)
 
 // The stages, in funnel order, each with its own colour for good (a stage keeps its colour whatever else is picked —
 // palette validated with the dataviz checks, 2026-11-10). `hint` is the counting rule in one line.
@@ -44,8 +45,8 @@ const lsGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch (_)
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* private mode */ } };
 let _gran = GRANS.some(g => g.key === lsGet(GRAN_KEY, 'day')) ? lsGet(GRAN_KEY, 'day') : 'day';
 let _range = lsGet(RANGE_KEY, '8w');
-// Pick dates (Aidan, 2026-12-15): any past window, not only ones that end today. `_range` is then 'custom' and the two
-// date boxes on the row carry it. The boxes are always on the row (they show the preset's dates too), so nothing moves.
+// Pick dates (Aidan, 2026-12-15): any past window, not only ones that end today. `_range` is then 'custom'; the chip
+// opens the same range calendar as the period bar and then carries the picked dates.
 const CUSTOM = 'custom';
 const isYmd = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(Date.parse(v + 'T00:00:00Z'));
 let _from = lsGet(FROM_KEY, ''), _to = lsGet(TO_KEY, '');
@@ -103,22 +104,33 @@ function fetchDaily(offer, channel, rerender, niche) {
 /** Forget every cached answer (the Refresh button). */
 export function clearFunnelDaily() { for (const k of Object.keys(_cache)) delete _cache[k]; }
 
-const rerenderNow = () => import('./render.js?v=20261215114308').then(m => m.render());
+const rerenderNow = () => import('./render.js?v=20261215114743').then(m => m.render());
 const saveDates = (r) => { _from = r.from; _to = r.to; lsSet(FROM_KEY, _from); lsSet(TO_KEY, _to); };
-window.setFunnelDailyRange = (key) => {
-  if (key === CUSTOM && !isCustom()) saveDates(isYmd(_from) && isYmd(_to) ? customRange() : presetRange()); // first pick starts from the window on screen
-  _range = key; lsSet(RANGE_KEY, key); rerenderNow();
+window.setFunnelDailyRange = (key) => { _cal.open = false; _range = key; lsSet(RANGE_KEY, key); rerenderNow(); };
+// The calendar on the Pick dates chip: the same one as the period bar — first click the start day, second the end.
+const _cal = { open: false, month: null, start: null, end: null };
+window.funnelDailyPickToggle = () => {
+  _cal.open = !_cal.open;
+  if (_cal.open) { _cal.month = rangeOf().to.slice(0, 7); _cal.start = null; _cal.end = null; }
+  rerenderNow();
 };
-/** A date box changed. A date outside May 4 → today is not taken (the box's min/max mark it; leaving the box puts the
- *  window's date back). A start after the end, or an end before the start, moves the other box to the same day. */
-window.setFunnelDailyDate = (which, value) => {
-  if (!isYmd(value) || value < WINDOW_START || value > todayYmdLA()) return;
-  const r = { ...rangeOf() };
-  if (which === 'from') { r.from = value; if (r.to < value) r.to = value; }
-  else { r.to = value; if (r.from > value) r.from = value; }
-  saveDates(r); _range = CUSTOM; lsSet(RANGE_KEY, CUSTOM); rerenderNow();
+window.funnelDailyPickNav = (months) => {
+  const [y, m] = _cal.month.split('-').map(Number);
+  const next = new Date(Date.UTC(y, m - 1 + months, 1)).toISOString().slice(0, 7);
+  if (next <= todayYmdLA().slice(0, 7) && next >= WINDOW_START.slice(0, 7)) { _cal.month = next; rerenderNow(); }
 };
-window.resetFunnelDailyDate = (el, which) => { const v = rangeOf()[which]; if (el && el.value !== v) el.value = v; };
+window.funnelDailyPickDay = (ymd) => {
+  if (ymd > todayYmdLA() || ymd < WINDOW_START) return;
+  if (!_cal.start || _cal.end) { _cal.start = ymd; _cal.end = null; rerenderNow(); return; }
+  const from = ymd < _cal.start ? ymd : _cal.start, to = ymd < _cal.start ? _cal.start : ymd;
+  _cal.open = false; _cal.start = null; _cal.end = null;
+  saveDates({ from, to }); _range = CUSTOM; lsSet(RANGE_KEY, CUSTOM); rerenderNow();
+};
+document.addEventListener('click', (e) => { // a click outside closes it
+  if (!_cal.open) return;
+  const el = e.target; if (el && el.closest && el.closest('#funnel-daily-pick-wrap')) return;
+  _cal.open = false; rerenderNow();
+}, true);
 window.setFunnelDailyGran = (key) => { if (GRANS.some(g => g.key === key)) { _gran = key; lsSet(GRAN_KEY, key); rerenderNow(); } };
 window.toggleFunnelDailyStacked = () => { _stacked = !_stacked; lsSet(STACK_KEY, _stacked ? '1' : ''); rerenderNow(); };
 window.toggleFunnelDailyTable = () => { _table = !_table; rerenderNow(); };
@@ -272,8 +284,6 @@ function tableHtml(groups, sel) {
 
 const chip = (on, onclick, label) => `<button onclick="${onclick}" style="padding:4px 11px;border:1px solid ${on ? '#1e1b4b' : 'var(--border)'};border-radius:999px;background:${on ? '#1e1b4b' : 'var(--card)'};color:${on ? '#fff' : 'var(--text)'};font-size:11px;font-weight:600;cursor:pointer">${label}</button>`;
 
-/** A date box of the Pick dates window: any day from May 4 to today. */
-const dateBox = (which, value) => `<input type="date" id="funnel-daily-${which}" value="${value}" min="${WINDOW_START}" max="${todayYmdLA()}" required onchange="setFunnelDailyDate('${which}',this.value)" onblur="resetFunnelDailyDate(this,'${which}')" style="padding:3px 8px;border:1px solid ${isCustom() ? '#1e1b4b' : 'var(--border)'};border-radius:999px;background:var(--card);color:${isCustom() ? 'var(--text)' : '#9ca3af'};font-size:11px;font-weight:600;font-family:inherit;cursor:pointer">`;
 
 /** The panel. `filterLabel` names the active offer/channel/niche chips for the subtitle; `labelNoChannel` the same
  *  without the channel. By channel ignores the channel chip so the pie always splits every channel (Aidan, 2026-12-04). */
@@ -322,8 +332,7 @@ export function renderFunnelDaily(offer, channel, filterLabel, niche, labelNoCha
       ${GRANS.map(g => chip(_gran === g.key, `setFunnelDailyGran('${g.key}')`, g.label)).join('')}
       <span style="width:6px"></span>
       ${RANGES.map(r => chip(!isCustom() && rangeDef().key === r.key, `setFunnelDailyRange('${r.key}')`, esc(r.label))).join('')}
-      ${chip(isCustom(), `setFunnelDailyRange('${CUSTOM}')`, 'Pick dates')}
-      ${dateBox('from', win.from)}${dateBox('to', win.to)}
+      <span id="funnel-daily-pick-wrap" style="position:relative">${chip(isCustom(), 'funnelDailyPickToggle()', '📅 ' + (isCustom() ? esc(rangeLabel(win)) + ` <span style="font-weight:400;opacity:.8">· ${rangeDays(win)} ${rangeDays(win) === 1 ? 'day' : 'days'}</span>` : 'Pick dates'))}${_cal.open ? rangeCalendar({ id: 'funnel-daily-pick', pick: _cal, cur: isCustom() ? win : null, fn: 'funnelDailyPick', min: WINDOW_START, align: 'right' }) : ''}</span>
       <span style="margin-left:auto"></span>
       ${chip(_table, 'toggleFunnelDailyTable()', _table ? 'Hide table' : 'Table')}
     </div>

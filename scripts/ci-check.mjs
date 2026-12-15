@@ -50,7 +50,7 @@ console.log(`   checked ${jsFiles.length} files`);
 // stable structural anchors for whole features/tabs — not cosmetic strings.
 const REQUIRED_FEATURES = [
   // Funnel trend chart: Pick dates (any past window, not only ranges ending today) — Aidan, 2026-12-15
-  { file: 'funnel-daily.js', needle: "${chip(isCustom(), `setFunnelDailyRange('${CUSTOM}')`, 'Pick dates')}", feature: 'Funnel trend: Pick dates window' },
+  { file: 'funnel-daily.js', needle: "rangeCalendar({ id: 'funnel-daily-pick',", feature: 'Funnel trend: Pick dates window' },
   // Cold Calling → Manager: when each rep was dialing (day bar) + meetings booked by hour of day — Aidan, 2026-12-15
   { file: 'cold-calling-tab.js', needle: 'h += dialTimesHtml();', feature: 'Cold Calling Manager: dialing-time bar + booking rate by hour' },
   { file: 'cc-dial-times.js', needle: 'export function renderDialTimes(', feature: 'Cold Calling Manager: dialing-time bar + booking rate by hour (screen)' },

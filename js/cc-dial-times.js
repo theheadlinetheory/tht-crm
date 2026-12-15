@@ -11,11 +11,11 @@
 // The dials, the connection rule and "a meeting" are the Manager tab's own (cold_calls, passed in ready-made), so a
 // period here adds up to the Reps table for the same days. Math: cc-dial-hours.js (tested).
 // ═══════════════════════════════════════════════════════════
-import { esc } from './utils.js?v=20261215114308';
-import { render } from './render.js?v=20261215114308';
-import { registerActions } from './delegate.js?v=20261215114308';
-import { sessionsOf } from './sdr-metrics.js?v=20261215114308';
-import { EASTERN, ianaOf, hourLabel, hourTable, barSlice, periodRange, mondayOf, addDays } from './cc-dial-hours.js?v=20261215114308';
+import { esc } from './utils.js?v=20261215114743';
+import { render } from './render.js?v=20261215114743';
+import { registerActions } from './delegate.js?v=20261215114743';
+import { sessionsOf } from './sdr-metrics.js?v=20261215114743';
+import { EASTERN, ianaOf, hourLabel, hourTable, barSlice, periodRange, mondayOf, addDays } from './cc-dial-hours.js?v=20261215114743';
 
 const FROM_H = 6, TO_H = 21;
 const COLOR = { client: '#2563eb', acquisition: '#0891b2' };
