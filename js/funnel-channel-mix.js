@@ -15,6 +15,7 @@ export const CHANNEL_SERIES = [
   { key: 'linkedin',  label: 'LinkedIn',     color: '#0284c7', hint: 'Aimfox replies the rep kept' },
   { key: 'sms',       label: 'SMS',          color: '#059669', hint: 'Text replies the rep kept' },
   { key: 'aeo',       label: 'AEO/GEO',      color: '#db2777', hint: 'Booked us without being on any of our lists' },
+  { key: 'reactivation', label: 'Reactivation', color: '#0d9488', hint: 'A former client we went back to' },
   { key: 'other',     label: 'Other',        color: '#7c3aed', hint: 'Any other inbound booking' },
 ];
 
