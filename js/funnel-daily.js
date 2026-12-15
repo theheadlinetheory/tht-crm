@@ -13,14 +13,14 @@
 // months are the same day rows grouped in the browser (funnel-trend-group.js,
 // tested). The offer and channel chips on the Funnel tab apply here too.
 
-import { esc } from './utils.js?v=20261215112759';
-import { state } from './app.js?v=20261215112759';
-import { multiFilterDropdown } from './html-helpers.js?v=20261215112759';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261215112759';
-import { todayYmdLA, addDays } from './funnel-period.js?v=20261215112759';
-import { groupDays, avgComplete, dowOf, shortDay } from './funnel-trend-group.js?v=20261215112759';
-import { authedFetch } from './edge-auth.js?v=20261215112759';
-import { CHANNEL_SERIES, channelDayRows, channelShares, donutHtml } from './funnel-channel-mix.js?v=20261215112759'; // session token, not the anon key (A2#2, S1, 2026-11-13)
+import { esc } from './utils.js?v=20261215114308';
+import { state } from './app.js?v=20261215114308';
+import { multiFilterDropdown } from './html-helpers.js?v=20261215114308';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261215114308';
+import { todayYmdLA, addDays } from './funnel-period.js?v=20261215114308';
+import { groupDays, avgComplete, dowOf, shortDay } from './funnel-trend-group.js?v=20261215114308';
+import { authedFetch } from './edge-auth.js?v=20261215114308';
+import { CHANNEL_SERIES, channelDayRows, channelShares, donutHtml } from './funnel-channel-mix.js?v=20261215114308'; // session token, not the anon key (A2#2, S1, 2026-11-13)
 
 // The stages, in funnel order, each with its own colour for good (a stage keeps its colour whatever else is picked —
 // palette validated with the dataviz checks, 2026-11-10). `hint` is the counting rule in one line.
@@ -103,7 +103,7 @@ function fetchDaily(offer, channel, rerender, niche) {
 /** Forget every cached answer (the Refresh button). */
 export function clearFunnelDaily() { for (const k of Object.keys(_cache)) delete _cache[k]; }
 
-const rerenderNow = () => import('./render.js?v=20261215112759').then(m => m.render());
+const rerenderNow = () => import('./render.js?v=20261215114308').then(m => m.render());
 const saveDates = (r) => { _from = r.from; _to = r.to; lsSet(FROM_KEY, _from); lsSet(TO_KEY, _to); };
 window.setFunnelDailyRange = (key) => {
   if (key === CUSTOM && !isCustom()) saveDates(isYmd(_from) && isYmd(_to) ? customRange() : presetRange()); // first pick starts from the window on screen
