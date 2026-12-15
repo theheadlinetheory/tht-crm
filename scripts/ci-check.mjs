@@ -49,6 +49,12 @@ console.log(`   checked ${jsFiles.length} files`);
 // Each entry: a substring that MUST still exist in the given file. These are
 // stable structural anchors for whole features/tabs — not cosmetic strings.
 const REQUIRED_FEATURES = [
+  // Funnel trend chart: Pick dates (any past window, not only ranges ending today) — Aidan, 2026-12-15
+  { file: 'funnel-daily.js', needle: "${chip(isCustom(), `setFunnelDailyRange('${CUSTOM}')`, 'Pick dates')}", feature: 'Funnel trend: Pick dates window' },
+  // Cold Calling → Manager: when each rep was dialing (day bar) + meetings booked by hour of day — Aidan, 2026-12-15
+  { file: 'cold-calling-tab.js', needle: 'h += dialTimesHtml();', feature: 'Cold Calling Manager: dialing-time bar + booking rate by hour' },
+  { file: 'cc-dial-times.js', needle: 'export function renderDialTimes(', feature: 'Cold Calling Manager: dialing-time bar + booking rate by hour (screen)' },
+  { file: 'cc-dial-hours.js', needle: 'export function hourTable(', feature: 'Cold Calling Manager: hour-of-day math (tested)' },
   // Client call card, Properties tab: three resizable columns incl. the approved-vendor list (Aidan, 2026-12-07)
   { file: 'client-call-card.js', needle: "ed('call_approved_vendors', cl, violet)", feature: 'Client call card: Approved vendor with + three-column Properties tab' },
   // Offboard: the preview names the acquisition markets that open up, and the record step frees them

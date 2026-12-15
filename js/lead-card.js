@@ -12,12 +12,12 @@
 // to a deal by email + company. The placeholder itself must stay — the Google
 // Sheet sync (sync-lead-tracker) finds a row's sheet line by that id.
 
-import { state } from './app.js?v=20261214135359';
-import { supabase } from './api.js?v=20261214135359';
-import { escAttr, str, jsArg } from './utils.js?v=20261214135359';
-import { render } from './render.js?v=20261214135359';
-import { openDeal } from './deal-modal.js?v=20261214135359';
-import { openArchivedDeal } from './archive.js?v=20261214135359';
+import { state } from './app.js?v=20261215112759';
+import { supabase } from './api.js?v=20261215112759';
+import { escAttr, str, jsArg } from './utils.js?v=20261215112759';
+import { render } from './render.js?v=20261215112759';
+import { openDeal } from './deal-modal.js?v=20261215112759';
+import { openArchivedDeal } from './archive.js?v=20261215112759';
 
 const isRealDealId = (id) => !!id && !/^migrated-/i.test(id);
 
