@@ -5,18 +5,18 @@
 // dialer time, sdr_time_daily) and the day's sessions. Math: acq-metrics.js, sdr-time.js, sdr-metrics.js.
 // Spec: docs/superpowers/specs/2026-12-02-acquisition-cold-calling-visibility-design.md
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261215114933';
-import { render } from './render.js?v=20261215114933';
-import { supabase } from './supabase-client.js?v=20261215114933';
-import { esc } from './utils.js?v=20261215114933';
-import { isAdmin } from './auth.js?v=20261215114933';
-import { registerActions } from './delegate.js?v=20261215114933';
-import { selectAllPages } from './paging.js?v=20261215114933';
-import { etDay, sessionsOf } from './sdr-metrics.js?v=20261215114933';
-import { timeForDay } from './sdr-time.js?v=20261215114933';
-import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261215114933';
-import { renderTimeline } from './sdr-timeline.js?v=20261215114933';
-import { section, th, td } from './cold-calling-tab.js?v=20261215114933';
+import { state } from './app.js?v=20261215144409';
+import { render } from './render.js?v=20261215144409';
+import { supabase } from './supabase-client.js?v=20261215144409';
+import { esc } from './utils.js?v=20261215144409';
+import { isAdmin } from './auth.js?v=20261215144409';
+import { registerActions } from './delegate.js?v=20261215144409';
+import { selectAllPages } from './paging.js?v=20261215144409';
+import { etDay, sessionsOf } from './sdr-metrics.js?v=20261215144409';
+import { timeForDay } from './sdr-time.js?v=20261215144409';
+import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261215144409';
+import { renderTimeline } from './sdr-timeline.js?v=20261215144409';
+import { section, th, td } from './cold-calling-tab.js?v=20261215144409';
 
 const LOOKBACK_DAYS = 365;
 const POLL_MS = 60000;
@@ -47,7 +47,7 @@ async function load() {
     acq.names = new Map((profiles.data || []).map((p) => [String(p.email || '').toLowerCase(), p.name || p.email]));
     // The SDR roster lives in sdr_seats, which only admins can read (used by the calling-now strip).
     acq.seats = isAdmin() ? ((await supabase.from('sdr_seats').select('agent_email,active,setter')).data || []) : [];
-    // A shared login that isn't a CRM user (e.g. leads@ = Lars) is named by its seat's setter.
+    // A shared login that isn't a CRM user (a seat with no CRM user) is named by its seat's setter.
     for (const s of acq.seats) {
       const email = String(s.agent_email || '').toLowerCase();
       if (email && s.setter && !acq.names.has(email)) acq.names.set(email, s.setter);

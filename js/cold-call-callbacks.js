@@ -19,13 +19,13 @@
 // SDRs see the callbacks of the clients they call for, plus callers nobody could match; THT acquisition leads are
 // managers only.
 
-import { state } from './app.js?v=20261215114933';
-import { render } from './render.js?v=20261215114933';
-import { supabase } from './supabase-client.js?v=20261215114933';
-import { esc, str } from './utils.js?v=20261215114933';
-import { currentUser, isSdr } from './auth.js?v=20261215114933';
-import { registerActions } from './delegate.js?v=20261215114933';
-import { callNumberInJustCall } from './dialer.js?v=20261215114933';
+import { state } from './app.js?v=20261215144409';
+import { render } from './render.js?v=20261215144409';
+import { supabase } from './supabase-client.js?v=20261215144409';
+import { esc, str } from './utils.js?v=20261215144409';
+import { currentUser, isSdr } from './auth.js?v=20261215144409';
+import { registerActions } from './delegate.js?v=20261215144409';
+import { callNumberInJustCall } from './dialer.js?v=20261215144409';
 
 const LOOKBACK_DAYS = 30;
 const RECENT_DAYS = 14;     // open callbacks older than this fold away under "Older"

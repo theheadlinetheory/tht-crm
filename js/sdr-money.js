@@ -8,6 +8,7 @@
 // a new SDR is added there, to SETTERS (lead-setter.js) and here.
 const SETTER_BY_EMAIL = {
   'contact@theheadlinetheory.com': 'Ioannis',
+  'lars@theheadlinetheory.com': 'Lars',
   'leads@theheadlinetheory.com': 'Lars',
   'marcell.c.tht@gmail.com': 'Marcell',
   'aidan@theheadlinetheory.com': 'Aidan',

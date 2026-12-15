@@ -3,11 +3,11 @@
 // ═══════════════════════════════════════════════════════════
 // lead_tracker.setter is stamped by the DB on insert (trigger
 // lead_tracker_fill_setter, tht-crm-backend migration 20261110120000):
-//   cold-call leads → the JustCall seat that booked it (contact@ = Ioannis, leads@ = Lars)
+//   cold-call leads → the JustCall seat that booked it (contact@ = Ioannis, lars@ = Lars)
 //   every other lead → Ioannis.
 // The Setter cell is a dropdown so a wrong guess can be corrected by hand.
 // A new setter = add them here AND to setter_for_email() in that migration.
-import { esc, str, jsArg } from './utils.js?v=20261215114933';
+import { esc, str, jsArg } from './utils.js?v=20261215144409';
 
 // paypal / biweeklyBase drive the Payout Report. null = not on file yet: the
 // report still counts the leads but shows no base pay and no Send button.

@@ -5,9 +5,9 @@
 // CRM login. The database stamps it (tht-crm-backend migration 20261118120000_cold_call_deal_owner.sql) and holds
 // SDR logins to their own cards. Here: a rep sees only their own cards on Cold Calling → Pipeline; an admin sees
 // everyone's, can narrow the board to one rep, and can hand a card to another rep from the card.
-import { state } from './app.js?v=20261215114933';
-import { currentUser, isAdmin } from './auth.js?v=20261215114933';
-import { esc, str } from './utils.js?v=20261215114933';
+import { state } from './app.js?v=20261215144409';
+import { currentUser, isAdmin } from './auth.js?v=20261215144409';
+import { esc, str } from './utils.js?v=20261215144409';
 
 const CALLBACK_STAGE = 'Cold Call Callback';
 const myEmail = () => str(currentUser && currentUser.email).toLowerCase();
@@ -25,7 +25,7 @@ function repLabel(email) {
 export function repOptions() {
   const emails = new Set((state.assignableUsers || []).filter(u => u.role === 'sdr').map(u => str(u.email).toLowerCase()));
   for (const d of state.deals || []) if (isRepCard(d) && ownerOf(d)) emails.add(ownerOf(d));
-  return [...emails].filter(e => e && !e.startsWith('pentest-')).map(e => ({ email: e, name: repLabel(e) }))
+  return [...emails].filter(e => e && !e.startsWith('pentest-') && e !== 'leads@theheadlinetheory.com').map(e => ({ email: e, name: repLabel(e) }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -64,6 +64,6 @@ export function renderSdrOwnerField(deal) {
 
 window.setColdCallRepFilter = async (v) => {
   state.ccRepFilter = v || '';
-  const { render } = await import('./render.js?v=20261215114933');
+  const { render } = await import('./render.js?v=20261215144409');
   render();
 };
