@@ -4,9 +4,9 @@
 // Rules are a fallback: an explicit campaign_assignment always overrides them.
 // Stored in crm_settings key 'routing_rules' as a JSON array [{keyword, owner}].
 
-import { state } from './app.js?v=20261215162009';
-import { supabase } from './supabase-client.js?v=20261215162009';
-import { esc, svgIcon } from './utils.js?v=20261215162009';
+import { state } from './app.js?v=20261217023436';
+import { supabase } from './supabase-client.js?v=20261217023436';
+import { esc, svgIcon } from './utils.js?v=20261217023436';
 
 // ── Resolution (used by getOwnerForDeal / getOwnerNameForDeal in auth.js) ──
 export function resolveRoutingOwner(campaignName){
@@ -53,7 +53,7 @@ async function persistRoutingRules(){
   }
 }
 function notify(msg){
-  import('./api.js?v=20261215162009').then(m => m.showToast(msg, 'error')).catch(() => {});
+  import('./api.js?v=20261217023436').then(m => m.showToast(msg, 'error')).catch(() => {});
 }
 export function listenRoutingRules(){
   try {

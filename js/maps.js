@@ -7,12 +7,13 @@
 // moved to a separate data file (e.g., service_area_data.js).
 // This module provides the functions that operate on that data.
 
-import { state, pendingWrites } from './app.js?v=20261215162009';
-import { GEOCODIO_KEY, CA_PROVINCES, CA_POSTAL, CA_CITIES, detectCountry, isInternationalAddress } from './config.js?v=20261215162009';
-import { render, refreshModal } from './render.js?v=20261215162009';
-import { str, esc } from './utils.js?v=20261215162009';
-import { findClientForDeal, lookupClientInfo } from './client-info.js?v=20261215162009';
-import { attachCountyHover } from './county-hover.js?v=20261215162009';
+import { state, pendingWrites } from './app.js?v=20261217023436';
+import { GEOCODIO_KEY, CA_PROVINCES, CA_POSTAL, CA_CITIES, detectCountry, isInternationalAddress } from './config.js?v=20261217023436';
+import { render, refreshModal } from './render.js?v=20261217023436';
+import { str, esc } from './utils.js?v=20261217023436';
+import { findClientForDeal } from './client-info.js?v=20261217023436';
+import { attachCountyHover, stateOfArea } from './county-hover.js?v=20261217023436';
+import { completeAddress, hasState, stateFromLocation } from './geocode-address.js?v=20261217023436';
 
 let SERVICE_AREA_POLYGONS = {};
 let POLYGON_ALIASES = {};
@@ -344,23 +345,26 @@ function drawPolygonLayers(map, polygon){
   return layers;
 }
 
+// client name -> two-letter state its drawn area sits in. Only worked out for clients whose location names no state.
+const _areaStates = new Map();
+async function loadAreaStates(deals){
+  const names = new Set();
+  for(const d of deals){
+    const client=findClientForDeal(d)||state.clients.find(c=>c.name===d.stage);
+    if(client && !_areaStates.has(client.name) && !stateFromLocation(client.location) && !hasState(normalizeAddressForGeocode(d.address||d.location||''))) names.add(client.name);
+  }
+  await Promise.all([...names].map(async name => {
+    const pm = findPolygonForClient(name);
+    const st = pm ? await stateOfArea(pm.polygon) : '';
+    if(st) _areaStates.set(name, st);
+  }));
+}
+
 function enrichAddress(deal){
   let addr=normalizeAddressForGeocode(deal.address||deal.location||'');
   if(!addr) return '';
   const client=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
-  if(client){
-    const hasGeoContext = /\b[A-Z]{2}\b/.test(addr) || /\b\d{5}\b/.test(addr);
-    if(!hasGeoContext){
-      const info=lookupClientInfo(client.name);
-      // A street + city with no state ("101 Champions Vue Loop, Davenport") only needs the client's STATE. Appending
-      // the whole location ("Orlando, FL") made Geocodio read "Davenport, Orlando, FL" as another street in Altamonte
-      // Springs and flag an in-area Timesavers Orlando booking as outside (2026-12-11). Whole location only when the
-      // address has no city of its own or the location carries no 2-letter state.
-      const st = info && info.location ? (info.location.match(/,\s*([A-Z]{2})\b/)||[])[1] : '';
-      if(st && addr.includes(',')) addr = addr + ', ' + st;
-      else if(info && info.location) addr = addr + ', ' + info.location;
-    }
-  }
+  if(client) addr=completeAddress(addr, client.location, _areaStates.get(client.name));
   const ctry = detectCountry(deal);
   // Canada included: normalizeAddressForGeocode strips a trailing "Canada", and
   // without it back on, a Canadian address with no province/postal code falls
@@ -495,6 +499,7 @@ export async function runServiceAreaChecks(){
   const clientDeals=state.deals.filter(d=>(d.location||d.address));
   if(!clientDeals.length) return;
 
+  await loadAreaStates(clientDeals);
   const addresses=[];
   const addrMap={};
   for(const d of clientDeals){
@@ -689,6 +694,7 @@ export function onAddressFieldChange(dealId, newAddr){
 export async function geocodeAndCheckDeal(dealId){
   const deal=state.deals.find(d=>d.id===dealId);
   if(!deal) return;
+  await loadAreaStates([deal]);
   const addr=enrichAddress(deal);
   if(!addr) return;
   const client=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
