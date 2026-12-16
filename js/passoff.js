@@ -9,6 +9,7 @@ import { refreshModal } from './render.js?v=20261217030930';
 import { isAdmin, isEmployee } from './auth.js?v=20261217030930';
 import { renderCallPoints } from './call-points.js?v=20261217030930';
 import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261217030930'; // brief 7 B
+import { chooseCalls, callsBody, rememberCalls, renderCallsUsed } from './passoff-calls.js?v=20261217030930'; // several conversations, 2026-12-16
 import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS, bookingPhrases, fillAppointmentTime } from './passoff-core.js?v=20261217030930';
 
 // passoffInFlight (passoff-core.js): what is running per deal + action (generate / revise / send /
@@ -179,12 +180,18 @@ async function generatePassoff(dealId, clientName) {
     // Client email lead booked on a call: transcribe the booking call into the card first (passoff-source.js).
     const deal = state.deals.find(d => String(d.id) === String(dealId)) || state.selectedDeal;
     const emailLead = isClientEmailLead(deal);
-    if (emailLead) {
+    // Two or more conversations with this lead: ask which to draft from (passoff-calls.js). One call: keys is
+    // null and everything below runs as it always has.
+    const pick = await chooseCalls(dealId, clientName, emailLead ? sourceBody(dealId) : {});
+    if (pick.cancelled) return;
+    if (emailLead && !pick.keys) {
       const transcript = await prepareBookingCall(dealId);
       if (transcript) setLocal(dealId, 'callTranscript', transcript);
     }
-    const { live, resp } = await callGeneratePassoff(dealId, { dealId, clientName, ...(emailLead ? sourceBody(dealId) : {}) }, before);
+    const { live, resp } = await callGeneratePassoff(dealId,
+      { dealId, clientName, ...(emailLead ? sourceBody(dealId) : {}), ...(pick.keys ? { calls: pick.keys } : {}) }, before);
     applyDrafts(dealId, resp);
+    if (live) rememberCalls(dealId, resp);
     if (live && emailLead) rememberSource(dealId, resp);
     if (live) {
       if (resp.threadMissing) threadMissing.add(String(dealId)); else threadMissing.delete(String(dealId));
@@ -360,7 +367,7 @@ async function reviseWithClaude(dealId, clientName) {
   let ok = false;
   try {
     await flushPassoffSaves(dealId);
-    const body = reviseBody(dealId, clientName, instruction, log, clientText, leadText);
+    const body = { ...reviseBody(dealId, clientName, instruction, log, clientText, leadText), ...callsBody(dealId) };
     const sent = clientText ?? currentCopy(dealId, 'passoffInstructions');
     const { resp } = await callGeneratePassoff(dealId, body, sent);
     log.push({ role: 'user', content: instruction });
@@ -466,6 +473,7 @@ export function renderPassoffSection(deal, clientName) {
     const ask = btnAttrs(deal.id, 'revise', 'Ask Claude');
     const again = btnAttrs(deal.id, 'generate', 'Start over');
     const send = btnAttrs(deal.id, 'send', hasSent ? 'Resend pass-off to client' : 'Send pass-off to client');
+    h += renderCallsUsed(deal);
     h += `<div style="font-size:11px;font-weight:700;color:#6b7280;margin-bottom:4px">1. Pass-off to ${esc(clientName)}</div>
     <textarea id="passoff-text" rows="9" data-keep-focus="1" ${textAttrs(deal.id)} oninput="savePassoffTextClick(${jsArg(deal.id)},this.value)" style="${box}">${esc(deal.passoffInstructions)}</textarea>
     ${renderCallPoints(deal, clientName)}

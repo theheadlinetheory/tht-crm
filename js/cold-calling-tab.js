@@ -194,6 +194,8 @@ const cc = {
   manualDeal: '',            // lead-card cache key for the call history section
 };
 const _history = new Map();  // deal id → rendered call history HTML
+const _historyAt = new Map(); // same key → when it was last read
+const HISTORY_TTL_MS = 60000;
 let _pollTimer = null;
 
 // ─── Dates (the rep's local calendar; weeks run Monday–Sunday) ───
@@ -1445,41 +1447,69 @@ export function renderColdCallingView() {
   return `<div style="padding:4px 20px 40px;max-width:${sub === 'manager' && !isSdr() ? 1300 : 1200}px;margin:0 auto">${body}</div>`;
 }
 
-// ─── Deal card: every dial to this lead, with recording and transcript ───
-// Client cards read cold_calls. Acquisition / Nurture cards (THT's own cold calling, asked for 2026-12-05) read
-// acq_cold_calls, matched by phone or by the dial's deal link. Those cards are often made by Calendly rather
-// than the dialer, so one not tagged cold_call shows the box only when dials turn up. acq_cold_calls is staff
-// only (RLS), and SDRs never open Acquisition cards. Transcribe runs on cold_calls only, so no button there.
+// ─── Deal card: every call with this lead, with recording and transcript ───
+// Two kinds of call sit in the one box, newest first:
+//   - Sales Dialer dials. Client cards read cold_calls; Acquisition / Nurture cards (THT's own cold calling, asked
+//     for 2026-12-05) read acq_cold_calls, matched by phone or by the dial's deal link. acq_cold_calls is staff only
+//     (RLS), and SDRs never open Acquisition cards.
+//   - Calls from the card's orange Call button, and the lead calling back in (deal_calls, Aidan 2026-12-16):
+//     regular JustCall calls that until now were only a Timeline line with a link.
+// A card not tagged cold_call (made by Calendly, or an email lead) shows the box only when calls turn up, so it
+// stays hidden while loading. Transcribe: cold_calls and deal_calls each have their own function; acq has none.
 const ACQ_PIPELINES = new Set(['Acquisition', 'Nurture']);
+const OWN_CALL_COLS = 'call_id,called_at,agent_name,agent_email,direction,disposition,duration_sec,notes,recording_url,transcript,transcript_status';
 export function coldCallHistoryHtml(deal) {
+  if (!deal || !deal.id) return '';
   const acqCard = ACQ_PIPELINES.has(deal.pipeline);
   const phones = [deal.phone, deal.mobilePhone, deal.phone2, deal.phone3]
     .map(p => { const d = str(p).replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : null; }).filter(Boolean);
   const tagged = deal.leadSource === 'cold_call' || deal.stage === CALLBACK_STAGE;
-  if (acqCard ? !(phones.length || deal.id) : (!phones.length || !tagged)) return '';
   const key = deal.id + '|' + phones.join(',');
   const boxId = 'cc-history-box-' + deal.id;
-  if (!_history.has(key)) {
-    _history.set(key, '<div style="font-size:12px;color:#94a3b8">Loading calls…</div>');
+  // Read once, then again when the card is drawn more than a minute later: a callback just made from this card
+  // has to turn up without a page reload. The old list stays on screen while the new one loads.
+  const stale = _history.has(key) && _history.get(key) !== null && Date.now() - (_historyAt.get(key) || 0) > HISTORY_TTL_MS;
+  if (!_history.has(key) || stale) {
+    if (!stale) _history.set(key, null); // loading
+    _historyAt.set(key, Date.now());
     const cols = 'call_id,called_at,agent_name,agent_email,disposition,outcome,duration_sec,notes,recording_url,transcript,transcript_status,campaign_name,booked_on,not_counted';
-    const q = acqCard
+    const dials = acqCard
       ? supabase.from('acq_cold_calls').select(cols)
         .or([phones.length ? `phone10.in.(${phones.join(',')})` : '', `deal_id.eq."${str(deal.id).replace(/"/g, '')}"`].filter(Boolean).join(','))
-      : supabase.from('cold_calls').select(cols).in('phone10', phones);
-    q.order('called_at', { ascending: false }).limit(20)
-      .then(({ data, error }) => {
-        // An untagged Acquisition card with no dials is not a cold-call lead: leave no empty box on it.
-        const none = acqCard && !tagged && !error && !(data || []).length;
-        _history.set(key, none ? '' : error ? `<div style="font-size:12px;color:#dc2626">${esc(error.message)}</div>` : historyRows(data || [], { transcribe: !acqCard }));
-        const el = document.getElementById('cc-history-' + deal.id);
-        if (el) el.innerHTML = _history.get(key);
-        if (none) document.getElementById(boxId)?.remove();
-      });
+        .order('called_at', { ascending: false }).limit(20)
+      : tagged && phones.length
+        ? supabase.from('cold_calls').select(cols).in('phone10', phones).order('called_at', { ascending: false }).limit(20)
+        : Promise.resolve({ data: [], error: null });
+    const own = supabase.from('deal_calls').select(OWN_CALL_COLS).eq('deal_id', String(deal.id))
+      .order('called_at', { ascending: false }).limit(20);
+    Promise.all([dials, own]).then(([sd, jc]) => {
+      // deal_calls failing must not hide the Sales Dialer calls: show what was read.
+      if (jc.error) console.warn('[calls box] deal_calls not read:', jc.error.message);
+      const rows = mergeCalls(sd.data, jc.error ? [] : jc.data, { transcribeDials: !acqCard });
+      // An untagged card with no calls is not a phone lead: leave no empty box on it.
+      const none = !tagged && !sd.error && !rows.length;
+      _history.set(key, none ? '' : sd.error ? `<div style="font-size:12px;color:#dc2626">${esc(sd.error.message)}</div>` : historyRows(rows));
+      const el = document.getElementById('cc-history-' + deal.id);
+      if (el) el.innerHTML = _history.get(key);
+      const box = document.getElementById(boxId);
+      if (none) box?.remove(); else if (box) box.style.display = '';
+    }).catch(e => { console.warn('[calls box]', e); if (_history.get(key) === null) _history.delete(key); });
   }
-  if (_history.get(key) === '') return '';
-  return `<div id="${esc(boxId)}" class="form-group form-span2" style="margin:12px 0 8px 0;padding:12px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px">
-    <div style="font-size:12px;font-weight:700;color:#0369a1;margin-bottom:8px">${svgIcon('phone', 12, '#0369a1')} Cold calls to this lead</div>
-    <div id="cc-history-${esc(deal.id)}">${_history.get(key)}</div>${removeBookingButton(deal)}</div>`;
+  const html = _history.get(key);
+  if (html === '') return '';
+  const loading = html === null;
+  return `<div id="${esc(boxId)}" class="form-group form-span2" style="margin:12px 0 8px 0;padding:12px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px${loading && !tagged ? ';display:none' : ''}">
+    <div style="font-size:12px;font-weight:700;color:#0369a1;margin-bottom:8px">${svgIcon('phone', 12, '#0369a1')} Calls with this lead</div>
+    <div id="cc-history-${esc(deal.id)}">${loading ? '<div style="font-size:12px;color:#94a3b8">Loading calls…</div>' : html}</div>${removeBookingButton(deal)}</div>`;
+}
+
+/** Sales Dialer dials and the card's own calls as one list, newest first. `src` picks the Transcribe function
+ *  ('sd' = cold-call-sync, 'jc' = deal-call-transcribe, '' = none). */
+export function mergeCalls(dials, own, { transcribeDials = true } = {}) {
+  return [
+    ...(dials || []).map(c => ({ ...c, src: transcribeDials ? 'sd' : '' })),
+    ...(own || []).map(c => ({ ...c, src: 'jc', own: true })),
+  ].sort((a, b) => Date.parse(b.called_at || 0) - Date.parse(a.called_at || 0));
 }
 
 // ─── Passed off: delivered / removed cold-call leads, and bringing one back (Marcell, 2026-11-17) ───
@@ -1588,19 +1618,23 @@ async function removeBooking(dealId) {
   render();
 }
 
-function historyRows(calls, { transcribe = true } = {}) {
-  if (!calls.length) return '<div style="font-size:12px;color:#94a3b8">No Sales Dialer calls to this number yet.</div>';
+function historyRows(calls) {
+  if (!calls.length) return '<div style="font-size:12px;color:#94a3b8">No calls with this lead yet.</div>';
   return calls.map(c => {
+    // A call from the card has no Sales Dialer outcome: say which way it went, then its disposition if one was set.
+    const title = c.own
+      ? (c.direction === 'inbound' ? 'Lead called in' : 'Callback') + (c.disposition ? ' · ' + c.disposition : '')
+      : OUTCOME_LABEL[c.outcome] || c.disposition || 'Call';
     const when = c.called_at ? new Date(c.called_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
     const tx = str(c.transcript).trim();
     return `<div style="border-top:1px solid #e0f2fe;padding:8px 0">
       <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px">
-        <span><b>${esc(OUTCOME_LABEL[c.outcome] || c.disposition || 'Call')}</b>${c.booked_on ? ` · <b style="color:#15803d">meeting booked ${esc(c.booked_on)}</b>` : ''}${c.not_counted ? ` · <span style="color:#94a3b8" title="${esc(c.not_counted)}">not counted</span>` : ''} · ${esc(c.agent_name || c.agent_email || '')} · ${Math.round((c.duration_sec || 0) / 60 * 10) / 10} min</span>
+        <span><b>${esc(title)}</b>${c.booked_on ? ` · <b style="color:#15803d">meeting booked ${esc(c.booked_on)}</b>` : ''}${c.not_counted ? ` · <span style="color:#94a3b8" title="${esc(c.not_counted)}">not counted</span>` : ''} · ${esc(c.agent_name || c.agent_email || '')} · ${Math.round((c.duration_sec || 0) / 60 * 10) / 10} min</span>
         <span style="color:#64748b;white-space:nowrap">${esc(when)}</span></div>
       ${c.notes ? `<div style="font-size:12px;color:#334155;margin-top:3px">Notes: ${esc(c.notes)}</div>` : ''}
       ${c.recording_url ? `<audio controls preload="none" src="${esc(c.recording_url)}" style="width:100%;height:32px;margin-top:6px"></audio>` : '<div style="font-size:11px;color:#94a3b8">No recording</div>'}
       ${tx ? `<details style="margin-top:4px"><summary style="font-size:11px;font-weight:600;color:#0369a1;cursor:pointer">Transcript</summary><div style="white-space:pre-wrap;font-size:11px;max-height:260px;overflow:auto;background:#fff;border-radius:6px;padding:8px;margin-top:4px">${esc(tx)}</div></details>`
-        : transcribe && c.recording_url && (c.duration_sec || 0) >= 15 ? `<button class="btn btn-ghost" data-action="ccTranscribe" data-id="${c.call_id}" style="font-size:11px;padding:3px 10px;margin-top:4px">${c.transcript_status === 'pending' ? 'Transcribing…' : c.transcript_status === 'unavailable' ? 'Transcription not switched on' : 'Transcribe'}</button>` : ''}
+        : c.src && c.recording_url && (c.duration_sec || 0) >= 15 ? `<button class="btn btn-ghost" data-action="ccTranscribe" data-id="${c.call_id}" data-src="${c.src}" style="font-size:11px;padding:3px 10px;margin-top:4px">${c.transcript_status === 'pending' ? 'Transcribing…' : c.transcript_status === 'unavailable' ? 'Transcription not switched on' : 'Transcribe'}</button>` : ''}
     </div>`;
   }).join('');
 }
@@ -1896,7 +1930,10 @@ registerActions({
     el.disabled = true; el.textContent = 'Transcribing…';
     try {
       const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261217030930');
-      const out = await invokeEdgeFunctionAsUser('cold-call-sync', { action: 'transcribe', call_id: Number(el.dataset.id) });
+      // A call from the card's Call button (deal_calls) has its own transcriber; Sales Dialer calls use cold-call-sync.
+      const out = el.dataset.src === 'jc'
+        ? await invokeEdgeFunctionAsUser('deal-call-transcribe', { call_id: Number(el.dataset.id) })
+        : await invokeEdgeFunctionAsUser('cold-call-sync', { action: 'transcribe', call_id: Number(el.dataset.id) });
       const box = document.createElement('div');
       box.style.cssText = 'white-space:pre-wrap;font-size:11px;max-height:260px;overflow:auto;background:#fff;border-radius:6px;padding:8px;margin-top:4px';
       box.textContent = out.transcript || '';
