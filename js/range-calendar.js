@@ -4,8 +4,8 @@
 // The caller owns the state `pick` { month 'YYYY-MM', start, end } and exposes
 // window[fn + 'Nav'](months), window[fn + 'Day'](ymd) and window[fn + 'Toggle']().
 // ═══════════════════════════════════════════════════════════
-import { esc } from './utils.js?v=20261215162009';
-import { rangeLabel, rangeDays, todayYmdLA } from './funnel-period.js?v=20261215162009';
+import { esc } from './utils.js?v=20261217030930';
+import { rangeLabel, rangeDays, todayYmdLA } from './funnel-period.js?v=20261217030930';
 
 export function rangeCalendar({ id, pick, cur = null, fn, min = null, align = 'left' }) {
   const today = todayYmdLA();

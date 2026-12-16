@@ -10,6 +10,8 @@ export const ACQ_OUTCOME_LABELS = {
   acq_disco: 'Disco booked',
   acq_callback: 'Interested - call back',
   acq_not_now: 'Not right now',
+  acq_ni_not_pitched: 'Owner - not pitched - not interested',
+  acq_ni_pitched: 'Owner - pitched - not interested',
   acq_ni_enough_work: 'Not interested - has enough work',
   acq_ni_has_marketing: 'Not interested - has lead gen/marketing',
   acq_ni_other: 'Not interested - other',
@@ -24,7 +26,7 @@ export const ACQ_OUTCOME_LABELS = {
   acq_desk_dq: 'Desk DQ',
   no_answer: 'No answer',
   voicemail: 'Left voicemail',
-  bad_number: 'Bad number',
+  bad_number: 'Bad / wrong number',
   picked_up: 'Picked up (no disposition)',
 };
 
@@ -32,7 +34,7 @@ export const ACQ_OUTCOME_LABELS = {
 const NOT_CONNECTED = new Set(['no_answer', 'voicemail', 'bad_number', 'acq_desk_dq']);
 /** Someone picked up but not the decider (same rule as the Funnel, backend _shared/cold-call-channel.ts). */
 const NOT_DM = new Set(['acq_gatekeeper', 'acq_wrong_person', 'acq_dnc', 'picked_up']);
-const NOT_INTERESTED = new Set(['acq_ni_enough_work', 'acq_ni_has_marketing', 'acq_ni_other']);
+const NOT_INTERESTED = new Set(['acq_ni_not_pitched', 'acq_ni_pitched', 'acq_ni_enough_work', 'acq_ni_has_marketing', 'acq_ni_other']);
 const WARM = new Set(['acq_callback', 'acq_disco', 'acq_demo']);
 
 export const isConnect = (outcome) => !NOT_CONNECTED.has(outcome);
