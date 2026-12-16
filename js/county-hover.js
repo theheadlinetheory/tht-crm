@@ -120,6 +120,27 @@ export function countyCoverage(polygon){
   return _coverage.get(polygon);
 }
 
+// Two-letter state holding most of the area, from a sample grid; '' when no US state matches or the files won't load.
+export async function stateOfArea(polygon){
+  try {
+    const area = areaParts(polygon);
+    if(!area.length) return '';
+    const b = bboxOf(area.map(p => p.rings[0])), N = 25, pts = [];
+    for(let i=0;i<N;i++) for(let j=0;j<N;j++){
+      const x = b[0] + (b[2]-b[0])*(i+0.5)/N, y = b[1] + (b[3]-b[1])*(j+0.5)/N;
+      if(inParts(x, y, area)) pts.push([x, y]);
+    }
+    const index = await loadStatesIndex();
+    let best = '', most = 0;
+    for(const st of Object.keys(index).filter(s => boxesOverlap(index[s], b))){
+      const parts = (await loadState(st)).filter(c => boxesOverlap(c.b, b)).flatMap(c => toParts(c.g));
+      const hits = pts.filter(p => inParts(p[0], p[1], parts)).length;
+      if(hits > most){ most = hits; best = st; }
+    }
+    return best;
+  } catch(e){ console.warn('Could not work out the state of a service area:', e); return ''; }
+}
+
 // ── hover box ────────────────────────────────────────────────────────
 // Lives on <body>, not in the map pane, so a long ZIP list is not clipped by a
 // small map (the client panel's map is 220px tall).

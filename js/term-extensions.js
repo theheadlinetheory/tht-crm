@@ -4,12 +4,12 @@
 // the term end itself is derived in client-terms.js, never stored.
 // Admin-only, like the Renewals tab that hosts it.
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261215162009';
-import { render } from './render.js?v=20261215162009';
-import { showToast } from './api.js?v=20261215162009';
-import { esc, str, jsArg } from './utils.js?v=20261215162009';
-import { currentUser, isAdmin } from './auth.js?v=20261215162009';
-import { TERM_UNITS } from './client-terms.js?v=20261215162009';
+import { supabase } from './supabase-client.js?v=20261217023436';
+import { render } from './render.js?v=20261217023436';
+import { showToast } from './api.js?v=20261217023436';
+import { esc, str, jsArg } from './utils.js?v=20261217023436';
+import { currentUser, isAdmin } from './auth.js?v=20261217023436';
+import { TERM_UNITS } from './client-terms.js?v=20261217023436';
 
 const PAGE = 1000; // PostgREST caps a response at 1000 rows
 let _byClient = null; // { [clientId]: row[] } once loaded
