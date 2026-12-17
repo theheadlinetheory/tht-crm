@@ -20,28 +20,29 @@ const calledBack = (row) => String(row.callback_status || '').trim().toLowerCase
 
 /**
  * rows: the setter's own lead_tracker rows. rates: { email, coldCall }. monthlyBase: number.
- * ym: 'YYYY-MM'. today: 'YYYY-MM-DD'.
+ * ym: 'YYYY-MM'. today: 'YYYY-MM-DD'. tier (optional): { at, pay } = once `at` meetings pay in the month, every
+ * meeting of that month pays `pay` (lead-payout.js setterRates). Earned counts the held meetings alone, on track counts
+ * held + upcoming, so "earned so far" never assumes a meeting that has not happened; each lead's `pay` is the on-track one.
  * Each lead gets a status: 'held' (appointment has happened), 'upcoming', or 'called_back' (pays $0).
  */
-export function monthPay(rows, { rates, monthlyBase, ym, today }) {
-  const leads = rows
+export function monthPay(rows, { rates, monthlyBase, ym, today, tier }) {
+  const rateOf = (r, n) => (tier && n >= tier.at ? tier.pay : r.lead_source === 'cold_call' ? rates.coldCall : rates.email);
+  const dated = rows
     .map((r) => ({ ...r, day: payDay(r) }))
     .filter((r) => r.day && r.day.slice(0, 7) === ym)
-    .map((r) => {
-      const status = calledBack(r) ? 'called_back' : r.day <= today ? 'held' : 'upcoming';
-      const rate = r.lead_source === 'cold_call' ? rates.coldCall : rates.email;
-      return { ...r, status, pay: status === 'called_back' ? 0 : rate };
-    })
+    .map((r) => ({ ...r, status: calledBack(r) ? 'called_back' : r.day <= today ? 'held' : 'upcoming' }))
     .sort((a, b) => a.day.localeCompare(b.day));
-  const sum = (status) => leads.filter((l) => l.status === status).reduce((t, l) => t + l.pay, 0);
-  const count = (status) => leads.filter((l) => l.status === status).length;
-  const held = sum('held');
-  const upcoming = sum('upcoming');
+  const count = (status) => dated.filter((l) => l.status === status).length;
+  const heldCount = count('held');
+  const paidCount = heldCount + count('upcoming');
+  const leads = dated.map((l) => ({ ...l, pay: l.status === 'called_back' ? 0 : rateOf(l, paidCount) }));
+  const held = dated.filter((l) => l.status === 'held').reduce((t, l) => t + rateOf(l, heldCount), 0);
+  const all = leads.reduce((t, l) => t + l.pay, 0);
   return {
-    leads, base: monthlyBase, held, upcoming,
-    heldCount: count('held'), upcomingCount: count('upcoming'), calledBackCount: count('called_back'),
+    leads, base: monthlyBase, held, upcoming: all - held,
+    heldCount, upcomingCount: paidCount - heldCount, calledBackCount: count('called_back'),
     earned: monthlyBase + held,
-    onTrack: monthlyBase + held + upcoming,
+    onTrack: monthlyBase + all,
   };
 }
 

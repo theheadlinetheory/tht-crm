@@ -80,10 +80,10 @@ export function renderMyPay() {
 
   const today = getToday();
   const ym = today.slice(0, 7);
-  const opts = { rates: setterRates(info), monthlyBase: info.biweeklyBase * 2, today };
+  const opts = { rates: setterRates(info), monthlyBase: info.biweeklyBase * 2, today, tier: info.tier };
   const rate = opts.rates.coldCall;
   const last = monthPay(mp.rows, { ...opts, ym: prevMonth(ym) }); // hidden before the setter's first month
-  return `<div style="font-size:12px;color:#64748b;margin-bottom:12px">${money(rate)} per meeting + ${money(opts.monthlyBase)} a month base.
+  return `<div style="font-size:12px;color:#64748b;margin-bottom:12px">${money(rate)} per meeting${opts.monthlyBase ? ` + ${money(opts.monthlyBase)} a month base` : ''}.${info.tier ? ` Reach ${info.tier.at} meetings in a month and every meeting that month pays ${money(info.tier.pay)}.` : ''}
       A meeting counts in the month of its appointment and pays nothing if the lead calls back.
       Each month is paid early the next month, once client callbacks have settled.</div>`
     + monthCard(monthPay(mp.rows, { ...opts, ym }), ym, true)

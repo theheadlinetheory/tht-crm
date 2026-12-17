@@ -12,13 +12,15 @@ import { esc, str, jsArg } from './utils.js?v=20261217072801';
 // paypal / biweeklyBase drive the Payout Report. null = not on file yet: the
 // report still counts the leads but shows no base pay and no Send button.
 // emailPay / coldCallPay = per-lead rates (missing = Ioannis's, lead-payout.js);
-// they mirror tht-payroll employees.per_lead / cold_call_per_lead.
+// they mirror tht-payroll employees.per_lead / cold_call_per_lead. tier = lead-payout.js setterRates.
 export const SETTERS = [
   { name: 'Ioannis', paypal: 'ioannis.serafeim@gmail.com', biweeklyBase: 250, color: '#2563eb', bg: '#dbeafe' },
   { name: 'Marcell', paypal: null,                         biweeklyBase: 125, emailPay: 25, coldCallPay: 25, color: '#c2410c', bg: '#ffedd5' },
   { name: 'Aidan',   paypal: null,                         biweeklyBase: null, color: '#7c3aed', bg: '#ede9fe' },
   { name: 'Lars',    paypal: null,                         biweeklyBase: null, color: '#0f766e', bg: '#ccfbf1' },
   { name: 'Krisha',  paypal: null,                         biweeklyBase: 250, emailPay: 25, coldCallPay: 25, color: '#be185d', bg: '#fce7f3' },
+  // Ali (Lars 2026-12-17): no base, $35 a meeting; a month with 50 or more paid meetings pays $50 for every one of them.
+  { name: 'Ali',     paypal: null,                         biweeklyBase: 0,   emailPay: 35, coldCallPay: 35, tier: { at: 50, pay: 50 }, color: '#4d7c0f', bg: '#ecfccb' },
 ];
 
 // Rows from before the column existed default to Ioannis, same as the backfill.

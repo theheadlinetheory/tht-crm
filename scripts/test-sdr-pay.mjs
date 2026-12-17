@@ -25,4 +25,23 @@ assert.equal(p.earned, 300);
 assert.equal(p.onTrack, 325);
 assert.deepEqual(p.leads.map((l) => l.lead_name), ['Held', 'Called back', 'No appt date', 'Upcoming']);
 
+// Tier (Ali): $35 a meeting, no base; a month with 50 paid meetings pays $50 for every one. Called-back ones do not count.
+const tier = { at: 50, pay: 50 };
+const ali = { rates: { email: 35, coldCall: 35 }, monthlyBase: 0, ym: '2026-12', tier };
+const mk = (n, day, cb = '') => Array.from({ length: n }, (_, i) => ({ lead_name: 'L' + day + i, appt_date: `12/${day}/26`, lead_source: i % 2 ? 'email' : 'cold_call', callback_status: cb }));
+const t49 = monthPay([...mk(49, 5), ...mk(3, 6, 'Called Back')], { ...ali, today: '2026-12-31' });
+assert.equal(t49.earned, 49 * 35);
+const t50 = monthPay([...mk(50, 5), ...mk(3, 6, 'Called Back')], { ...ali, today: '2026-12-31' });
+assert.equal(t50.earned, 50 * 50);
+assert.equal(t50.onTrack, 2500);
+assert.equal(t50.leads.filter((l) => l.status === 'called_back').every((l) => l.pay === 0), true);
+// mid-month: 45 held + 5 upcoming. Earned stays at $35 (only 45 have happened); on track is all 50 at $50.
+const mid = monthPay([...mk(45, 5), ...mk(5, 28)], { ...ali, today: '2026-12-20' });
+assert.equal(mid.earned, 45 * 35);
+assert.equal(mid.onTrack, 2500);
+assert.equal(mid.upcoming, 2500 - 45 * 35);
+// resets each month, and a setter with no tier is untouched by 50 meetings
+assert.equal(monthPay([...mk(50, 5), { lead_name: 'Jan', appt_date: '1/4/27', lead_source: 'cold_call' }], { ...ali, ym: '2027-01', today: '2027-01-31' }).earned, 35);
+assert.equal(monthPay(mk(50, 5), { rates, monthlyBase: 250, ym: '2026-12', today: '2026-12-31' }).earned, 250 + 50 * 25);
+
 console.log('sdr-pay: all passed');
