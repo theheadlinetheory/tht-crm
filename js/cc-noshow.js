@@ -7,8 +7,8 @@
 // sequence mid-flight. Since 2026-12-12 the card shows EVERY text as a progress bar (confirmation, day before,
 // 1 hour before, no-show 1-3) and "Stop texts" stops whatever is still to come, before or after the call. All state lives in the backend (ghl_cc_sync); this file only calls
 // ghl-cc-texts {action: status | noshow | stop, dealId}.
-import { callEdgeFunction } from './edge-auth.js?v=20261217072801';
-import { esc, jsArg } from './utils.js?v=20261217072801';
+import { callEdgeFunction } from './edge-auth.js?v=20261217134357';
+import { esc, jsArg } from './utils.js?v=20261217134357';
 
 const FN = 'ghl-cc-texts';
 const STALE_MS = 60_000;
