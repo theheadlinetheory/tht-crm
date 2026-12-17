@@ -17,9 +17,9 @@
 // The body is a copy of the SmartLead templates as of 2026-11-18. If either is edited in SmartLead, update
 // INFO_EMAIL_HTML / CASE_STUDIES here too.
 
-import { state } from './app.js?v=20261217030930';
-import { esc, str } from './utils.js?v=20261217030930';
-import { showToast } from './api.js?v=20261217030930';
+import { state } from './app.js?v=20261216162334';
+import { esc, str } from './utils.js?v=20261216162334';
+import { showToast } from './api.js?v=20261216162334';
 
 const CASE_STUDIES = {
   hvac: {

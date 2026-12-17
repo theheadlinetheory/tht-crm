@@ -1,9 +1,9 @@
 // Push a CRM activity to the logged-in user's Google Tasks as an all-day task.
-import { state } from './app.js?v=20261217030930';
-import { showToast } from './api.js?v=20261217030930';
-import { currentUser } from './auth.js?v=20261217030930';
-import { str } from './utils.js?v=20261217030930';
-import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261217030930';
+import { state } from './app.js?v=20261216162334';
+import { showToast } from './api.js?v=20261216162334';
+import { currentUser } from './auth.js?v=20261216162334';
+import { str } from './utils.js?v=20261216162334';
+import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261216162334';
 
 // Sends the signed-in user's session token rather than the shared anon key: the
 // edge function reads whose task list to write to off that token, so the anon
