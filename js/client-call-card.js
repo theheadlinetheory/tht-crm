@@ -11,13 +11,13 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20261216162334';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261216162334';
-import { supabase } from './supabase-client.js?v=20261216162334';
-import { registerActions } from './delegate.js?v=20261216162334';
-import { lookupClientInfo } from './client-info.js?v=20261216162334';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261216162334';
-import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261216162334';
+import { state } from './app.js?v=20261217072801';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261217072801';
+import { supabase } from './supabase-client.js?v=20261217072801';
+import { registerActions } from './delegate.js?v=20261217072801';
+import { lookupClientInfo } from './client-info.js?v=20261217072801';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261217072801';
+import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261217072801';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
@@ -282,12 +282,18 @@ async function loadAppointments(clientName) {
     const seen = new Map();
     const key = r => str(r.lead).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) + '|' + r.appt + '|' + (r.sharedFrom || '');
     // Deal-linked rows first, so a CRM mirror row ("Booked in CRM", no deal id) only shows when nothing else does.
-    for (const r of (data || []).sort((a, b) => (a.deal_id ? 0 : 1) - (b.deal_id ? 0 : 1))) {
+    // Aidan 2026-12-17: a card renamed after booking ("Parkwood Villa (Daniel 7/13)" → "Parkwood Villa") showed twice,
+    // so rows of one deal card on one day are one meeting whatever the names say. The mirror row sorts last.
+    const rank = r => (r.deal_id ? 0 : 2) + (r.source === 'Booked in CRM' ? 1 : 0);
+    for (const r of (data || []).sort((a, b) => rank(a) - rank(b))) {
       const row = { lead: r.lead, booked: isoDate(r.booked), appt: isoDate(r.appt_date), time: fmtTime(r.appt_time), source: r.source, dealId: r.deal_id, sharedFrom: r.sharedFrom };
       const k = key(row);
+      const dk = row.dealId ? 'deal|' + row.dealId + '|' + row.appt + '|' + (row.sharedFrom || '') : '';
       // The tracker sometimes holds only the day ("Thursday, October 15"): take the time from the same meeting's other row.
-      if (row.appt && seen.has(k)) { const first = seen.get(k); if (!first.time && row.time) first.time = row.time; continue; }
+      const first = row.appt && (seen.get(k) || (dk && seen.get(dk)));
+      if (first) { if (!first.time && row.time) first.time = row.time; continue; }
       seen.set(k, row);
+      if (dk) seen.set(dk, row);
       rows.push(row);
     }
     fillAppointments(clientName, rows);
@@ -414,6 +420,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20261216162334').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261217072801').then(m => m.openDeal(id));
   },
 });
