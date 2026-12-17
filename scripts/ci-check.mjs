@@ -84,6 +84,7 @@ const REQUIRED_FEATURES = [
   { file: 'lead-card.js',      needle: 'window.openLeadCard',                 feature: 'Lead Tracker: open a lead\'s deal card' },
   { file: 'lead-tracker.js',   needle: 'leadCardIcon(leadCardId(entry))',     feature: 'PPM Meetings: open-card icon on Lead Name' },
   { file: 'cold-calling-tab.js', needle: "supabase.from('deal_calls').select(OWN_CALL_COLS)", feature: 'Deal card calls box: callback calls (orange Call button) next to Sales Dialer calls' },
+  { file: 'deal-modal.js',       needle: "'At Your Convenience (no meeting time)'", feature: 'Cold-call card: At Your Convenience button in the Calendly booking box' },
   { file: 'passoff.js',          needle: 'const pick = await chooseCalls(dealId, clientName,', feature: 'Pass-off: asks which calls to draft from when a lead has several' },
   { file: 'cold-calling-tab.js', needle: 'openLeadCard(${jsArg(cardId)})',    feature: 'Cold Calling Lead Tracker: property opens its deal card' },
   { file: 'api.js',            needle: 'Count up BEFORE removing the old set',  feature: 'Realtime reconnect does not loop (no re-sync every 3s)' },

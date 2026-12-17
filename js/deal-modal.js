@@ -1818,6 +1818,8 @@ export function renderDealModal(deal){
             onclick="toggleCalendlyBooking(${jsArg(deal.id)},${jsArg(matchedClient.calendlyUrl)})">
             ${svgIcon('calendar',14)} Book Meeting on ${esc(matchedClient.name)}'s Calendar
           </button>
+          ${isColdCallCard(deal)?`<button class="btn" style="width:100%;justify-content:center;font-size:12px;font-weight:600;margin-top:6px;background:#f5f3ff;color:#7c3aed;border:1px solid #c4b5fd${deal.bookedFor==='AYC'?';opacity:.6;pointer-events:none':''}"
+            onclick="markAtYourConvenience(${jsArg(deal.id)})">${deal.bookedFor==='AYC'?'✓ At Your Convenience':'At Your Convenience (no meeting time)'}</button>`:''}
         </div>
         <div id="calendly-booking-section" style="display:${window.isCalendlyBookingOpen&&window.isCalendlyBookingOpen(deal.id)?'block':'none'};margin:0 0 12px 0;padding:12px;background:#f5f3ff;border:1px solid #c4b5fd;border-radius:8px">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
@@ -2233,6 +2235,8 @@ function standardCardLayout(p){
 //   - no bottom "Lead Timeline": its entries are in the Timeline at the top (deal-timeline.js)
 //   - no "Meeting Date & Time" row: the booking box sets the meeting. Kept only when the card has no
 //     booking box (no client matched), or there would be no way to set a time at all
+//     The row also held the At Your Convenience button, so a Calendly client's cold-call card had no way to
+//     mark one and the client sheet push refused the lead (Aidan, 2026-12-16): the Calendly box carries it now
 //   - a cold-call lead (lead_source 'cold_call') shows its JustCall campaign, not a Smartlead box
 //   - no Deal Value field (the stored value is untouched); LinkedIn is a labelled field in that grid slot
 //   - Pipeline and Stage are the last thing in the card body
