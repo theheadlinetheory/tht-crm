@@ -4,11 +4,11 @@
 // All mutations go through store.* methods to prevent direct
 // state tampering and ensure consistent re-renders.
 
-import { render, refreshModal } from './render.js?v=20261218100227';
+import { render, refreshModal } from './render.js?v=20261218100957';
 
 // ─── Raw State (private — modules should use store.*) ───
 /** Cold Calling sub-tabs a #cold_calling/<id> link can open ('queue' is the bare #cold_calling). */
-export const COLD_CALL_SUBTABS = ['pipeline','callbacks','leaderboard','tracker','passed','industries','feedback','manager','acquisition','mypay'];
+export const COLD_CALL_SUBTABS = ['pipeline','callbacks','leaderboard','tracker','industries','feedback','manager','acquisition','mypay'];
 
 export const state = {
   deals: [],
@@ -77,7 +77,7 @@ export const state = {
   // Check-ins tab: the client whose pre-call brief is open, mirrored in #client_leads/checkins/<name>.
   checkinClient: (() => { try { const parts = location.hash.replace('#','').split('/'); return parts[0] === 'client_leads' && parts[1] === 'checkins' && parts[2] ? decodeURIComponent(parts[2]) : ''; } catch { return ''; } })(),
   clientLeadsSubTab: (() => { try { const parts = location.hash.replace('#','').split('/'); if (parts[0] === 'client_leads' && parts[1]) { const valid = ['pipeline','checkins','lead_tracker','weekly_updates','analysis']; return valid.includes(parts[1]) ? parts[1] : 'pipeline'; } return 'pipeline'; } catch { return 'pipeline'; } })(),
-  // Cold Calling tab: 'queue' | 'pipeline' | 'tracker' | 'passed' | 'manager', mirrored in #cold_calling/<sub>.
+  // Cold Calling tab: 'queue' | 'pipeline' | 'tracker' | 'manager', mirrored in #cold_calling/<sub>.
   coldCallSubTab: (() => { try { const parts = location.hash.replace('#','').split('/'); return parts[0] === 'cold_calling' && COLD_CALL_SUBTABS.includes(parts[1]) ? parts[1] : 'queue'; } catch { return 'queue'; } })(),
   ccRepFilter: '', // admin's rep picker on the Cold Calling board: '' = all reps, an email, or 'none'
   ccAllLeads: false, // manager toggle on the Cold Calling board: every lead in those client columns, not only cold-call ones
