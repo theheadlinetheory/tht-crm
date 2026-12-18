@@ -5,8 +5,10 @@
 // Sub-tabs:
 //   Call Queue   — which client to call now (ranked), my numbers today / this week against quota,
 //                  call-backs that are due. Where an SDR starts every day.
-//   Leaderboard  — every rep ranked this week (and last), plus each rep over past weeks as a line chart. SDRs see it
-//                  too: Aidan wants it to be a competition (2026-11-18).
+//   Leaderboard  — every rep ranked on meetings booked (yesterday / this week / last week / this month), plus each rep
+//                  over past weeks as a line chart. SDRs see it too: Aidan wants it to be a competition (2026-11-18).
+//                  Meetings booked is the only number reps see, admins are not ranked, and this week's standings sit
+//                  at the top of every sub-tab (Lars + Aidan, 2026-12-18). Rules: cc-leaderboard.js.
 //   Pipeline     — the Client Leads board again, cold-call cards only (an SDR never sees email leads;
 //                  a manager can switch to all leads). Same deals, not a copy: a card moved here is
 //                  moved on Client Leads too. Extra column: Callbacks (under contract / call me later).
@@ -42,26 +44,27 @@
 //   The same assignments can be changed per client from its row in Manager → Clients this week (the rep names under
 //   the client open a picker). Rules and the one save both views use: cold-call-assign.js + changeAssign().
 
-import { state } from './app.js?v=20261218092528';
-import { render } from './render.js?v=20261218092528';
-import { supabase } from './supabase-client.js?v=20261218092528';
-import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261218092528';
-import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261218092528';
-import { registerActions } from './delegate.js?v=20261218092528';
-import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261218092528';
-import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261218092528';
-import { sortClientRows, repQueue, savedRepOrder, moveName, sortByAllMeetings, nextMeetingsSort, pinInRepOrders } from './cold-call-order.js?v=20261218092528';
-import { normalizeAssignment, coversClient, repClientState, toggleChosenClient, toggleListValue, toChosenClients, switchMode, applyRepChange } from './cold-call-assign.js?v=20261218092528';
-import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261218092528';
-import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261218092528';
-import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261218092528';
-import { renderMyPay, resetMyPay } from './my-pay.js?v=20261218092528';
-import { renderAcquisitionTab, ensureAcqData, reloadAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261218092528';
-import { leadCardId, matchLeadCards } from './lead-card.js?v=20261218092528';
-import { renderCallbacks, openCallbackCount } from './cold-call-callbacks.js?v=20261218092528';
-import { renderCallingNow, renderCallingFor } from './calling-now.js?v=20261218092528';
-import { renderDialTimes } from './cc-dial-times.js?v=20261218092528';
-import { etDay } from './sdr-metrics.js?v=20261218092528';
+import { state } from './app.js?v=20261218093003';
+import { render } from './render.js?v=20261218093003';
+import { supabase } from './supabase-client.js?v=20261218093003';
+import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261218093003';
+import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261218093003';
+import { registerActions } from './delegate.js?v=20261218093003';
+import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261218093003';
+import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261218093003';
+import { sortClientRows, repQueue, savedRepOrder, moveName, sortByAllMeetings, nextMeetingsSort, pinInRepOrders } from './cold-call-order.js?v=20261218093003';
+import { normalizeAssignment, coversClient, repClientState, toggleChosenClient, toggleListValue, toChosenClients, switchMode, applyRepChange } from './cold-call-assign.js?v=20261218093003';
+import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261218093003';
+import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261218093003';
+import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261218093003';
+import { renderMyPay, resetMyPay } from './my-pay.js?v=20261218093003';
+import { renderAcquisitionTab, ensureAcqData, reloadAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261218093003';
+import { leadCardId, matchLeadCards } from './lead-card.js?v=20261218093003';
+import { boardPeriods, boardEmails, rankByBooked } from './cc-leaderboard.js?v=20261218093003';
+import { renderCallbacks, openCallbackCount } from './cold-call-callbacks.js?v=20261218093003';
+import { renderCallingNow, renderCallingFor } from './calling-now.js?v=20261218093003';
+import { renderDialTimes } from './cc-dial-times.js?v=20261218093003';
+import { etDay } from './sdr-metrics.js?v=20261218093003';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
 
@@ -627,7 +630,7 @@ export function renderColdCallingHeader() {
   const subCs = 'padding:6px 16px;font-size:12px;font-weight:600;font-family:var(--font);cursor:pointer;border:none;border-radius:6px;margin-right:4px';
   const last = cc.calls.map(r => r.called_at || '').sort().pop();
   const lastTxt = last ? new Date(last).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never';
-  return `${callingNowHtml()}<div style="padding:0 20px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+  return `${callingNowHtml()}${standingsStripHtml()}<div style="padding:0 20px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
     <div style="display:flex;gap:4px">
       ${SUBTABS.filter(t => (t.managerOnly ? !isSdr() : !t.sdrOnly || isSdr())).map(t => `<button data-action="ccSubTab" data-tab="${t.id}" style="${subCs};background:${sub === t.id ? 'var(--purple)' : '#f3f4f6'};color:${sub === t.id ? '#fff' : 'var(--text-muted)'}">${t.label}${t.id === 'callbacks' ? callbackBadge() : ''}</button>`).join('')}
     </div>
@@ -1040,9 +1043,12 @@ function trendPeriods() {
 }
 
 function repTrendsHtml() {
-  const m = TREND_METRICS.find(x => x.key === trend.metric) || TREND_METRICS[0];
+  const bookedOnly = !boardDetail();
+  const m = bookedOnly ? BOOKED_METRIC : TREND_METRICS.find(x => x.key === trend.metric) || TREND_METRICS[0];
   const periods = trendPeriods();
   if (!periods.length) return '<div style="font-size:12px;color:#94a3b8">No days in range.</div>';
+  // A rep's colour follows their place in the full caller list, so the admins are dropped after the colours are set.
+  const onBoard = new Set(boardEmails(callers(), state.assignableUsers));
   const everyone = callers();
   const sdrs = new Set((state.assignableUsers || []).filter(u => u.role === 'sdr').map(u => (u.email || '').toLowerCase()));
   const start = periods[0].from, end = periods[periods.length - 1].to;
@@ -1053,18 +1059,19 @@ function repTrendsHtml() {
     const mine = pool.filter(r => r.agent_email === email);
     const vals = periods.map(p => tally(mine, p.from, p.to)[m.key]);
     return { email, name: repName(email), short: repName(email).split(' ')[0], color: REP_COLORS[i] || '#94a3b8', vals, total: tally(mine, start, end)[m.key], dials: tally(mine, start, end).dials };
-  }).filter(r => r.dials > 0 || (!filtered && sdrs.has(r.email)));
+  }).filter(r => (r.dials > 0 || (!filtered && sdrs.has(r.email))) && (!bookedOnly || onBoard.has(r.email)));
   // With two or more reps, the team total is drawn too (dark, thicker): the trend for the trade or client as a whole.
+  // On the reps' booked-only view it is the total of the reps shown, so it never carries an admin's meetings.
+  const teamPool = bookedOnly ? pool.filter(r => onBoard.has(r.agent_email)) : pool;
   if (reps.length > 1) reps.push({ email: '', name: 'All reps', short: 'All', color: '#1e293b', team: true,
-    vals: periods.map(p => tally(pool, p.from, p.to)[m.key]), total: tally(pool, start, end)[m.key] });
+    vals: periods.map(p => tally(teamPool, p.from, p.to)[m.key]), total: tally(teamPool, start, end)[m.key] });
 
   const unit = trend.gran === 'week' ? 'week' : 'day';
   const quota = m.quota && !filtered ? +(m.quota(cc.quotas) * (trend.gran === 'week' ? 5 : 1)).toFixed(1) : null;
   const rangeTxt = `last ${trend.weeks} weeks (${shortDate(start)} – ${shortDate(today())})`;
   const chip = (key, val, label) => `<button data-action="ccTrend" data-key="${key}" data-val="${val}" style="padding:4px 11px;border:1px solid ${String(trend[key]) === String(val) ? '#1e1b4b' : 'var(--border)'};border-radius:999px;background:${String(trend[key]) === String(val) ? '#1e1b4b' : '#fff'};color:${String(trend[key]) === String(val) ? '#fff' : '#334155'};font-size:11px;font-weight:600;cursor:pointer">${label}</button>`;
   const controls = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
-    ${TREND_METRICS.map(x => chip('metric', x.key, x.label)).join('')}
-    <span style="width:1px;height:18px;background:#e2e8f0;margin:0 4px"></span>${chip('gran', 'week', 'Per week')}${chip('gran', 'day', 'Per day')}
+    ${bookedOnly ? '' : TREND_METRICS.map(x => chip('metric', x.key, x.label)).join('') + '<span style="width:1px;height:18px;background:#e2e8f0;margin:0 4px"></span>'}${chip('gran', 'week', 'Per week')}${chip('gran', 'day', 'Per day')}
     <span style="width:1px;height:18px;background:#e2e8f0;margin:0 4px"></span>${[4, 8, 12].map(n => chip('weeks', n, n + ' weeks')).join('')}
     <span style="width:1px;height:18px;background:#e2e8f0;margin:0 4px"></span>${chip('trade', '', 'All trades')}${TRADES.filter(t => cc.calls.some(r => tradeOf(r.client_name) === t)).map(t => chip('trade', t, t)).join('')}
     <select data-action="ccTrendClient" style="padding:4px 8px;font-size:11px;border:1px solid ${trend.client ? '#1e1b4b' : 'var(--border)'};border-radius:999px;font-weight:600;color:#334155">
@@ -1159,33 +1166,64 @@ window.ccTrendLeave = () => {
 };
 
 // ─── Leaderboard: everyone sees it, SDRs included (Aidan, 2026-11-18: "we want it to be a comp") ───
-// Ranked on the metric picked in the chart's buttons; ties go to whoever dialled more. Same tally() as everywhere else.
-function leaderboardHtml() {
-  const m = TREND_METRICS.find(x => x.key === trend.metric) || TREND_METRICS[0];
-  const wk = thisWeek(), lastWk = addDays(wk, -7);
-  const pool = cc.calls.filter(r => (!trend.trade || tradeOf(r.client_name) === trend.trade) && (!trend.client || r.client_name === trend.client));
+// Ranked on meetings booked, the only number a rep sees (Lars + Aidan, 2026-12-18: a rep who books on few dials must
+// not look like they are slacking, and nobody should pace themselves on someone else's dials). Admins are not ranked.
+// A manager can switch dials and connects on for the check-in call. Same tally() as everywhere else.
+const BOOKED_METRIC = TREND_METRICS.find(x => x.key === 'booked');
+const board = { period: 'week', detail: false };
+const boardDetail = () => !isSdr() && board.detail;
+const longDate = d => `${DOW[new Date(d + 'T12:00:00').getDay()]} ${shortDate(d)}`;
+const periodDates = p => p.from === p.to ? longDate(p.from) : `${longDate(p.from)} – ${longDate(p.to)}`;
+/** Every ranked rep with their numbers in each period, placed on meetings booked in the period picked. A rep with
+ *  no meeting in it has no place yet. */
+function boardRows(periods, pickKey, pool = cc.calls) {
   const sdrs = new Set((state.assignableUsers || []).filter(u => u.role === 'sdr').map(u => (u.email || '').toLowerCase()));
-  const rows = callers().map(email => {
+  const since = periods.map(p => p.from).sort()[0];
+  return rankByBooked(boardEmails(callers(), state.assignableUsers).map(email => {
     const mine = pool.filter(r => r.agent_email === email);
-    return { email, name: repName(email), now: tally(mine, wk), last: tally(mine, lastWk, addDays(wk, -1)) };
-  }).filter(r => r.now.dials || r.last.dials || sdrs.has(r.email))
-    .sort((a, b) => b.now[m.key] - a.now[m.key] || b.now.dials - a.now.dials || a.name.localeCompare(b.name));
+    const by = Object.fromEntries(periods.map(p => [p.key, tally(mine, p.from, p.to)]));
+    return { email, name: repName(email), by, booked: by[pickKey].booked, active: sdrs.has(email) || mine.some(r => r.call_date >= since) };
+  }).filter(r => r.active));
+}
+const medal = place => ['🥇', '🥈', '🥉'][place - 1] || `<span style="color:#94a3b8;font-weight:700">${place}</span>`;
+
+/** This week's standings, on top of every Cold Calling sub-tab for every role. Click it for the full board. */
+function standingsStripHtml() {
+  if (!cc.loaded || cc.error) return '';
+  const rows = boardRows(boardPeriods(today()), 'week');
+  if (!rows.length) return '';
   const me = myEmail();
-  const medal = i => ['🥇', '🥈', '🥉'][i] || `<span style="color:#94a3b8;font-weight:700">${i + 1}</span>`;
+  return `<div data-action="ccSubTab" data-tab="leaderboard" style="margin:0 20px 8px;padding:7px 14px;display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;background:#1e1b4b;border-radius:10px;cursor:pointer">
+    <span style="font-size:11px;font-weight:800;letter-spacing:.06em;color:#c4b5fd;text-transform:uppercase;white-space:nowrap">Meetings booked this week</span>
+    ${rows.map(r => `<span style="display:inline-flex;align-items:center;gap:5px;font-size:13px;white-space:nowrap;color:#fff;${r.email === me ? 'background:rgba(255,255,255,.16);border-radius:999px;padding:1px 9px' : ''}">
+      <span style="font-size:14px">${r.booked ? medal(r.place) : ''}</span><span style="font-weight:600">${esc(r.name.split(' ')[0])}</span><b style="font-size:15px;font-variant-numeric:tabular-nums">${r.booked}</b></span>`).join('')}
+  </div>`;
+}
+
+function leaderboardHtml() {
+  const periods = boardPeriods(today());
+  const pick = periods.find(p => p.key === board.period) || periods[1];
+  const detail = boardDetail();
+  const pool = cc.calls.filter(r => (!trend.trade || tradeOf(r.client_name) === trend.trade) && (!trend.client || r.client_name === trend.client));
+  const rows = boardRows(periods, pick.key, pool);
+  const me = myEmail();
   const scope = trend.client ? ' · ' + esc(trend.client) : trend.trade ? ' · ' + esc(trend.trade) + ' clients' : '';
-  const num = (v, period) => `<td style="${td};text-align:right;font-variant-numeric:tabular-nums;font-weight:700" title="${period}">${v == null ? '—' : v}</td>`;
-  const board = rows.length ? `<table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--border);border-radius:8px"><thead>
-      <tr><th style="${th}"></th><th style="${th}"></th><th style="${th};text-align:center;border-left:1px solid #e2e8f0" colspan="4">This week so far (Mon ${esc(shortDate(wk))} – today)</th><th style="${th};text-align:center;border-left:1px solid #e2e8f0" colspan="3">Last week (${esc(shortDate(lastWk))} – ${esc(shortDate(addDays(wk, -1)))})</th></tr>
-      <tr><th style="${th}">#</th><th style="${th}">Rep</th><th style="${th};text-align:right;border-left:1px solid #e2e8f0">Dials</th><th style="${th};text-align:right">Connects</th><th style="${th};text-align:right">Booked</th><th style="${th};text-align:right">No-shows</th>
-        <th style="${th};text-align:right;border-left:1px solid #e2e8f0">Dials</th><th style="${th};text-align:right">Connects</th><th style="${th};text-align:right">Booked</th></tr></thead><tbody>
-      ${rows.map((r, i) => `<tr style="${r.email === me ? 'background:#f5f3ff' : ''}"><td style="${td};font-size:16px;width:34px;text-align:center">${medal(i)}</td>
+  const chip = (on, attrs, label) => `<button ${attrs} style="padding:4px 11px;border:1px solid ${on ? '#1e1b4b' : 'var(--border)'};border-radius:999px;background:${on ? '#1e1b4b' : '#fff'};color:${on ? '#fff' : '#334155'};font-size:11px;font-weight:600;cursor:pointer">${label}</button>`;
+  const controls = `<div style="display:flex;gap:6px;align-items:center">${periods.map(p => chip(p.key === pick.key, `data-action="ccBoardPeriod" data-val="${p.key}"`, p.label)).join('')}
+    ${isSdr() ? '' : '<span style="width:1px;height:18px;background:#e2e8f0;margin:0 4px"></span>' + chip(detail, 'data-action="ccBoardDetail"', 'Dials + connects')}</div>`;
+  const edge = ';border-left:1px solid #e2e8f0';
+  const cell = (v, p, what, on) => `<td style="${td};text-align:right;font-variant-numeric:tabular-nums;font-weight:${on ? 800 : 600};font-size:${on ? 16 : 13}px;color:${on ? '#1e1b4b' : v ? '#334155' : '#cbd5e1'}${on ? ';background:#f5f3ff' : ''}" title="${esc(what)}, ${esc(p.label.toLowerCase())} (${esc(periodDates(p))})">${v}</td>`;
+  const table = rows.length ? `<table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--border);border-radius:8px"><thead>
+      <tr><th style="${th}"></th><th style="${th}"></th>${detail ? `<th style="${th};text-align:center${edge}" colspan="2">${esc(pick.label)}</th>` : ''}<th style="${th};text-align:center${edge}" colspan="${periods.length}">Meetings booked</th></tr>
+      <tr><th style="${th}">#</th><th style="${th}">Rep</th>${detail ? `<th style="${th};text-align:right${edge}">Dials</th><th style="${th};text-align:right">Connects</th>` : ''}
+        ${periods.map((p, i) => `<th style="${th};text-align:right${i ? '' : edge}${p.key === pick.key ? ';color:#1e1b4b' : ''}" title="${esc(periodDates(p))}">${esc(p.label)}<div style="font-weight:500;color:#94a3b8;white-space:nowrap">${esc(p.from === p.to ? longDate(p.from) : shortDate(p.from) + ' – ' + shortDate(p.to))}</div></th>`).join('')}</tr></thead><tbody>
+      ${rows.map(r => `<tr><td style="${td};font-size:16px;width:34px;text-align:center">${r.booked ? medal(r.place) : '<span style="color:#cbd5e1">–</span>'}</td>
         <td style="${td}"><b>${esc(r.name)}</b>${r.email === me ? ' <span style="font-size:10px;color:var(--purple);font-weight:700">YOU</span>' : ''}</td>
-        ${num(r.now.dials, 'Dials this week so far')}${num(r.now.connections, 'Connects this week so far')}${num(r.now.booked, 'Booked this week so far')}${num(r.now.noShow, 'No-shows on meetings booked this week')}
-        ${num(r.last.dials, 'Dials last week')}${num(r.last.connections, 'Connects last week')}${num(r.last.booked, 'Booked last week')}</tr>`).join('')}</tbody></table>
-      <div style="font-size:11px;color:#94a3b8;margin-top:6px">Ranked on <b>${esc(m.label.toLowerCase())} this week so far</b>${scope}; a tie goes to whoever dialled more. Pick another metric, trade or client in the chart below and the ranking follows. The week resets every Monday.</div>`
-    : '<div style="font-size:12px;color:#94a3b8">No dials yet this week or last.</div>';
-  return section(`Leaderboard: ${esc(m.label)}${scope}`, board)
-    + section('Each rep over past weeks', repTrendsHtml(), `<span style="font-size:11px;color:#94a3b8">pick a metric · hover for each ${trend.gran === 'week' ? 'week' : 'day'}</span>`);
+        ${detail ? cell(r.by[pick.key].dials, pick, 'Dials') + cell(r.by[pick.key].connections, pick, 'Connects') : ''}
+        ${periods.map(p => cell(r.by[p.key].booked, p, 'Meetings booked', p.key === pick.key)).join('')}</tr>`).join('')}</tbody></table>`
+    : '<div style="font-size:12px;color:#94a3b8">Nobody on the board yet.</div>';
+  return section(`Leaderboard: meetings booked ${esc(pick.label.toLowerCase())}${scope}`, table, controls)
+    + section(detail ? 'Each rep over past weeks' : 'Meetings booked, each rep over past weeks', repTrendsHtml());
 }
 
 // ─── Manager: how work is split between SDRs ───
@@ -1572,7 +1610,7 @@ function passedHtml() {
 async function bringBack(id) {
   const r = Array.isArray(cc.passed) && cc.passed.find(x => x.id === id);
   if (!r) return;
-  const { bringBackDeal } = await import('./passed-off.js?v=20261218092528');
+  const { bringBackDeal } = await import('./passed-off.js?v=20261218093003');
   if (!(await bringBackDeal({ ...r, coldCall: true }))) return;
   cc.passed = cc.passed.filter(x => x.id !== id);
   cc.tracker = null;
@@ -1610,7 +1648,7 @@ async function removeBooking(dealId) {
   if (error) { alert('Could not update the meeting count, nothing was removed: ' + error.message); return; }
   for (const r of cc.calls || []) if (r.deal_id === dealId) r.not_counted = 'Removed: ' + reason;
   const [{ sbCreateInteraction }, { deleteDeal }] = await Promise.all([
-    import('./api.js?v=20261218092528'), import('./deals.js?v=20261218092528')]);
+    import('./api.js?v=20261218093003'), import('./deals.js?v=20261218093003')]);
   try { await sbCreateInteraction({ deal_id: dealId, type: 'Note', content: `Removed — cold-call appointment: ${reason} · ${(rows || []).length} dial(s) no longer counted · marked in the CRM` }); }
   catch (e) { console.warn('[removeBooking] note not saved', e && e.message); }
   await deleteDeal(dealId, 'Removed — ' + reason);
@@ -1650,11 +1688,13 @@ registerActions({
     if (el.dataset.tab === 'mypay') resetMyPay();
     render();
   },
+  ccBoardPeriod(el) { if (boardPeriods(today()).some(p => p.key === el.dataset.val)) board.period = el.dataset.val; render(); },
+  ccBoardDetail() { if (!isSdr()) board.detail = !board.detail; render(); },
   ccTrendClient(el, e) { if (e.type !== 'change') return; trend.client = el.value; render(); },
   ccToggleAllLeads() { state.ccAllLeads = !state.ccAllLeads; render(); },
   ccTrend(el) {
     const { key, val } = el.dataset;
-    if (key === 'metric' && TREND_METRICS.some(m => m.key === val)) trend.metric = val;
+    if (key === 'metric' && !isSdr() && TREND_METRICS.some(m => m.key === val)) trend.metric = val;
     if (key === 'gran' && (val === 'week' || val === 'day')) trend.gran = val;
     if (key === 'weeks' && [4, 8, 12].includes(Number(val))) trend.weeks = Number(val);
     if (key === 'trade' && (val === '' || TRADES.includes(val))) { trend.trade = val; trend.client = ''; }
@@ -1688,7 +1728,7 @@ registerActions({
   async ccSync() {
     cc.syncing = true; cc.syncNote = ''; cc.syncFailed = false; render();
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218092528');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218093003');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', {});
       // One sync at a time (audit A3 #4, 2026-11-13): a Refresh during the 2-minute cron's run is skipped.
       if (out.skipped) {
@@ -1699,7 +1739,7 @@ registerActions({
       }
       await Promise.all([loadAll(), reloadAcqData()]); // client calls + the Acquisition tab's own data
       // The cards too: the sync can create one ("1 new card") that this tab otherwise saw only at the next 2-minute sync.
-      const { initialSync } = await import('./api.js?v=20261218092528');
+      const { initialSync } = await import('./api.js?v=20261218093003');
       await initialSync(false);
     } catch (e) {
       cc.syncNote = 'Refresh failed: ' + e.message; cc.syncFailed = true;
@@ -1710,7 +1750,7 @@ registerActions({
   ccOpenDeal(el) {
     const id = el.dataset.id;
     if (!state.deals.some(d => String(d.id) === String(id))) { alert('That card is no longer on the board (delivered or archived).'); return; }
-    import('./deal-modal.js?v=20261218092528').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261218093003').then(m => m.openDeal(id));
   },
   ccTrackerScope(el) { cc.trackerScope = el.dataset.scope; render(); },
   ccQueueAs(el, e) { if (e.type !== 'change') return; cc.queueAs = el.value; render(); },
@@ -1736,7 +1776,7 @@ registerActions({
     const clients = coldCallClients().filter(c => covers(assignmentFor(email), c)).map(c => c.name);
     const say = t => { cc.jcAssign[email] = t; render(); };
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218092528');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218093003');
       say('Checking JustCall…');
       const plan = await invokeEdgeFunctionAsUser('justcall-assign', { email, clients, dry_run: true });
       if (plan.error) throw new Error(plan.error);
@@ -1757,7 +1797,7 @@ registerActions({
     const say = t => { cc.jcAssign['hide:' + name] = t; render(); };
     delete cc.jcHide[name];
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218092528');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218093003');
       say('Checking JustCall…');
       const plan = await invokeEdgeFunctionAsUser('justcall-assign', { email, clients: [name], dry_run: true });
       if (plan.error) throw new Error(plan.error);
@@ -1782,7 +1822,7 @@ registerActions({
     if (!ids.length) return;
     delete cc.jcHide[name];
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218092528');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218093003');
       say('Moving…');
       const out = await invokeEdgeFunctionAsUser('justcall-assign', { email: h.email, clients: [name], campaign_ids: ids });
       if (out.error) throw new Error(out.error);
@@ -1929,7 +1969,7 @@ registerActions({
   async ccTranscribe(el) {
     el.disabled = true; el.textContent = 'Transcribing…';
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218092528');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218093003');
       // A call from the card's Call button (deal_calls) has its own transcriber; Sales Dialer calls use cold-call-sync.
       const out = el.dataset.src === 'jc'
         ? await invokeEdgeFunctionAsUser('deal-call-transcribe', { call_id: Number(el.dataset.id) })
