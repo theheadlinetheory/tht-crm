@@ -2,15 +2,15 @@
 // PASSOFF — Passoff instructions generator + transcript polling
 // ═══════════════════════════════════════════════════════════
 
-import { state, pendingWrites } from './app.js?v=20261218062323';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261218062323';
-import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261218062323';
-import { refreshModal } from './render.js?v=20261218062323';
-import { isAdmin, isEmployee } from './auth.js?v=20261218062323';
-import { renderCallPoints } from './call-points.js?v=20261218062323';
-import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261218062323'; // brief 7 B
-import { chooseCalls, callsBody, rememberCalls, renderCallsUsed } from './passoff-calls.js?v=20261218062323'; // several conversations, 2026-12-16
-import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS, bookingPhrases, fillAppointmentTime } from './passoff-core.js?v=20261218062323';
+import { state, pendingWrites } from './app.js?v=20261218085813';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261218085813';
+import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261218085813';
+import { refreshModal } from './render.js?v=20261218085813';
+import { isAdmin, isEmployee } from './auth.js?v=20261218085813';
+import { renderCallPoints } from './call-points.js?v=20261218085813';
+import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261218085813'; // brief 7 B
+import { chooseCalls, callsBody, rememberCalls, renderCallsUsed } from './passoff-calls.js?v=20261218085813'; // several conversations, 2026-12-16
+import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS, bookingPhrases, fillAppointmentTime } from './passoff-core.js?v=20261218085813';
 
 // passoffInFlight (passoff-core.js): what is running per deal + action (generate / revise / send /
 // gmail-draft). Renders draw the buttons from it, so a re-render mid-request can no longer bring them
