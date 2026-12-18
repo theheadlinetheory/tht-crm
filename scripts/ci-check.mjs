@@ -57,6 +57,7 @@ const REQUIRED_FEATURES = [
   { file: 'cc-dial-hours.js', needle: 'export function hourTable(', feature: 'Cold Calling Manager: hour-of-day math (tested)' },
   { file: 'cc-meetings.js', needle: 'export function linkMeetings(', feature: 'Cold Calling: one meeting rule for every number (Lead Tracker, not Called Back; tested)' },
   { file: 'cold-calling-tab.js', needle: 'const linked = linkMeetings({', feature: 'Cold Calling: meetings linked from the Lead Tracker on every load' },
+  { file: 'cold-calling-tab.js', needle: 'const planning = () =>', feature: 'Cold Calling: next week\'s SDR assignments planned apart from this week\'s' },
   { file: 'cc-leaderboard.js', needle: 'export function rankByBooked(', feature: 'Cold Calling Leaderboard: meetings-booked ranking, admins off the board (tested)' },
   { file: 'cold-calling-tab.js', needle: '${callingNowHtml()}${standingsStripHtml()}', feature: 'Cold Calling: this week\'s standings on top of every sub-tab' },
   // Client call card, Properties tab: three resizable columns incl. the approved-vendor list (Aidan, 2026-12-07)

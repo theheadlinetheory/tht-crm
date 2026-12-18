@@ -13,15 +13,15 @@
 // months are the same day rows grouped in the browser (funnel-trend-group.js,
 // tested). The offer and channel chips on the Funnel tab apply here too.
 
-import { esc } from './utils.js?v=20261218103553';
-import { state } from './app.js?v=20261218103553';
-import { multiFilterDropdown } from './html-helpers.js?v=20261218103553';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261218103553';
-import { todayYmdLA, addDays, rangeLabel, rangeDays } from './funnel-period.js?v=20261218103553';
-import { rangeCalendar } from './range-calendar.js?v=20261218103553';
-import { groupDays, avgComplete, dowOf, shortDay } from './funnel-trend-group.js?v=20261218103553';
-import { authedFetch } from './edge-auth.js?v=20261218103553';
-import { CHANNEL_SERIES, channelDayRows, channelShares, donutHtml } from './funnel-channel-mix.js?v=20261218103553'; // session token, not the anon key (A2#2, S1, 2026-11-13)
+import { esc } from './utils.js?v=20261218105952';
+import { state } from './app.js?v=20261218105952';
+import { multiFilterDropdown } from './html-helpers.js?v=20261218105952';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261218105952';
+import { todayYmdLA, addDays, rangeLabel, rangeDays } from './funnel-period.js?v=20261218105952';
+import { rangeCalendar } from './range-calendar.js?v=20261218105952';
+import { groupDays, avgComplete, dowOf, shortDay } from './funnel-trend-group.js?v=20261218105952';
+import { authedFetch } from './edge-auth.js?v=20261218105952';
+import { CHANNEL_SERIES, channelDayRows, channelShares, donutHtml } from './funnel-channel-mix.js?v=20261218105952'; // session token, not the anon key (A2#2, S1, 2026-11-13)
 
 // The stages, in funnel order, each with its own colour for good (a stage keeps its colour whatever else is picked —
 // palette validated with the dataviz checks, 2026-11-10). `hint` is the counting rule in one line.
@@ -104,7 +104,7 @@ function fetchDaily(offer, channel, rerender, niche) {
 /** Forget every cached answer (the Refresh button). */
 export function clearFunnelDaily() { for (const k of Object.keys(_cache)) delete _cache[k]; }
 
-const rerenderNow = () => import('./render.js?v=20261218103553').then(m => m.render());
+const rerenderNow = () => import('./render.js?v=20261218105952').then(m => m.render());
 const saveDates = (r) => { _from = r.from; _to = r.to; lsSet(FROM_KEY, _from); lsSet(TO_KEY, _to); };
 window.setFunnelDailyRange = (key) => { _cal.open = false; _range = key; lsSet(RANGE_KEY, key); rerenderNow(); };
 // The calendar on the Pick dates chip: the same one as the period bar — first click the start day, second the end.
