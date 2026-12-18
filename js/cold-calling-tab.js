@@ -29,8 +29,8 @@
 // A meeting = a cold-call Lead Tracker row that is not "Called Back" and was not removed: one rule for every number
 // on this tab (leaderboard, Manager, Call Queue, My bookings), the same rows the invoice and My Pay count
 // (Lars, 2026-12-18; rule and tests in cc-meetings.js). It belongs to the tracker row's setter, client and day.
-// A JustCall "Appointment Booked" click that never became a tracker row is not a meeting. Only if the tracker cannot
-// be read does the tab fall back to the dials. Dials count on the day they were made.
+// A JustCall "Appointment Booked" click that never became a tracker row is not a meeting. There is no fallback to the
+// dials: if the tracker read fails the tab shows the error. Dials count on the day they were made.
 //
 // Rules from the 2026-10-27/28 calls (Aidan, Ioannis, Tim):
 //   connection = someone picked up: every dial except no answer, voicemail, bad number and desk DQ.
@@ -46,29 +46,29 @@
 //   The same assignments can be changed per client from its row in Manager → Clients this week (the rep names under
 //   the client open a picker). Rules and the one save both views use: cold-call-assign.js + changeAssign().
 
-import { state } from './app.js?v=20261218094903';
-import { render } from './render.js?v=20261218094903';
-import { supabase } from './supabase-client.js?v=20261218094903';
-import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261218094903';
-import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261218094903';
-import { registerActions } from './delegate.js?v=20261218094903';
-import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261218094903';
-import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261218094903';
-import { sortClientRows, repQueue, savedRepOrder, moveName, sortByAllMeetings, nextMeetingsSort, pinInRepOrders } from './cold-call-order.js?v=20261218094903';
-import { normalizeAssignment, coversClient, repClientState, toggleChosenClient, toggleListValue, toChosenClients, switchMode, applyRepChange } from './cold-call-assign.js?v=20261218094903';
-import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261218094903';
-import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261218094903';
-import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261218094903';
-import { renderMyPay, resetMyPay } from './my-pay.js?v=20261218094903';
-import { renderAcquisitionTab, ensureAcqData, reloadAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261218094903';
-import { leadCardId, matchLeadCards } from './lead-card.js?v=20261218094903';
-import { linkMeetings } from './cc-meetings.js?v=20261218094903';
-import { setterForEmail } from './sdr-money.js?v=20261218094903';
-import { boardPeriods, boardEmails, rankByBooked } from './cc-leaderboard.js?v=20261218094903';
-import { renderCallbacks, openCallbackCount } from './cold-call-callbacks.js?v=20261218094903';
-import { renderCallingNow, renderCallingFor } from './calling-now.js?v=20261218094903';
-import { renderDialTimes } from './cc-dial-times.js?v=20261218094903';
-import { etDay } from './sdr-metrics.js?v=20261218094903';
+import { state } from './app.js?v=20261218095759';
+import { render } from './render.js?v=20261218095759';
+import { supabase } from './supabase-client.js?v=20261218095759';
+import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261218095759';
+import { currentUser, isSdr, isAdmin, isEmployee, loadAssignableUsers } from './auth.js?v=20261218095759';
+import { registerActions } from './delegate.js?v=20261218095759';
+import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261218095759';
+import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261218095759';
+import { sortClientRows, repQueue, savedRepOrder, moveName, sortByAllMeetings, nextMeetingsSort, pinInRepOrders } from './cold-call-order.js?v=20261218095759';
+import { normalizeAssignment, coversClient, repClientState, toggleChosenClient, toggleListValue, toChosenClients, switchMode, applyRepChange } from './cold-call-assign.js?v=20261218095759';
+import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261218095759';
+import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261218095759';
+import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261218095759';
+import { renderMyPay, resetMyPay } from './my-pay.js?v=20261218095759';
+import { renderAcquisitionTab, ensureAcqData, reloadAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261218095759';
+import { leadCardId, matchLeadCards } from './lead-card.js?v=20261218095759';
+import { linkMeetings } from './cc-meetings.js?v=20261218095759';
+import { setterForEmail } from './sdr-money.js?v=20261218095759';
+import { boardPeriods, boardEmails, rankByBooked } from './cc-leaderboard.js?v=20261218095759';
+import { renderCallbacks, openCallbackCount } from './cold-call-callbacks.js?v=20261218095759';
+import { renderCallingNow, renderCallingFor } from './calling-now.js?v=20261218095759';
+import { renderDialTimes } from './cc-dial-times.js?v=20261218095759';
+import { etDay } from './sdr-metrics.js?v=20261218095759';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
 
@@ -143,18 +143,16 @@ const OUTCOME_LABEL = {
 // A dial's industry as the fulfillment dashboard names it (the lead list its phone came from, stamped by
 // cold-call-sync); a phone in no fulfillment list falls back to the JustCall list's own segment name.
 // r._mtgDay is set by linkMeetings() on the one row that carries each Lead Tracker meeting.
-const isMeeting = r => cc.ltMeetings ? r._mtgDay != null : !r.not_counted && (r.outcome === 'booked' || !!r.booked_on);
-const meetingDate = r => r._mtgDay || r.booked_on || r.call_date;
+const isMeeting = r => r._mtgDay != null;
+const meetingDate = r => r._mtgDay;
 // A Lead Tracker row's day: date_added ('M/D/YY' text), else the day the row was created.
 const trackerDay = r => {
   const p = String(r.date_added || '').trim().split('/');
   if (p.length === 3 && p.every(x => /^\d+$/.test(x))) return `${+p[2] < 100 ? 2000 + +p[2] : +p[2]}-${p[0].padStart(2, '0')}-${p[1].padStart(2, '0')}`;
   return String(r.created_at || '').slice(0, 10);
 };
-/** A client's cold-call meetings on the Lead Tracker since a day. Falls back to booked dials only if the tracker could not be read. */
-const trackerMeetings = (name, from) => cc.ltMeetings
-  ? cc.ltMeetings.filter(r => r.client === name && r.day >= from).length
-  : cc.calls.filter(r => r.client_name === name && isMeeting(r) && meetingDate(r) >= from).length;
+/** A client's cold-call meetings on the Lead Tracker since a day. */
+const trackerMeetings = (name, from) => cc.ltMeetings.filter(r => r.client === name && r.day >= from).length;
 const industryOf = r => r.fulfillment_industry || r.industry || 'Unclassified';
 const DEFAULT_QUOTAS = { dialsPerDay: 100, connectionsPerDay: 30, bookedPerWeek: 10, showRate: 80, capPerClient: 2 };
 const SUBTABS = [
@@ -196,7 +194,7 @@ const cc = {
   queueAs: '',               // manager only: whose Call Queue to show ('' = my own)
   syncing: false, syncNote: '',
   tracker: null, trackerLoading: false,
-  ltMeetings: null,          // the meetings: live cold-call Lead Tracker rows ({client, day, email, deal_id}), from linkMeetings(); null = tracker unreadable
+  ltMeetings: [],            // the meetings: live cold-call Lead Tracker rows ({client, day, email, deal_id}), from linkMeetings()
   trackerScope: 'all', trackerClient: '', trackerSearch: '',
   passed: null, passedLoading: false, passedSearch: '', passedShowRemoved: false,
   manualDeal: '',            // lead-card cache key for the call history section
@@ -235,8 +233,8 @@ async function loadAll() {
     // "Appointment Booked" click that never became a tracker row is not a meeting.
     const lt = await supabase.from('lead_tracker').select('id,deal_id,client_name,lead_name,setter,callback_status,date_added,created_at').eq('lead_source', 'cold_call').gte('created_at', since + 'T00:00:00Z').limit(5000);
     if (!(state.assignableUsers || []).length) await loadAssignableUsers().catch(() => null);
-    if (lt.error) { cc.calls = rows; cc.ltMeetings = null; }
-    else {
+    if (lt.error) throw lt.error; // no meetings without the tracker: show the error, never count dials instead
+    {
       // Setter name → login: the first login that maps to it, skipping the retired shared seat.
       const logins = [...new Set([...(state.assignableUsers || []).map(u => (u.email || '').toLowerCase()), ...rows.map(r => r.agent_email)])].filter(e => e && !NOT_A_DIALER.has(e));
       const linked = linkMeetings({ tracker: (lt.data || []).map(r => ({ ...r, day: trackerDay(r) })), calls: rows, emailForSetter: s => logins.find(e => setterForEmail(e) === s) || '' });
@@ -1625,7 +1623,7 @@ function passedHtml() {
 async function bringBack(id) {
   const r = Array.isArray(cc.passed) && cc.passed.find(x => x.id === id);
   if (!r) return;
-  const { bringBackDeal } = await import('./passed-off.js?v=20261218094903');
+  const { bringBackDeal } = await import('./passed-off.js?v=20261218095759');
   if (!(await bringBackDeal({ ...r, coldCall: true }))) return;
   cc.passed = cc.passed.filter(x => x.id !== id);
   cc.tracker = null;
@@ -1663,9 +1661,9 @@ async function removeBooking(dealId) {
   if (error) { alert('Could not update the meeting count, nothing was removed: ' + error.message); return; }
   for (const r of cc.calls || []) if (r.deal_id === dealId) { r.not_counted = 'Removed: ' + reason; r._mtgDay = null; }
   cc.calls = (cc.calls || []).filter(r => !(r._tracker && r.deal_id === dealId));
-  if (cc.ltMeetings) cc.ltMeetings = cc.ltMeetings.filter(m => m.deal_id !== dealId);
+  cc.ltMeetings = cc.ltMeetings.filter(m => m.deal_id !== dealId);
   const [{ sbCreateInteraction }, { deleteDeal }] = await Promise.all([
-    import('./api.js?v=20261218094903'), import('./deals.js?v=20261218094903')]);
+    import('./api.js?v=20261218095759'), import('./deals.js?v=20261218095759')]);
   try { await sbCreateInteraction({ deal_id: dealId, type: 'Note', content: `Removed — cold-call appointment: ${reason} · ${(rows || []).length} dial(s) no longer counted · marked in the CRM` }); }
   catch (e) { console.warn('[removeBooking] note not saved', e && e.message); }
   await deleteDeal(dealId, 'Removed — ' + reason);
@@ -1745,7 +1743,7 @@ registerActions({
   async ccSync() {
     cc.syncing = true; cc.syncNote = ''; cc.syncFailed = false; render();
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218094903');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218095759');
       const out = await invokeEdgeFunctionAsUser('cold-call-sync', {});
       // One sync at a time (audit A3 #4, 2026-11-13): a Refresh during the 2-minute cron's run is skipped.
       if (out.skipped) {
@@ -1756,7 +1754,7 @@ registerActions({
       }
       await Promise.all([loadAll(), reloadAcqData()]); // client calls + the Acquisition tab's own data
       // The cards too: the sync can create one ("1 new card") that this tab otherwise saw only at the next 2-minute sync.
-      const { initialSync } = await import('./api.js?v=20261218094903');
+      const { initialSync } = await import('./api.js?v=20261218095759');
       await initialSync(false);
     } catch (e) {
       cc.syncNote = 'Refresh failed: ' + e.message; cc.syncFailed = true;
@@ -1767,7 +1765,7 @@ registerActions({
   ccOpenDeal(el) {
     const id = el.dataset.id;
     if (!state.deals.some(d => String(d.id) === String(id))) { alert('That card is no longer on the board (delivered or archived).'); return; }
-    import('./deal-modal.js?v=20261218094903').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261218095759').then(m => m.openDeal(id));
   },
   ccTrackerScope(el) { cc.trackerScope = el.dataset.scope; render(); },
   ccQueueAs(el, e) { if (e.type !== 'change') return; cc.queueAs = el.value; render(); },
@@ -1793,7 +1791,7 @@ registerActions({
     const clients = coldCallClients().filter(c => covers(assignmentFor(email), c)).map(c => c.name);
     const say = t => { cc.jcAssign[email] = t; render(); };
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218094903');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218095759');
       say('Checking JustCall…');
       const plan = await invokeEdgeFunctionAsUser('justcall-assign', { email, clients, dry_run: true });
       if (plan.error) throw new Error(plan.error);
@@ -1814,7 +1812,7 @@ registerActions({
     const say = t => { cc.jcAssign['hide:' + name] = t; render(); };
     delete cc.jcHide[name];
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218094903');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218095759');
       say('Checking JustCall…');
       const plan = await invokeEdgeFunctionAsUser('justcall-assign', { email, clients: [name], dry_run: true });
       if (plan.error) throw new Error(plan.error);
@@ -1839,7 +1837,7 @@ registerActions({
     if (!ids.length) return;
     delete cc.jcHide[name];
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218094903');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218095759');
       say('Moving…');
       const out = await invokeEdgeFunctionAsUser('justcall-assign', { email: h.email, clients: [name], campaign_ids: ids });
       if (out.error) throw new Error(out.error);
@@ -1990,7 +1988,7 @@ registerActions({
   async ccTranscribe(el) {
     el.disabled = true; el.textContent = 'Transcribing…';
     try {
-      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218094903');
+      const { invokeEdgeFunctionAsUser } = await import('./edge-auth.js?v=20261218095759');
       // A call from the card's Call button (deal_calls) has its own transcriber; Sales Dialer calls use cold-call-sync.
       const out = el.dataset.src === 'jc'
         ? await invokeEdgeFunctionAsUser('deal-call-transcribe', { call_id: Number(el.dataset.id) })
