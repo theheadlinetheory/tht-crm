@@ -1,15 +1,24 @@
 // ═══════════════════════════════════════════════════════════
 // DEMO TRACKER — SDR commission tracking for acquisition calls
 // ═══════════════════════════════════════════════════════════
-import { state, pendingWrites, pendingDealFields } from './app.js?v=20261218102114';
-import { sbCreateDemoEntry, sbUpdateDemoEntry, sbDeleteDemoEntry, sbUpdateDeal, camelToSnake, normalizeRow, showToast } from './api.js?v=20261218102114';
-import { render, refreshModal } from './render.js?v=20261218102114';
-import { isAdmin, isEmployee } from './auth.js?v=20261218102114';
-import { markDemo } from './disco-outcome.js?v=20261218102114';
-import { esc, str, svgIcon } from './utils.js?v=20261218102114';
+import { state, pendingWrites, pendingDealFields } from './app.js?v=20261218102715';
+import { sbCreateDemoEntry, sbUpdateDemoEntry, sbDeleteDemoEntry, sbUpdateDeal, camelToSnake, normalizeRow, showToast } from './api.js?v=20261218102715';
+import { render, refreshModal } from './render.js?v=20261218102715';
+import { isAdmin, isEmployee } from './auth.js?v=20261218102715';
+import { markDemo } from './disco-outcome.js?v=20261218102715';
+import { esc, str, svgIcon } from './utils.js?v=20261218102715';
 
-const DEMO_BASE_PAYOUT = 100;
-const DEMO_CLOSE_BONUS = 50;
+// Comp change agreed with Ioannis on the Dec 8 2026 call: a qualified show
+// pays $200 flat and the close bonus ends. Demos held before that keep the old
+// $100 + $50-on-close terms. Mirrored in tht-payroll ledger-sync.
+const NEW_DEMO_TERMS_FROM = '2026-12-08';
+const DEMO_SHOW_PAYOUT = 200;
+const LEGACY_DEMO_SHOW_PAYOUT = 100;
+const LEGACY_DEMO_CLOSE_BONUS = 50;
+// A demo with no call date yet is a new booking, so it is on the new terms.
+const onNewTerms = callDate => !str(callDate) || str(callDate) >= NEW_DEMO_TERMS_FROM;
+const showPayout = callDate => onNewTerms(callDate) ? DEMO_SHOW_PAYOUT : LEGACY_DEMO_SHOW_PAYOUT;
+const closeBonus = callDate => onNewTerms(callDate) ? 0 : LEGACY_DEMO_CLOSE_BONUS;
 
 const SHOW_OPTIONS = ['Showed', 'No-Show'];
 
@@ -45,16 +54,16 @@ const COLUMNS = [
 // change rather than a rewrite of the payout rules.
 const PAID_REPS = ['Ioannis'];
 
-function calcPayout(showStatus, outcome, bookedBy) {
+function calcPayout(showStatus, outcome, bookedBy, callDate) {
   if (!PAID_REPS.includes(str(bookedBy))) return 0;
   if (showStatus !== 'Showed') return 0;
   if (!outcome || outcome === 'Not Qualified') return 0;
-  if (outcome === 'Qualified — Closed Won') return DEMO_BASE_PAYOUT + DEMO_CLOSE_BONUS;
+  if (outcome === 'Qualified — Closed Won') return showPayout(callDate) + closeBonus(callDate);
   // A postponed demo still pays the base — the booking was qualified, which is
   // what the base rewards. Spelled out rather than left to the 'Qualified'
   // prefix so a future outcome cannot inherit a payout by accident.
-  if (outcome === OUTCOME_NOT_NOW) return DEMO_BASE_PAYOUT;
-  if (outcome.startsWith('Qualified')) return DEMO_BASE_PAYOUT;
+  if (outcome === OUTCOME_NOT_NOW) return showPayout(callDate);
+  if (outcome.startsWith('Qualified')) return showPayout(callDate);
   return 0;
 }
 
@@ -240,11 +249,11 @@ async function saveDemoCell(entryId, field, value) {
 
   entry[field] = value;
 
-  if (field === 'showStatus' || field === 'outcome' || field === 'bookedBy') {
+  if (field === 'showStatus' || field === 'outcome' || field === 'bookedBy' || field === 'callDate') {
     if (field === 'showStatus' && value === 'No-Show') {
       entry.outcome = '';
     }
-    entry.payout = calcPayout(str(entry.showStatus), str(entry.outcome), str(entry.bookedBy));
+    entry.payout = calcPayout(str(entry.showStatus), str(entry.outcome), str(entry.bookedBy), str(entry.callDate));
   }
 
   state.demoEditingCell = null;
@@ -256,13 +265,13 @@ async function saveDemoCell(entryId, field, value) {
   try {
     const updates = { [field]: value };
     if (field === 'showStatus' && value === 'No-Show') { updates.outcome = ''; updates.payout = 0; }
-    else if (field === 'showStatus' || field === 'outcome' || field === 'bookedBy') { updates.payout = entry.payout; }
+    else if (field === 'showStatus' || field === 'outcome' || field === 'bookedBy' || field === 'callDate') { updates.payout = entry.payout; }
     await sbUpdateDemoEntry(entryId, camelToSnake(updates));
     flashSaveStatus(true);
     if (field === 'showStatus' || field === 'outcome') saveAnswerToDeal(entry);
   } catch (e) {
     entry[field] = oldValue;
-    entry.payout = calcPayout(str(entry.showStatus), str(entry.outcome), str(entry.bookedBy));
+    entry.payout = calcPayout(str(entry.showStatus), str(entry.outcome), str(entry.bookedBy), str(entry.callDate));
     render();
     flashSaveStatus(false);
     console.error('Demo tracker update failed:', e);
@@ -429,7 +438,7 @@ function renderDemoPayoutModal() {
 
   const monthLabel = `${monthNames[m]}/${String(y).slice(-2)}`;
   // Payable reps only. This report is what a payout is actually run off, and it
-  // derives its totals by counting rows (qualified * base + closedWon * bonus)
+  // derives its totals from the rows (each qualified show's rate + any close bonus)
   // rather than summing the payout column — so without this filter an owner's
   // own booking silently added to what Ioannis was owed.
   const entries = state.demoEntries.filter(e =>
@@ -443,8 +452,9 @@ function renderDemoPayoutModal() {
   const notRightNow = entries.filter(e => str(e.outcome) === OUTCOME_NOT_NOW).length;
   const notQualified = entries.filter(e => str(e.outcome) === 'Not Qualified').length;
 
-  const qualifiedPayout = qualified * DEMO_BASE_PAYOUT;
-  const closeBonuses = closedWon * DEMO_CLOSE_BONUS;
+  const sumOf = (rows, rate) => rows.reduce((t, e) => t + rate(e.callDate), 0);
+  const qualifiedPayout = sumOf(entries.filter(e => str(e.outcome).startsWith('Qualified')), showPayout);
+  const closeBonuses = sumOf(entries.filter(e => str(e.outcome) === 'Qualified — Closed Won'), closeBonus);
   const grandTotal = qualifiedPayout + closeBonuses;
 
   let h = `<div class="modal" style="width:520px;max-height:80vh" onclick="event.stopPropagation()">
@@ -488,10 +498,10 @@ function renderDemoPayoutModal() {
       </div>
       <div style="border:1px solid var(--border);border-radius:8px;padding:16px;margin-bottom:16px">
         <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:13px">
-          <span>Qualified shows (${qualified} × $${DEMO_BASE_PAYOUT})</span><span style="font-weight:600">$${qualifiedPayout}</span>
+          <span>Qualified shows (${qualified})</span><span style="font-weight:600">$${qualifiedPayout}</span>
         </div>
         <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:13px">
-          <span>Close bonuses (${closedWon} × $${DEMO_CLOSE_BONUS})</span><span style="font-weight:600">$${closeBonuses}</span>
+          <span>Close bonuses (ended Dec 8 2026)</span><span style="font-weight:600">$${closeBonuses}</span>
         </div>
         <div style="border-top:1px solid var(--border);padding-top:8px;margin-top:8px;display:flex;justify-content:space-between;font-size:16px;font-weight:700">
           <span>Total Payout</span><span style="color:#059669">$${grandTotal}</span>

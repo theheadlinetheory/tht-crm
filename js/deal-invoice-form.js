@@ -2,12 +2,12 @@
 // DEAL-INVOICE-FORM — pure rendering for the four composer steps.
 // No fetch, no state mutation: hands back HTML, takes handlers by name.
 // ═══════════════════════════════════════════════════════════
-import { esc, escAttr, str, jsArg } from './utils.js?v=20261218102114';
-import { renderTimeline, statusesByIndex } from './invoice-timeline.js?v=20261218102114';
+import { esc, escAttr, str, jsArg } from './utils.js?v=20261218102715';
+import { renderTimeline, statusesByIndex } from './invoice-timeline.js?v=20261218102715';
 import {
   TERMS, CURRENCIES, PAYMENT_METHODS,
   formatCents, draftTotalCents, lineAmountCents, dueDateLabel, validateDraft, priceInputValue,
-} from './deal-invoice-state.js?v=20261218102114';
+} from './deal-invoice-state.js?v=20261218102715';
 
 export const STEPS = [
   { key: 'compose', label: 'Compose' },
