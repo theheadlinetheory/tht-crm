@@ -3,15 +3,15 @@
 // this month and last month, worked out like payroll does (sdr-pay.js).
 // Reads only the setter's own lead_tracker rows and only fields with no client price.
 // ═══════════════════════════════════════════════════════════
-import { esc, getToday } from './utils.js?v=20261219003619';
-import { currentUser } from './auth.js?v=20261219003619';
-import { supabase } from './supabase-client.js?v=20261219003619';
-import { selectAllPages } from './paging.js?v=20261219003619';
-import { render } from './render.js?v=20261219003619';
-import { setterInfo } from './lead-setter.js?v=20261219003619';
-import { setterRates } from './lead-payout.js?v=20261219003619';
-import { setterForEmail } from './sdr-money.js?v=20261219003619';
-import { monthPay, prevMonth } from './sdr-pay.js?v=20261219003619';
+import { esc, getToday } from './utils.js?v=20261218110818';
+import { currentUser } from './auth.js?v=20261218110818';
+import { supabase } from './supabase-client.js?v=20261218110818';
+import { selectAllPages } from './paging.js?v=20261218110818';
+import { render } from './render.js?v=20261218110818';
+import { setterInfo } from './lead-setter.js?v=20261218110818';
+import { setterRates } from './lead-payout.js?v=20261218110818';
+import { setterForEmail } from './sdr-money.js?v=20261218110818';
+import { monthPay, prevMonth } from './sdr-pay.js?v=20261218110818';
 
 const th = 'padding:6px 8px;text-align:left;font-weight:600;color:#64748b;font-size:11px;white-space:nowrap';
 const td = 'padding:7px 8px;border-top:1px solid #e2e8f0;font-size:12px';
