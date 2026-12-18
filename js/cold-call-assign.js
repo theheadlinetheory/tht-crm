@@ -3,7 +3,8 @@
 // ═══════════════════════════════════════════════════════════
 // Import-free so node can test it (scripts/test-cold-call-assign.mjs). Stored whole in crm_settings
 // cold_call_sdr_assign: lowercased SDR email → {mode:'all'|'zones'|'clients', zones:[...], clients:[...], by, at}.
-// No entry (or an unknown mode) means all clients.
+// No entry (or an unknown mode) means NO clients: a new rep calls nobody until a manager picks their clients
+// (Lars, 2026-12-18; it used to mean all clients). All clients is the explicit mode 'all'.
 //
 // Manager → SDR assignments and the rep picker on each "Clients this week" row both change it through these
 // functions and one save, so the two can never disagree. A change is always "what happens to ONE rep's entry",
@@ -12,9 +13,10 @@
 const key = email => String(email || '').toLowerCase().trim();
 const list = v => (Array.isArray(v) ? v : []);
 
-/** A rep's stored entry as {mode, zones, clients}; anything missing or unknown reads as all clients. */
+/** A rep's stored entry as {mode, zones, clients}; anything missing or unknown reads as chosen clients with none chosen. */
 export function normalizeAssignment(entry) {
-  if (!entry || !['zones', 'clients'].includes(entry.mode)) return { mode: 'all', zones: [], clients: [] };
+  if (entry && entry.mode === 'all') return { mode: 'all', zones: [], clients: [] };
+  if (!entry || !['zones', 'clients'].includes(entry.mode)) return { mode: 'clients', zones: [], clients: [] };
   return { mode: entry.mode, zones: list(entry.zones), clients: list(entry.clients) };
 }
 

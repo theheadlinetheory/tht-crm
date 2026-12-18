@@ -18,21 +18,29 @@ const CLIENTS = [
 const covered = entry => CLIENTS.filter(c => coversClient(normalizeAssignment(entry), c)).map(c => c.name);
 const ALPHA = CLIENTS[0], CHARLIE = CLIENTS[2];
 
-test('no entry, a null entry and an unknown mode all read as all clients', () => {
-  for (const e of [undefined, null, {}, { mode: 'everything' }, { mode: 'all', clients: ['Alpha'] }])
+test('no entry, a null entry and an unknown mode read as no clients; all clients only when the mode says so', () => {
+  for (const e of [undefined, null, {}, { mode: 'everything' }]) {
+    assert.deepEqual(normalizeAssignment(e), { mode: 'clients', zones: [], clients: [] });
+    assert.deepEqual(covered(e), []);
+  }
+  for (const e of [{ mode: 'all' }, { mode: 'all', clients: ['Alpha'] }]) {
     assert.deepEqual(normalizeAssignment(e), { mode: 'all', zones: [], clients: [] });
+    assert.equal(covered(e).length, CLIENTS.length);
+  }
   assert.deepEqual(normalizeAssignment({ mode: 'clients', clients: 'oops' }), { mode: 'clients', zones: [], clients: [] });
 });
 
 test('coverage per mode', () => {
-  assert.deepEqual(covered(undefined), ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']);
+  assert.deepEqual(covered({ mode: 'all' }), ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']);
+  assert.deepEqual(covered(undefined), []); // a new rep calls nobody
   assert.deepEqual(covered({ mode: 'zones', zones: ['Eastern', 'Pacific'] }), ['Alpha', 'Bravo', 'Delta']);
   assert.deepEqual(covered({ mode: 'clients', clients: ['Charlie', 'Gone Client'] }), ['Charlie']);
   assert.deepEqual(covered({ mode: 'clients', clients: [] }), []);
 });
 
 test('row state: only a rep on chosen clients can be ticked or unticked', () => {
-  assert.deepEqual(repClientState(undefined, ALPHA), { assigned: true, editable: false, via: 'all' });
+  assert.deepEqual(repClientState(undefined, ALPHA), { assigned: false, editable: true, via: 'clients' });
+  assert.deepEqual(repClientState({ mode: 'all' }, ALPHA), { assigned: true, editable: false, via: 'all' });
   assert.deepEqual(repClientState({ mode: 'zones', zones: ['Eastern'] }, ALPHA), { assigned: true, editable: false, via: 'zones' });
   assert.deepEqual(repClientState({ mode: 'zones', zones: ['Eastern'] }, CHARLIE), { assigned: false, editable: false, via: 'zones' });
   assert.deepEqual(repClientState({ mode: 'clients', clients: ['Alpha'] }, ALPHA), { assigned: true, editable: true, via: 'clients' });
@@ -49,7 +57,7 @@ test('ticking adds the client once, unticking removes it, the rest of the list s
 });
 
 test('a tick never changes a rule-based rep: not the mode, not who they call', () => {
-  for (const e of [undefined, { mode: 'all' }, { mode: 'zones', zones: ['Eastern'], clients: ['Delta'] }])
+  for (const e of [{ mode: 'all' }, { mode: 'zones', zones: ['Eastern'], clients: ['Delta'] }])
     for (const on of [true, false]) {
       const out = toggleChosenClient(e, 'Charlie', on);
       assert.deepEqual(out, normalizeAssignment(e));
@@ -70,15 +78,15 @@ test('moving a rep to chosen clients keeps exactly who they call now, whatever s
 });
 
 test('switch then tick: an all-clients rep unticked from one client keeps every other client', () => {
-  const out = toggleChosenClient(toChosenClients(undefined, CLIENTS), 'Charlie', false);
+  const out = toggleChosenClient(toChosenClients({ mode: 'all' }, CLIENTS), 'Charlie', false);
   assert.deepEqual(covered(out), ['Alpha', 'Bravo', 'Delta', 'Echo']);
   const zoned = toggleChosenClient(toChosenClients({ mode: 'zones', zones: ['Eastern'] }, CLIENTS), 'Charlie', true);
   assert.deepEqual(covered(zoned), ['Alpha', 'Bravo', 'Charlie']);
 });
 
 test('the SDR assignments dropdown behaves as before (seeds an empty list from what they call now)', () => {
-  assert.deepEqual(switchMode(undefined, 'clients', CLIENTS, 'No time zone set'), { mode: 'clients', zones: [], clients: ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'] });
-  assert.deepEqual(switchMode(undefined, 'zones', CLIENTS, 'No time zone set'), { mode: 'zones', zones: ['Eastern', 'Mountain', 'Pacific'], clients: [] });
+  assert.deepEqual(switchMode({ mode: 'all' }, 'clients', CLIENTS, 'No time zone set'), { mode: 'clients', zones: [], clients: ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'] });
+  assert.deepEqual(switchMode({ mode: 'all' }, 'zones', CLIENTS, 'No time zone set'), { mode: 'zones', zones: ['Eastern', 'Mountain', 'Pacific'], clients: [] });
   assert.deepEqual(switchMode({ mode: 'clients', clients: ['Delta'] }, 'zones', CLIENTS, 'No time zone set'), { mode: 'zones', zones: ['Pacific'], clients: ['Delta'] });
   assert.deepEqual(switchMode({ mode: 'zones', zones: ['Eastern'], clients: ['Delta'] }, 'clients', CLIENTS, 'No time zone set'), { mode: 'clients', zones: ['Eastern'], clients: ['Delta'] });
   assert.deepEqual(switchMode({ mode: 'clients', clients: ['Delta'] }, 'all', CLIENTS, 'No time zone set'), { mode: 'all', zones: [], clients: ['Delta'] });
@@ -113,7 +121,7 @@ test('a tick replayed after the rep was moved off chosen clients elsewhere chang
 
 test('applyRepChange survives a missing or broken stored value', () => {
   for (const bad of [null, undefined, [], 'x'])
-    assert.deepEqual(applyRepChange(bad, 'a@x.com', e => toChosenClients(e, CLIENTS)), { 'a@x.com': { mode: 'clients', zones: [], clients: ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'] } });
+    assert.deepEqual(applyRepChange(bad, 'a@x.com', e => toggleChosenClient(e, 'Alpha', true)), { 'a@x.com': { mode: 'clients', zones: [], clients: ['Alpha'] } });
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', with failures' : ''}`);
