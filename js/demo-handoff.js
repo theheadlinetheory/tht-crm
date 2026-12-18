@@ -13,9 +13,9 @@
 // Staff only, never SDRs (RLS on demo_handoffs agrees). The panel's content lives in its own
 // container (#dh-<id>) and in _cache, so refreshModal's targeted swap never blanks it.
 
-import { esc, escAttr, jsArg, str } from './utils.js?v=20261218085813';
-import { invokeEdgeFunction, showToast } from './api.js?v=20261218085813';
-import { isAdmin, isEmployee, isSdr } from './auth.js?v=20261218085813';
+import { esc, escAttr, jsArg, str } from './utils.js?v=20261218092528';
+import { invokeEdgeFunction, showToast } from './api.js?v=20261218092528';
+import { isAdmin, isEmployee, isSdr } from './auth.js?v=20261218092528';
 
 const POLL_MS = 4000;
 const _cache = {};   // dealId → { row, suggest, docName, source, recordingUrl, fathomUrl, top, thread, busy }
@@ -48,6 +48,8 @@ async function load(dealId) {
     // opened, and the URL saved by an earlier generate may be a No Answer dial (Cary Hunter, 2026-11-18).
     c.recordingUrl = data.suggest?.recordingUrl || row.recording_url || '';
     c.fathomUrl = c.fathomUrl ?? row.fathom_url ?? data.suggest?.fathomUrl ?? '';
+    // Uploaded recordings (deal-recordings.js): the one used last time, else the newest.
+    c.memoId = c.memoId || row.memo_id || data.memos?.[0]?.id || '';
     // Never overwrite what the booker is editing.
     if (c.top == null || row.status !== 'ready') c.top = row.top_message || '';
     if (c.thread == null || row.status !== 'ready') c.thread = row.thread_message || '';
@@ -114,8 +116,10 @@ function body(dealId) {
 function sourcePicker(dealId, c) {
   const id = jsArg(dealId);
   const radio = (v, label) => `<label style="font-size:12px;cursor:pointer;margin-right:12px"><input type="radio" name="dh-src-${escAttr(dealId)}" ${c.source === v ? 'checked' : ''} onchange="dhSource(${id},'${v}')"> ${label}</label>`;
-  let h = `<div style="margin-bottom:4px">${radio('phone', 'Phone disco (JustCall)')}${radio('meet', 'Google Meet disco (Fathom)')}</div>`;
-  if (c.source === 'phone') {
+  let h = `<div style="margin-bottom:4px">${radio('phone', 'Phone disco (JustCall)')}${radio('meet', 'Google Meet disco (Fathom)')}${radio('memo', 'Uploaded recording')}</div>`;
+  if (c.source === 'memo') {
+    h += memoPicker(dealId, c);
+  } else if (c.source === 'phone') {
     h += c.recordingUrl
       ? `<div style="font-size:11px;color:#475569">Recording: ${esc(c.suggest?.recordingUrl === c.recordingUrl ? (c.suggest.recordingLabel || '') : 'the one used last time')} · <a href="${escAttr(c.recordingUrl)}" target="_blank">play</a></div>`
       : `<div style="font-size:11px;color:#b91c1c">No Demo Scheduled call recording on this card's timeline yet — it lands a minute or two after the call is dispositioned. Reopen the card then.</div>`;
@@ -123,6 +127,16 @@ function sourcePicker(dealId, c) {
     h += `<input type="url" placeholder="Fathom share link (fathom.video/share/…)" value="${escAttr(c.fathomUrl || '')}" oninput="dhEdit(${id},'fathomUrl',this.value)" style="${BOX}">`;
   }
   return h;
+}
+
+// An uploaded call recording (Voice Memo) from the card's Call Recordings box (2026-12-18).
+function memoPicker(dealId, c) {
+  const memos = c.memos || [];
+  if (!memos.length) return `<div style="font-size:11px;color:#b91c1c">No recordings uploaded on this card yet. Use Call Recordings above, then reopen the card.</div>`;
+  const label = (m) => `${m.file_name}${m.recorded_at ? ' · ' + fmt(m.recorded_at) : ''}${m.transcript_status === 'done' ? '' : ' (transcribing)'}`;
+  return `<select onchange="dhEdit(${jsArg(dealId)},'memoId',this.value)" style="${BOX}">`
+    + memos.map(m => `<option value="${escAttr(m.id)}" ${m.id === c.memoId ? 'selected' : ''}>${esc(label(m))}</option>`).join('')
+    + `</select>`;
 }
 
 const fmt = (ts) => { try { return new Date(ts).toLocaleString(); } catch { return str(ts); } };
@@ -136,7 +150,7 @@ window.dhGenerate = async (dealId) => {
   if (c.row?.status === 'ready' && !confirm('Replace the current draft (and any edits) with a new one?')) return;
   c.busy = true;
   try {
-    await invokeEdgeFunction('demo-handoff', { action: 'generate', dealId, source: c.source, recordingUrl: c.recordingUrl, fathomUrl: str(c.fathomUrl).trim() });
+    await invokeEdgeFunction('demo-handoff', { action: 'generate', dealId, source: c.source, recordingUrl: c.recordingUrl, fathomUrl: str(c.fathomUrl).trim(), memoId: c.memoId });
     c.top = null; c.thread = null;
     c.row = { ...(c.row || {}), status: 'generating' };
     paint(dealId);

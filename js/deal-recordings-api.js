@@ -5,7 +5,7 @@
 // Rows:  public.deal_recordings (staff only, never an SDR — RLS).
 // Migration: tht-crm-backend/supabase/migrations/20261218190000_deal_recordings.sql
 
-import { supabase, sbCall } from './api.js?v=20261218085813';
+import { supabase, sbCall } from './api.js?v=20261218092528';
 
 const BUCKET = 'deal-recordings';
 const TABLE = 'deal_recordings';
@@ -36,6 +36,12 @@ export const deleteDealRecording = (rec) => sbCall(async () => {
   if (error) throw error;
   await supabase.storage.from(BUCKET).remove([rec.file_path]);
 }, { label: 'Delete recording' });
+
+export const getDealRecording = (id) => sbCall(async () => {
+  const { data, error } = await supabase.from(TABLE).select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data;
+}, { label: 'Load recording', retries: 0 });
 
 export const recordingUrl = (filePath, expiresIn = 3600) => sbCall(async () => {
   const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(filePath, expiresIn);

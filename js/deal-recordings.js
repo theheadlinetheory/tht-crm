@@ -12,10 +12,10 @@
 // The section repaints itself by id: no refreshModal(), so nothing typed
 // elsewhere in the card is touched.
 
-import { esc, jsArg, uid, svgIcon } from './utils.js?v=20261218085813';
-import { isAdmin, currentUser } from './auth.js?v=20261218085813';
-import { showToast } from './api.js?v=20261218085813';
-import { listDealRecordings, uploadDealRecording, deleteDealRecording, recordingUrl } from './deal-recordings-api.js?v=20261218085813';
+import { esc, jsArg, uid, svgIcon } from './utils.js?v=20261218092528';
+import { isAdmin, currentUser } from './auth.js?v=20261218092528';
+import { showToast, invokeEdgeFunction } from './api.js?v=20261218092528';
+import { listDealRecordings, uploadDealRecording, deleteDealRecording, recordingUrl, getDealRecording } from './deal-recordings-api.js?v=20261218092528';
 
 const MAX_BYTES = 200 * 1024 * 1024;   // = the bucket's file_size_limit
 const AUDIO_EXT = /\.(m4a|mp3|wav|aac|caf|ogg|opus|webm|mp4|amr|flac)$/i;
@@ -24,7 +24,9 @@ const EXT_MIME = { m4a: 'audio/mp4', mp4: 'audio/mp4', mp3: 'audio/mpeg', wav: '
   caf: 'audio/x-caf', ogg: 'audio/ogg', opus: 'audio/ogg', webm: 'audio/webm', amr: 'audio/amr', flac: 'audio/flac' };
 
 const _rows = {};    // dealId -> rows (undefined = not loaded yet)
-const _ui = {};      // dealId -> { loading, uploading, playing: {id, url} }
+const _ui = {};      // dealId -> { loading, uploading, playing: {id, url}, open: recId whose transcript shows }
+const _polls = {};   // dealId -> timer while a transcript is pending
+const POLL_MS = 15000;
 
 const ui = (dealId) => (_ui[dealId] ||= {});
 const sectionId = (dealId) => `deal-rec-${dealId}`;
@@ -74,7 +76,44 @@ function rowHtml(dealId, r, playing) {
       ${canDelete ? `<button class="btn" style="padding:2px 6px;font-size:11px;color:#dc2626" title="Delete recording" onclick="recDelete(${jsArg(dealId)},${jsArg(r.id)})">✕</button>` : ''}
     </div>
     ${isPlaying ? `<audio controls autoplay preload="auto" src="${esc(playing.url)}" style="width:100%;margin-top:6px;height:32px"></audio>` : ''}
+    ${transcriptHtml(dealId, r)}
   </div>`;
+}
+
+const PENDING = (r) => !r.transcript && (r.transcript_status === 'pending' || !r.transcript_status);
+
+function transcriptHtml(dealId, r) {
+  const small = 'font-size:11px;margin-top:4px';
+  if (r.transcript) {
+    const open = ui(dealId).open === r.id;
+    return `<div style="${small}"><a href="#" onclick="event.preventDefault();recToggleTranscript(${jsArg(dealId)},${jsArg(r.id)})">${open ? 'Hide transcript' : 'Transcript'}</a></div>`
+      + (open ? `<div style="white-space:pre-wrap;font-size:12px;line-height:1.45;max-height:320px;overflow:auto;background:#fff;border:1px solid var(--border);border-radius:6px;padding:8px;margin-top:4px">${esc(r.transcript)}</div>` : '');
+  }
+  if (PENDING(r)) return `<div style="${small};color:var(--text-muted)">Transcribing… (a long call takes a few minutes)</div>`;
+  return `<div style="${small};color:#b91c1c">${esc(r.transcript_error || 'No transcript.')}`
+    + (r.transcript_status === 'too_large' ? '' : ` <a href="#" onclick="event.preventDefault();recTranscribe(${jsArg(dealId)},${jsArg(r.id)})">Retry</a>`) + '</div>';
+}
+
+/** Ask for a transcript in the background; the row is polled until it lands. */
+async function transcribe(dealId, recId) {
+  try { await invokeEdgeFunction('deal-recording-transcribe', { recording_id: recId }); }
+  catch (e) { showToast('Transcription did not start: ' + e.message, 'error'); }
+  schedulePoll(dealId);
+}
+
+function schedulePoll(dealId) {
+  clearTimeout(_polls[dealId]);
+  if (!(_rows[dealId] || []).some(PENDING)) return;
+  _polls[dealId] = setTimeout(async () => {
+    if (!document.getElementById(sectionId(dealId))) return;   // card closed: stop
+    const rows = _rows[dealId] || [];
+    for (const r of rows.filter(PENDING)) {
+      const fresh = await getDealRecording(r.id).catch(() => null);
+      if (fresh) Object.assign(r, fresh);
+    }
+    repaint(dealId);
+    schedulePoll(dealId);
+  }, POLL_MS);
 }
 
 function fmtWhen(iso) {
@@ -98,7 +137,7 @@ async function load(dealId) {
   repaint(dealId);
   try { _rows[dealId] = await listDealRecordings(dealId); }
   catch { _rows[dealId] = []; }
-  finally { ui(dealId).loading = false; repaint(dealId); }
+  finally { ui(dealId).loading = false; repaint(dealId); schedulePoll(dealId); }
 }
 
 function audioMime(file) {
@@ -147,13 +186,29 @@ window.recUpload = async (dealId, fileList) => {
     if (file.size > MAX_BYTES) { showToast(`${file.name} is over 200 MB`, 'error'); continue; }
     ui(dealId).uploading = file.name;
     repaint(dealId);
-    try { (_rows[dealId] ||= []).unshift(await uploadOne(dealId, file)); done++; }
+    try {
+      const rec = await uploadOne(dealId, file);
+      (_rows[dealId] ||= []).unshift(rec); done++;
+      transcribe(dealId, rec.id);
+    }
     catch { /* sbCall already toasted the reason */ }
   }
   ui(dealId).uploading = null;
   _rows[dealId]?.sort((a, b) => String(b.recorded_at).localeCompare(String(a.recorded_at)));
   repaint(dealId);
   if (done) showToast(`${done} recording${done > 1 ? 's' : ''} uploaded`, 'success');
+};
+
+window.recToggleTranscript = (dealId, recId) => {
+  const s = ui(dealId); s.open = s.open === recId ? null : recId; repaint(dealId);
+};
+
+window.recTranscribe = (dealId, recId) => {
+  const r = (_rows[dealId] || []).find(x => x.id === recId);
+  if (!r) return;
+  Object.assign(r, { transcript_status: 'pending', transcript_error: null });
+  repaint(dealId);
+  transcribe(dealId, recId);
 };
 
 window.recPlay = async (dealId, recId) => {
