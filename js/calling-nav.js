@@ -3,10 +3,10 @@
 // Polls the last 36 h of calls every minute (the sync itself runs every 2 min) and repaints just the badge:
 // the nav is not re-rendered, as another tab may have a modal open. Admins: client + acquisition; Ioannis: acquisition.
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261218110818';
-import { isAdmin, isEmployee, isSdr } from './auth.js?v=20261218110818';
-import { selectAllPages } from './paging.js?v=20261218110818';
-import { renderCallingTab } from './calling-now.js?v=20261218110818';
+import { supabase } from './supabase-client.js?v=20261218111127';
+import { isAdmin, isEmployee, isSdr } from './auth.js?v=20261218111127';
+import { selectAllPages } from './paging.js?v=20261218111127';
+import { renderCallingTab } from './calling-now.js?v=20261218111127';
 
 const POLL_MS = 60e3;
 const LOOKBACK_MS = 36 * 3600e3; // covers "today" in Eastern time from any time zone
