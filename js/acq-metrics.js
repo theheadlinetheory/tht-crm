@@ -15,6 +15,7 @@ export const ACQ_OUTCOME_LABELS = {
   acq_ni_enough_work: 'Not interested - has enough work',
   acq_ni_has_marketing: 'Not interested - has lead gen/marketing',
   acq_ni_other: 'Not interested - other',
+  acq_dq_owner_not_fit: 'Owner - not a fit',
   acq_dq_residential: 'Residential only',
   acq_dq_install: 'Install/hardscape/construction only',
   acq_dq_too_small: 'Too small/solo operator',
