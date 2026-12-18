@@ -16,16 +16,16 @@
 // The rep is the LOGIN that made the dial (cold_calls.agent_email), never inbound_calls.last_dial_agent: that is the
 // JustCall display name, which changes over time and is shared between seats ("Marcell C" / "Marcell .C" /
 // "Ivan Kolesnikov" are one login, "Aidan Hutchinson" is two). The dropdown lists the same reps as Manager → "View the queue as".
-// SDRs see the callbacks of the clients they call for, plus callers nobody could match; THT acquisition leads are
-// managers only.
+// An SDR sees only the callers they dialled last themselves (Lars, 2026-12-18: a rep must never get callbacks from
+// numbers they did not call). Everyone else's, and callers nobody could match to a dial, are for managers.
 
-import { state } from './app.js?v=20261218102715';
-import { render } from './render.js?v=20261218102715';
-import { supabase } from './supabase-client.js?v=20261218102715';
-import { esc, str } from './utils.js?v=20261218102715';
-import { currentUser, isSdr } from './auth.js?v=20261218102715';
-import { registerActions } from './delegate.js?v=20261218102715';
-import { callNumberInJustCall } from './dialer.js?v=20261218102715';
+import { state } from './app.js?v=20261218103553';
+import { render } from './render.js?v=20261218103553';
+import { supabase } from './supabase-client.js?v=20261218103553';
+import { esc, str } from './utils.js?v=20261218103553';
+import { currentUser, isSdr } from './auth.js?v=20261218103553';
+import { registerActions } from './delegate.js?v=20261218103553';
+import { callNumberInJustCall } from './dialer.js?v=20261218103553';
 
 const LOOKBACK_DAYS = 30;
 const RECENT_DAYS = 14;     // open callbacks older than this fold away under "Older"
@@ -126,10 +126,10 @@ function groupByCaller(rows) {
 }
 
 function visibleRows(canSee) {
+  const me = str(currentUser && currentUser.email).toLowerCase();
   return (cb.rows || []).filter(r => {
     if (!isSdr()) return true;
-    if (r.client_name) return canSee(r.client_name);
-    return !isAcq(r); // nobody matched it: anyone may ring back
+    return !isAcq(r) && dialerOf(r) === me; // only the callers this rep dialled last
   });
 }
 
@@ -233,7 +233,7 @@ export function renderCallbacks(section, canSee, reps = []) {
   const intro = `<div style="font-size:12px;color:#475569;margin-bottom:10px">Everyone who rang our JustCall lines and wasn't answered, matched to their card, the dial we made or the list they're on. Updated every 3 minutes. A callback clears by itself once anyone dials the number back; use <b>Called back</b> if you rang from another phone.</div>`;
   const list = gs => gs.map(g => callerCard(g, repNames)).join('');
   const toggle = (action, shown, n, label) => `<button data-action="${action}" style="font-size:12px;border:none;background:none;color:#2563eb;cursor:pointer;padding:0">${shown ? 'Hide' : 'Show'} ${label} (${n})</button>`;
-  return section(`To call back (${openNow.length})`, intro + repFilter + (openNow.length ? list(openNow) : '<div style="font-size:12px;color:#94a3b8">Nobody waiting. 🎉</div>'))
+  return section(`To call back (${openNow.length})`, (isSdr() ? '' : intro + repFilter) + (openNow.length ? list(openNow) : '<div style="font-size:12px;color:#94a3b8">Nobody waiting. 🎉</div>'))
     + (older.length ? section(`Older than ${RECENT_DAYS} days, still open (${older.length})`, toggle('cbToggleOlder', cb.showOlder, older.length, 'them') + (cb.showOlder ? '<div style="margin-top:8px">' + list(older) + '</div>' : '')) : '')
     + (done.length ? section(`Dealt with, last ${DONE_SHOW_DAYS} days (${done.length})`, toggle('cbToggleDone', cb.showDone, done.length, 'them') + (cb.showDone ? '<div style="margin-top:8px">' + list(done) + '</div>' : '')) : '');
 }
