@@ -12,10 +12,10 @@
 // The section repaints itself by id: no refreshModal(), so nothing typed
 // elsewhere in the card is touched.
 
-import { esc, jsArg, uid, svgIcon } from './utils.js?v=20261218095759';
-import { isAdmin, currentUser } from './auth.js?v=20261218095759';
-import { showToast, invokeEdgeFunction } from './api.js?v=20261218095759';
-import { listDealRecordings, uploadDealRecording, deleteDealRecording, recordingUrl, getDealRecording } from './deal-recordings-api.js?v=20261218095759';
+import { esc, jsArg, uid, svgIcon } from './utils.js?v=20261218100227';
+import { isAdmin, currentUser } from './auth.js?v=20261218100227';
+import { showToast, invokeEdgeFunction } from './api.js?v=20261218100227';
+import { listDealRecordings, uploadDealRecording, deleteDealRecording, recordingUrl, getDealRecording } from './deal-recordings-api.js?v=20261218100227';
 
 const MAX_BYTES = 200 * 1024 * 1024;   // = the bucket's file_size_limit
 const AUDIO_EXT = /\.(m4a|mp3|wav|aac|caf|ogg|opus|webm|mp4|amr|flac)$/i;
@@ -45,9 +45,7 @@ export function renderRecordingsSection(deal) {
 function sectionHtml(dealId) {
   const s = ui(dealId);
   const rows = _rows[dealId] || [];
-  const drop = `ondragover="event.preventDefault();this.style.borderColor='#7c3aed'" ondragleave="this.style.borderColor=''"`
-    + ` ondrop="event.preventDefault();this.style.borderColor='';recUpload(${jsArg(dealId)},event.dataTransfer.files)"`;
-  return `<div id="${esc(sectionId(dealId))}" class="sl-info" style="margin-bottom:12px;border:1px dashed var(--border)" ${drop}>
+  return `<div id="${esc(sectionId(dealId))}" data-rec-deal="${esc(dealId)}" class="sl-info" style="margin-bottom:12px;border:1px dashed var(--border)">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
       <div class="sl-info-title" style="margin:0">${svgIcon('phone', 11)} Call Recordings${rows.length ? ` (${rows.length})` : ''}</div>
       ${s.uploading
@@ -57,7 +55,7 @@ function sectionHtml(dealId) {
           </label>`}
     </div>
     ${s.loading && !rows.length ? '<div style="font-size:11px;color:var(--text-muted)">Loading…</div>' : ''}
-    ${!s.loading && !rows.length ? '<div style="font-size:11px;color:var(--text-muted)">Drop a Voice Memo here, or Upload.</div>' : ''}
+    ${!s.loading && !rows.length ? '<div style="font-size:11px;color:var(--text-muted)">Drop a Voice Memo anywhere on this card, or Upload.</div>' : ''}
     ${rows.map(r => rowHtml(dealId, r, s.playing)).join('')}
   </div>`;
 }
@@ -198,6 +196,48 @@ window.recUpload = async (dealId, fileList) => {
   repaint(dealId);
   if (done) showToast(`${done} recording${done > 1 ? 's' : ''} uploaded`, 'success');
 };
+
+// ─── Drag and drop: the whole open card is the target ───
+// Listeners on document (drag events bubble out of the modal; only clicks are stopped there), so a drop that
+// misses the small box still lands, and never makes Chrome open the file in place of the CRM.
+// Voice Memos may hand over a macOS "file promise" instead of a file; Chrome then gets no File at all.
+// Items are read as well as .files, and an empty drop says what arrived, so the cause is visible.
+const openBox = () => document.querySelector('[data-rec-deal]');
+// Any drag from outside the page (a drag that starts in the CRM — text, a card — is not ours).
+let _innerDrag = false;
+document.addEventListener('dragstart', () => { _innerDrag = true; });
+document.addEventListener('dragend', () => { _innerDrag = false; });
+const fromOutside = () => !_innerDrag;
+
+function droppedFiles(dt) {
+  const files = [...(dt.files || [])];
+  if (files.length) return files;
+  return [...(dt.items || [])].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
+}
+
+function highlight(on) {
+  const box = openBox();
+  if (box) box.style.borderColor = on ? '#7c3aed' : '';
+}
+
+document.addEventListener('dragover', (e) => {
+  if (!openBox() || !fromOutside()) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  highlight(true);
+});
+document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) highlight(false); });
+document.addEventListener('drop', (e) => {
+  const box = openBox();
+  if (!box || !fromOutside()) return;
+  e.preventDefault();
+  highlight(false);
+  const files = droppedFiles(e.dataTransfer);
+  if (files.length) { window.recUpload(box.dataset.recDeal, files); return; }
+  const types = [...(e.dataTransfer.types || [])].join(', ') || 'nothing';
+  console.warn('[deal-recordings] drop with no readable file; types:', types);
+  showToast(`The drop arrived without a file (got: ${types}). Drag the memo to your Desktop first, then onto the card, or use Upload.`, 'warn');
+});
 
 window.recToggleTranscript = (dealId, recId) => {
   const s = ui(dealId); s.open = s.open === recId ? null : recId; repaint(dealId);
