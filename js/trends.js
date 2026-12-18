@@ -1,11 +1,11 @@
 // ═══════════════════════════════════════════════════════════
 // TRENDS — All-time billable meetings + revenue per client, per month
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261218111127';
-import { esc, str } from './utils.js?v=20261218111127';
-import { multiFilterDropdown } from './html-helpers.js?v=20261218111127';
-import { isAdmin } from './auth.js?v=20261218111127';
-import { computeSetupFeeMap } from './lead-tracker.js?v=20261218111127';
+import { state } from './app.js?v=20261218143638';
+import { esc, str } from './utils.js?v=20261218143638';
+import { multiFilterDropdown } from './html-helpers.js?v=20261218143638';
+import { isAdmin } from './auth.js?v=20261218143638';
+import { computeSetupFeeMap } from './lead-tracker.js?v=20261218143638';
 
 // ─── All time: every month, per client ───
 // A lead counts in its appointment month by default — the billing rule, falling

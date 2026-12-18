@@ -8,8 +8,8 @@
 // writes a Timeline Note "Day 1 email: <template> · marked in the CRM".
 // Skipping is fine: the task is already marked done and nothing else waits on this.
 
-import { esc } from './utils.js?v=20261218111127';
-import { sbCreateInteraction, showToast } from './api.js?v=20261218111127';
+import { esc } from './utils.js?v=20261218143638';
+import { sbCreateInteraction, showToast } from './api.js?v=20261218143638';
 
 export const DAY1_EMAIL_PREFIX = 'Day 1 email: ';
 export const EMAIL_TEMPLATES = ['Service breakdown', 'Mechanism / Info', 'Meeting', 'Price', 'Custom'];

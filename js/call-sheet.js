@@ -13,12 +13,12 @@
 // The call_* columns have no FIELD_MAP entry, so they live on the client
 // object under their snake_case names.
 
-import { state } from './app.js?v=20261218111127';
-import { esc, str, svgIcon } from './utils.js?v=20261218111127';
-import { isAdmin, isEmployee } from './auth.js?v=20261218111127';
-import { sbUpdateClient, showToast } from './api.js?v=20261218111127';
-import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261218111127';
-import { findClientForDeal } from './client-info.js?v=20261218111127';
+import { state } from './app.js?v=20261218143638';
+import { esc, str, svgIcon } from './utils.js?v=20261218143638';
+import { isAdmin, isEmployee } from './auth.js?v=20261218143638';
+import { sbUpdateClient, showToast } from './api.js?v=20261218143638';
+import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261218143638';
+import { findClientForDeal } from './client-info.js?v=20261218143638';
 
 // [client key, column, label, hint, rows]. rows 1 = single-line input.
 const FIELDS = [

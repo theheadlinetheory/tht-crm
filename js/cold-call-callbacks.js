@@ -19,13 +19,13 @@
 // An SDR sees only the callers they dialled last themselves (Lars, 2026-12-18: a rep must never get callbacks from
 // numbers they did not call). Everyone else's, and callers nobody could match to a dial, are for managers.
 
-import { state } from './app.js?v=20261218111127';
-import { render } from './render.js?v=20261218111127';
-import { supabase } from './supabase-client.js?v=20261218111127';
-import { esc, str } from './utils.js?v=20261218111127';
-import { currentUser, isSdr } from './auth.js?v=20261218111127';
-import { registerActions } from './delegate.js?v=20261218111127';
-import { callNumberInJustCall } from './dialer.js?v=20261218111127';
+import { state } from './app.js?v=20261218143638';
+import { render } from './render.js?v=20261218143638';
+import { supabase } from './supabase-client.js?v=20261218143638';
+import { esc, str } from './utils.js?v=20261218143638';
+import { currentUser, isSdr } from './auth.js?v=20261218143638';
+import { registerActions } from './delegate.js?v=20261218143638';
+import { callNumberInJustCall } from './dialer.js?v=20261218143638';
 
 const LOOKBACK_DAYS = 30;
 const RECENT_DAYS = 14;     // open callbacks older than this fold away under "Older"

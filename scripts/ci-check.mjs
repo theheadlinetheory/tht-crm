@@ -49,6 +49,10 @@ console.log(`   checked ${jsFiles.length} files`);
 // Each entry: a substring that MUST still exist in the given file. These are
 // stable structural anchors for whole features/tabs — not cosmetic strings.
 const REQUIRED_FEATURES = [
+  // Cold Calling → Manager → Call Reviews: nightly Claude reviews of booked / under-contract / manager-not-around calls — Lars, 2026-12-18
+  { file: 'cold-calling-tab.js', needle: 'function managerViewHtml()', feature: 'Cold Calling Manager: Call Reviews view (Lars and Aidan only)' },
+  { file: 'call-reviews.js', needle: 'export function renderCallReviews(', feature: 'Call Reviews: trends, best / worst booked call, booked meeting reviews (screen)' },
+  { file: 'call-review-trends.js', needle: 'export function trendsFor(', feature: 'Call Reviews: trend math (tested)' },
   // Funnel trend chart: Pick dates (any past window, not only ranges ending today) — Aidan, 2026-12-15
   { file: 'funnel-daily.js', needle: "rangeCalendar({ id: 'funnel-daily-pick',", feature: 'Funnel trend: Pick dates window' },
   // Cold Calling → Manager: when each rep was dialing (day bar) + meetings booked by hour of day — Aidan, 2026-12-15
