@@ -53,6 +53,7 @@ async function load(dealId) {
     // Never overwrite what the booker is editing.
     if (c.top == null || row.status !== 'ready') c.top = row.top_message || '';
     if (c.thread == null || row.status !== 'ready') c.thread = row.thread_message || '';
+    if (c.oneCallClose == null) c.oneCallClose = row.one_call_close ?? null;
     if (row.status === 'generating' || row.status === 'posting') schedulePoll(dealId); else stopPoll(dealId);
   } catch (e) {
     _cache[dealId] = { ..._cache[dealId], loading: false, loadError: e.message };
@@ -85,6 +86,7 @@ function body(dealId) {
   if (row.status === 'posted') {
     return head('<span style="font-size:11px;color:#059669;font-weight:600">✓ Posted</span>')
       + `<div style="font-size:12px;color:#334155">Posted ${esc(fmt(row.posted_at))} by ${esc(row.posted_by || '')}. Recording: ${esc(row.recording_note || '—')}</div>`
+      + (row.one_call_close == null ? '' : `<div style="font-size:12px;color:#334155;margin-top:2px">${row.one_call_close ? '✅ One call close' : '🔍 Not a one call close (more discovery needed)'}</div>`)
       + (row.error ? `<div style="font-size:12px;color:#b91c1c;margin-top:4px">${esc(row.error)}</div>` : '')
       + `<div style="margin-top:4px">${docLink}</div>`;
   }
@@ -109,8 +111,21 @@ function body(dealId) {
     h += `<div style="margin-top:8px;padding:6px 8px;background:#ecfdf5;border-radius:6px;font-size:12px;color:#065f46;white-space:pre-wrap"><b>✅ Fact check before you post</b>\n${esc(row.fact_check)}</div>`;
   }
   if (row.error) h += `<div style="font-size:12px;color:#b91c1c;margin-top:6px">${esc(row.error)}</div>`;
-  h += `<button style="${BTN};background:#16a34a;color:#fff;margin-top:8px;width:100%" onclick="dhPost(${id})">Post to #demo-handoffs</button>`;
+  h += oneCallClosePicker(dealId, c);
+  const canPost = c.oneCallClose === true || c.oneCallClose === false;
+  h += `<button style="${BTN};background:${canPost ? '#16a34a' : '#94a3b8'};color:#fff;margin-top:8px;width:100%" ${canPost ? '' : 'title="Answer One call close? first"'} onclick="dhPost(${id})">Post to #demo-handoffs</button>`;
   return h;
+}
+
+// Aidan, 2026-12-19: every hand-off says whether the demo is a one call close (discovery done, close on the
+// demo) or still needs discovery. Required before posting; the edge fn adds the line to the channel message.
+function oneCallClosePicker(dealId, c) {
+  const id = jsArg(dealId);
+  const opt = (v, label) => `<label style="font-size:12px;cursor:pointer;margin-right:12px"><input type="radio" name="dh-1cc-${escAttr(dealId)}" ${c.oneCallClose === v ? 'checked' : ''} onchange="dhOneCallClose(${id},${v})"> ${label}</label>`;
+  return `<div style="margin-top:10px;padding:6px 8px;background:#fff;border:1px solid #cbd5e1;border-radius:6px">`
+    + `<div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:4px">One call close? <span style="font-weight:400">(goes in the channel message)</span></div>`
+    + opt(true, 'Yes: discovery done, close on the demo') + opt(false, 'No: more discovery needed')
+    + `</div>`;
 }
 
 function sourcePicker(dealId, c) {
@@ -143,6 +158,13 @@ const fmt = (ts) => { try { return new Date(ts).toLocaleString(); } catch { retu
 
 window.dhSource = (dealId, v) => { const c = _cache[dealId]; if (!c) return; c.source = v; paint(dealId); };
 window.dhEdit = (dealId, field, v) => { const c = _cache[dealId]; if (c) c[field] = v; };
+window.dhOneCallClose = (dealId, v) => {
+  const c = _cache[dealId]; if (!c) return;
+  // Keep the booker's edits in the two boxes across the repaint.
+  c.top = document.getElementById('dh-top-' + dealId)?.value ?? c.top;
+  c.thread = document.getElementById('dh-thread-' + dealId)?.value ?? c.thread;
+  c.oneCallClose = v; paint(dealId);
+};
 
 window.dhGenerate = async (dealId) => {
   const c = _cache[dealId];
@@ -166,12 +188,13 @@ window.dhPost = async (dealId) => {
   const top = str(document.getElementById('dh-top-' + dealId)?.value ?? c.top).trim();
   const thread = str(document.getElementById('dh-thread-' + dealId)?.value ?? c.thread).trim();
   if (!top || !thread) { showToast('Both boxes need text', 'warn'); return; }
-  if (!confirm('Post this to #demo-handoffs now?')) return;
+  if (c.oneCallClose !== true && c.oneCallClose !== false) { showToast('Answer "One call close?" first', 'warn'); return; }
+  if (!confirm(`Post this to #demo-handoffs now, marked ${c.oneCallClose ? 'ONE CALL CLOSE' : 'NOT a one call close'}?`)) return;
   c.busy = true;
   c.row = { ...(c.row || {}), status: 'posting' };
   paint(dealId);
   try {
-    const r = await invokeEdgeFunction('demo-handoff', { action: 'post', dealId, topMessage: top, threadMessage: thread });
+    const r = await invokeEdgeFunction('demo-handoff', { action: 'post', dealId, topMessage: top, threadMessage: thread, oneCallClose: c.oneCallClose });
     showToast(r.recordingNote && r.recordingNote !== 'file' ? `Posted — recording went in as a ${r.recordingNote.split(' (')[0]}` : 'Posted to #demo-handoffs', 'success');
   } catch (e) {
     showToast('Could not post: ' + e.message, 'error');
