@@ -7,13 +7,13 @@
 // Lars and Aidan only: the toggle is drawn for founders and RLS on cold_call_reviews returns no rows to anyone else.
 // Math: call-review-trends.js (tested by scripts/test-call-review-trends.mjs).
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261218143638';
-import { render } from './render.js?v=20261218143638';
-import { supabase } from './supabase-client.js?v=20261218143638';
-import { esc } from './utils.js?v=20261218143638';
-import { registerActions } from './delegate.js?v=20261218143638';
-import { trendsFor, byRep, bestWorst, workWeek, OUTCOME_TITLES } from './call-review-trends.js?v=20261218143638';
-import { section } from './cold-calling-tab.js?v=20261218143638';
+import { state } from './app.js?v=20261221020804';
+import { render } from './render.js?v=20261221020804';
+import { supabase } from './supabase-client.js?v=20261221020804';
+import { esc } from './utils.js?v=20261221020804';
+import { registerActions } from './delegate.js?v=20261221020804';
+import { trendsFor, byRep, bestWorst, workWeek, OUTCOME_TITLES } from './call-review-trends.js?v=20261221020804';
+import { section } from './cold-calling-tab.js?v=20261221020804';
 
 const rv = { key: '', loading: false, error: '', rows: [], leftOut: 0, week: 0, day: 'all', rep: 'all', openTrends: new Set(), openText: new Set() };
 
