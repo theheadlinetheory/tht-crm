@@ -18,6 +18,10 @@
 // "Ivan Kolesnikov" are one login, "Aidan Hutchinson" is two). The dropdown lists the same reps as Manager → "View the queue as".
 // An SDR sees only the callers they dialled last themselves (Lars, 2026-12-18: a rep must never get callbacks from
 // numbers they did not call). Everyone else's, and callers nobody could match to a dial, are for managers.
+// Client / Acquisition (Aidan 2026-12-21) filters on inbound_calls.side, which callback-sync sets from the match itself
+// (lib.ts candidateSide), never from the line rung. A caller nothing matched may carry a SUGGESTION (a lead we
+// hand-dialled from another number just before): shown as "Possibly …", never treated as a match, and filed under its
+// side only as "probable". SDRs never see acquisition callbacks, suggested or not (the database enforces it too).
 
 import { state } from './app.js?v=20261218143638';
 import { render } from './render.js?v=20261218143638';
@@ -31,7 +35,7 @@ const LOOKBACK_DAYS = 30;
 const RECENT_DAYS = 14;     // open callbacks older than this fold away under "Older"
 const DONE_SHOW_DAYS = 7;
 
-const cb = { rows: null, loading: false, error: '', attaching: null, showOlder: false, showDone: false, channel: null, rep: '', dialer: new Map(), nameEmail: new Map() };
+const cb = { rows: null, loading: false, error: '', attaching: null, showOlder: false, showDone: false, channel: null, rep: '', side: 'all', dialer: new Map(), nameEmail: new Map() };
 
 const SOURCE = {
   deal: ['CRM card', '#dcfce7', '#15803d'],
@@ -54,7 +58,13 @@ const ago = iso => {
   return `${Math.round(m / 1440)} d ago`;
 };
 const when = iso => new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const isAcq = r => !r.client_name && (r.deal_pipeline === 'Acquisition' || (r.match_source && r.match_source !== 'contact'));
+const SIDES = [['all', 'All'], ['client', 'Client'], ['acquisition', 'Acquisition']];
+const sugg = r => (!r.match_source && r.suggestion && typeof r.suggestion === 'object' ? r.suggestion : null);
+/** Acquisition, or an unmatched caller who is probably an acquisition lead: managers only. */
+const isAcqRow = r => r.side === 'acquisition' || sugg(r)?.side === 'acquisition';
+/** The Client / Acquisition toggle: the stored side, or for an unmatched caller its suggestion's side. */
+const isSide = (r, k) => k === 'all' || r.side === k || (r.side === 'unknown' && sugg(r)?.side === k);
+const inSide = r => isSide(r, cb.side);
 
 async function loadCallbacks() {
   if (cb.loading) return;
@@ -129,23 +139,38 @@ function visibleRows(canSee) {
   const me = str(currentUser && currentUser.email).toLowerCase();
   return (cb.rows || []).filter(r => {
     if (!isSdr()) return true;
-    return !isAcq(r) && dialerOf(r) === me; // only the callers this rep dialled last
+    return !isAcqRow(r) && dialerOf(r) === me; // only the callers this rep dialled last
   });
 }
 
-/** Open callbacks the current user should ring, for the sub-tab badge. */
+/** Open callers waiting, newest call of each judged (it carries the freshest match). */
+const waitingGroups = rows => {
+  const recent = Date.now() - RECENT_DAYS * 864e5;
+  return groupByCaller(rows).filter(g => g.some(c => c.status === 'open') && Date.parse(g[0].called_at) >= recent);
+};
+
+/** Open callbacks the current user should ring, for the sub-tab badge. Follows the Client / Acquisition toggle. */
 export function openCallbackCount(canSee) {
   if (!cb.rows && !cb.loading) loadCallbacks();
-  const recent = Date.now() - RECENT_DAYS * 864e5;
-  return groupByCaller(visibleRows(canSee).filter(r => r.status === 'open' && Date.parse(r.called_at) >= recent)).length;
+  return waitingGroups(visibleRows(canSee)).filter(g => inSide(g[0])).length;
 }
 
 const chip = (label, bg, fg) => `<span style="font-size:10px;font-weight:700;background:${bg};color:${fg};padding:2px 7px;border-radius:8px;white-space:nowrap">${esc(label)}</span>`;
 const btn = (action, label, data, style = '') => `<button data-action="${action}" ${data} style="font-size:11px;padding:4px 10px;border:1px solid var(--border);background:#fff;border-radius:6px;cursor:pointer;font-weight:600;${style}">${label}</button>`;
 
+const whose = x => (x.client_name ? `<b>${esc(x.client_name)}</b> lead` : x.side === 'acquisition' ? '<b>THT acquisition</b> lead' : 'Lead');
+
+/** A probable match: who, and the evidence, said as a question. */
+function suggestionLine(s) {
+  const why = s.reason === 'recent_dial'
+    ? `we dialled ${esc(fmtPhone(s.phone10))} ${esc(String(s.minutes))} min before they rang`
+    : `we dialled ${esc(fmtPhone(s.phone10))}, a number in the same block, ${esc(when(s.dialled_at))}`;
+  return `<span style="color:#92400e">Possibly <b>${esc(s.company || s.contact_name || fmtPhone(s.phone10))}</b>${s.contact_name && s.contact_name !== s.company ? ` (${esc(s.contact_name)})` : ''}, ${whose(s)}: ${why}, from a different number. Not confirmed. Ring back, and attach the card if it's them.</span>`;
+}
+
 function matchLine(r, repNames) {
-  if (!r.match_source) return '<span style="color:#b45309">No match: not on any card, dial or list. Ring back and attach it to a card.</span>';
-  const who = r.client_name ? `<b>${esc(r.client_name)}</b> lead` : isAcq(r) ? '<b>THT acquisition</b> lead' : 'Lead';
+  if (!r.match_source) return sugg(r) ? suggestionLine(sugg(r)) : '<span style="color:#b45309">No match: not on any card, dial or list. Ring back and attach it to a card.</span>';
+  const who = whose(r);
   const dial = r.last_dial_at ? ` · ${esc(repNames.get(dialerOf(r)) || r.last_dial_agent || 'we')} dialled ${esc(when(r.last_dial_at))}${r.last_dial_outcome ? ` (${esc(r.last_dial_outcome)})` : ''}` : '';
   const stage = r.deal_stage && r.match_source !== 'cold_call' ? ` · card in <i>${esc(r.deal_stage)}</i>${r.deal_archived ? ' (archived)' : ''}` : '';
   const list = r.campaign_name ? ` · list: ${esc(r.campaign_name)}` : '';
@@ -168,7 +193,9 @@ function callerCard(calls, repNames) {
   const open = calls.filter(c => c.status === 'open');
   const name = r.company || r.contact_name || 'Unknown caller';
   const person = r.contact_name && r.contact_name !== r.company ? ` · ${esc(r.contact_name)}` : '';
-  const [srcLabel, bg, fg] = SOURCE[r.match_source] || ['No match', '#fee2e2', '#b91c1c'];
+  const s = sugg(r);
+  const [srcLabel, bg, fg] = SOURCE[r.match_source] || (s ? ['Possible match', '#fffbeb', '#92400e'] : ['No match', '#fee2e2', '#b91c1c']);
+  const sOnBoard = s && s.deal_id && !s.deal_archived && (state.deals || []).some(d => String(d.id) === String(s.deal_id));
   const times = calls.length > 1 ? ` · rang ${calls.length}×` : '';
   const vm = calls.find(c => c.call_type === 'voicemail' && c.recording_url);
   const onBoard = r.deal_id && !r.deal_archived && (state.deals || []).some(d => String(d.id) === String(r.deal_id));
@@ -192,6 +219,7 @@ function callerCard(calls, repNames) {
       ${vm ? `<a href="${esc(vm.recording_url)}" target="_blank" rel="noopener" style="font-size:11px;padding:4px 10px;border:1px solid var(--border);border-radius:6px;font-weight:600;color:#0f172a;text-decoration:none">▶ Voicemail</a>` : ''}
       ${btn('cbClose', 'Called back', `data-phone="${phone}" data-status="called_back"`, 'border-color:#16a34a;color:#15803d')}
       ${btn('cbClose', 'Dismiss', `data-phone="${phone}" data-status="dismissed"`, 'color:#64748b')}
+      ${sOnBoard ? btn('cbAttachSuggested', `It's them: attach ${esc(s.company || 'that card')}`, `data-phone="${phone}" data-deal="${esc(s.deal_id)}"`, 'border-color:#92400e;color:#92400e') : ''}
       ${btn('cbAttach', r.match_source === 'deal' || r.match_source === 'manual' ? 'Change card' : 'Attach to card', `data-phone="${phone}"`)}
     </div>
     ${cb.attaching === r.phone10 ? attachHtml(r) : ''}
@@ -207,7 +235,18 @@ export function renderCallbacks(section, canSee, reps = []) {
     return section('Callbacks', '<div style="font-size:12px;color:#94a3b8">Loading…</div>');
   }
   if (cb.error) return section('Callbacks', `<div style="font-size:12px;color:#dc2626">${esc(cb.error)}</div>`);
-  const rows = visibleRows(canSee);
+  const visible = visibleRows(canSee);
+  // Client / Acquisition, counted on the callers waiting now. SDRs never get the Acquisition button (they see none).
+  const sides = SIDES.filter(([k]) => !(isSdr() && k === 'acquisition'));
+  if (!sides.some(([k]) => k === cb.side)) cb.side = 'all';
+  const waitingAll = waitingGroups(visible);
+  const sideBtn = ([k, label]) => {
+    const n = waitingAll.filter(g => isSide(g[0], k)).length;
+    const on = cb.side === k;
+    return `<button data-action="cbSide" data-side="${k}" style="font-size:12px;padding:4px 12px;border:1px solid ${on ? 'var(--purple)' : 'var(--border)'};background:${on ? '#f3e8ff' : '#fff'};color:${on ? 'var(--purple)' : 'var(--text-muted)'};border-radius:6px;cursor:pointer;font-weight:600">${label} (${n})</button>`;
+  };
+  const sideFilter = `<div style="display:flex;gap:6px;margin-bottom:10px">${sides.map(sideBtn).join('')}</div>`;
+  const rows = visible.filter(inSide);
   const recent = Date.now() - RECENT_DAYS * 864e5;
   const doneSince = Date.now() - DONE_SHOW_DAYS * 864e5;
   const all = groupByCaller(rows);
@@ -233,7 +272,7 @@ export function renderCallbacks(section, canSee, reps = []) {
   const intro = `<div style="font-size:12px;color:#475569;margin-bottom:10px">Everyone who rang our JustCall lines and wasn't answered, matched to their card, the dial we made or the list they're on. Updated every 3 minutes. A callback clears by itself once anyone dials the number back; use <b>Called back</b> if you rang from another phone.</div>`;
   const list = gs => gs.map(g => callerCard(g, repNames)).join('');
   const toggle = (action, shown, n, label) => `<button data-action="${action}" style="font-size:12px;border:none;background:none;color:#2563eb;cursor:pointer;padding:0">${shown ? 'Hide' : 'Show'} ${label} (${n})</button>`;
-  return section(`To call back (${openNow.length})`, (isSdr() ? '' : intro + repFilter) + (openNow.length ? list(openNow) : '<div style="font-size:12px;color:#94a3b8">Nobody waiting. 🎉</div>'))
+  return section(`To call back (${openNow.length})`, (isSdr() ? sideFilter : intro + sideFilter + repFilter) + (openNow.length ? list(openNow) : '<div style="font-size:12px;color:#94a3b8">Nobody waiting. 🎉</div>'))
     + (older.length ? section(`Older than ${RECENT_DAYS} days, still open (${older.length})`, toggle('cbToggleOlder', cb.showOlder, older.length, 'them') + (cb.showOlder ? '<div style="margin-top:8px">' + list(older) + '</div>' : '')) : '')
     + (done.length ? section(`Dealt with, last ${DONE_SHOW_DAYS} days (${done.length})`, toggle('cbToggleDone', cb.showDone, done.length, 'them') + (cb.showDone ? '<div style="margin-top:8px">' + list(done) + '</div>' : '')) : '');
 }
@@ -243,6 +282,22 @@ const openIdsFor = phone => (cb.rows || []).filter(r => r.phone10 === phone && r
 
 /** The client a card belongs to, the same way callback-sync reads it. */
 const dealClient = d => str(d.coldCallClient) || (str(d.pipeline) === 'Client' ? str(d.stage) : '') || null;
+/** The card's side, by callback-sync's rule (lib.ts candidateSide): keep the two in step. */
+const dealSide = d => (dealClient(d) ? 'client' : ['Acquisition', 'Nurture', 'Renewal'].includes(str(d.pipeline)) ? 'acquisition' : 'unknown');
+
+/** Attach every call from this number to a card, by hand. callback-sync never re-matches it afterwards. */
+async function attachTo(el, phone, d) {
+  const ids = (cb.rows || []).filter(r => r.phone10 === phone).map(r => r.call_id);
+  el.disabled = true;
+  const { error } = await supabase.from('inbound_calls').update({
+    match_source: 'manual', side: dealSide(d), suggestion: null, deal_id: String(d.id), deal_archived: false,
+    deal_stage: str(d.stage) || null, deal_pipeline: str(d.pipeline) || null, client_name: dealClient(d),
+    company: str(d.company) || null, contact_name: str(d.contact) || null, interaction_written: false,
+    matched_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+  }).in('call_id', ids);
+  if (error) { alert('Could not attach: ' + error.message); el.disabled = false; return; }
+  cb.attaching = null; cb.rows = null; loadCallbacks();
+}
 
 registerActions({
   cbCall(el) {
@@ -266,17 +321,14 @@ registerActions({
     const id = (/#([^#\s]+)$/.exec(v) || [])[1];
     const d = id && (state.deals || []).find(x => String(x.id) === id);
     if (!d) { alert('Pick a card from the list.'); return; }
-    const ids = (cb.rows || []).filter(r => r.phone10 === el.dataset.phone).map(r => r.call_id);
-    el.disabled = true;
-    const { error } = await supabase.from('inbound_calls').update({
-      match_source: 'manual', deal_id: String(d.id), deal_archived: false, deal_stage: str(d.stage) || null,
-      deal_pipeline: str(d.pipeline) || null, client_name: dealClient(d), company: str(d.company) || null,
-      contact_name: str(d.contact) || null, interaction_written: false, matched_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }).in('call_id', ids);
-    if (error) { alert('Could not attach: ' + error.message); el.disabled = false; return; }
-    cb.attaching = null; cb.rows = null; loadCallbacks();
+    await attachTo(el, el.dataset.phone, d);
   },
+  async cbAttachSuggested(el) {
+    const d = (state.deals || []).find(x => String(x.id) === el.dataset.deal);
+    if (!d) { alert('That card is no longer on the board.'); return; }
+    await attachTo(el, el.dataset.phone, d);
+  },
+  cbSide(el) { cb.side = el.dataset.side || 'all'; render(); },
   cbRep(el, e) { if (e.type !== 'change') return; cb.rep = el.value; render(); },
   cbToggleOlder() { cb.showOlder = !cb.showOlder; render(); },
   cbToggleDone() { cb.showDone = !cb.showDone; render(); },
