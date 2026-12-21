@@ -1,13 +1,13 @@
 // ═══════════════════════════════════════════════════════════
 // BLOOIO — In-CRM texting via Blooio API (thread viewer + send)
 // ═══════════════════════════════════════════════════════════
-import { state, pendingWrites } from './app.js?v=20261222003803';
-import { showToast, sbCreateActivity, sbUpdateDeal, camelToSnake } from './api.js?v=20261222003803';
-import { uid, getToday, esc, applyTemplate } from './utils.js?v=20261222003803';
-import { refreshModal } from './render.js?v=20261222003803';
-import { SEQUENCE_TEMPLATES, CLIENT_LEAD_TEMPLATES } from './config.js?v=20261222003803';
-import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261222003803';
-import { findClientForDeal } from './client-info.js?v=20261222003803';
+import { state, pendingWrites } from './app.js?v=20261221133538';
+import { showToast, sbCreateActivity, sbUpdateDeal, camelToSnake } from './api.js?v=20261221133538';
+import { uid, getToday, esc, applyTemplate } from './utils.js?v=20261221133538';
+import { refreshModal } from './render.js?v=20261221133538';
+import { SEQUENCE_TEMPLATES, CLIENT_LEAD_TEMPLATES } from './config.js?v=20261221133538';
+import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261221133538';
+import { findClientForDeal } from './client-info.js?v=20261221133538';
 
 let cachedFromNumber = null;
 
