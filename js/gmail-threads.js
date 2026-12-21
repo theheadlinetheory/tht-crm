@@ -13,16 +13,16 @@
 // whole problem: you scrolled past signatures and quoted chains looking for the
 // one line that mattered.
 
-import { state } from './app.js?v=20261221020804';
-import { esc, str, brandIcon, jsArg } from './utils.js?v=20261221020804';
-import { isAdmin, currentUser, hasCompanyGoogle } from './auth.js?v=20261221020804';
-import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261221020804';
+import { state } from './app.js?v=20261222003803';
+import { esc, str, brandIcon, jsArg } from './utils.js?v=20261222003803';
+import { isAdmin, currentUser, hasCompanyGoogle } from './auth.js?v=20261222003803';
+import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261222003803';
 // Always refreshModal(TRUE): the no-argument form takes a targeted path that
 // only replaces #activities-container, so this section — which lives
 // elsewhere in the modal — would never repaint after loading.
-import { refreshModal } from './render.js?v=20261221020804';
-import { sbUpdateDeal } from './api.js?v=20261221020804';
-import { trimBody, formatThreadDate, gmailThreadUrl } from './gmail-body.js?v=20261221020804';
+import { refreshModal } from './render.js?v=20261222003803';
+import { sbUpdateDeal } from './api.js?v=20261222003803';
+import { trimBody, formatThreadDate, gmailThreadUrl } from './gmail-body.js?v=20261222003803';
 
 const _cache = {};   // `${dealId}|${mailbox}` -> { threads, participants }
 const _state = {};   // dealId -> { mailbox, loading, error }

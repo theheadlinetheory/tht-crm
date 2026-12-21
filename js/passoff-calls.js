@@ -7,10 +7,10 @@
 // (Aidan, 2026-12-16). With one call, the usual case, nothing is asked and the draft runs as before.
 // The ticked calls that have no transcript yet are transcribed first, each in its own request.
 
-import { invokeEdgeFunction } from './api.js?v=20261221020804';
-import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261221020804';
-import { esc } from './utils.js?v=20261221020804';
-import { callRowLabel, callsToTranscribe, pickerTitle, transcribeRequest } from './passoff-calls-core.js?v=20261221020804';
+import { invokeEdgeFunction } from './api.js?v=20261222003803';
+import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261222003803';
+import { esc } from './utils.js?v=20261222003803';
+import { callRowLabel, callsToTranscribe, pickerTitle, transcribeRequest } from './passoff-calls-core.js?v=20261222003803';
 
 const OVERLAY_ID = 'passoff-calls-overlay';
 const TRANSCRIBE_WAIT_MS = 75000;
