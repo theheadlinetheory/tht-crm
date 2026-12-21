@@ -86,7 +86,7 @@ function body(dealId) {
   if (row.status === 'posted') {
     return head('<span style="font-size:11px;color:#059669;font-weight:600">✓ Posted</span>')
       + `<div style="font-size:12px;color:#334155">Posted ${esc(fmt(row.posted_at))} by ${esc(row.posted_by || '')}. Recording: ${esc(row.recording_note || '—')}</div>`
-      + (row.one_call_close == null ? '' : `<div style="font-size:12px;color:#334155;margin-top:2px">${row.one_call_close ? '✅ One call close' : '🔍 Not a one call close (more discovery needed)'}</div>`)
+      + (row.one_call_close == null ? '' : `<div style="font-size:12px;color:#334155;margin-top:2px">${row.one_call_close ? '✅ Discovery completed' : '🔍 More discovery needed'}</div>`)
       + (row.error ? `<div style="font-size:12px;color:#b91c1c;margin-top:4px">${esc(row.error)}</div>` : '')
       + `<div style="margin-top:4px">${docLink}</div>`;
   }
@@ -113,18 +113,19 @@ function body(dealId) {
   if (row.error) h += `<div style="font-size:12px;color:#b91c1c;margin-top:6px">${esc(row.error)}</div>`;
   h += oneCallClosePicker(dealId, c);
   const canPost = c.oneCallClose === true || c.oneCallClose === false;
-  h += `<button style="${BTN};background:${canPost ? '#16a34a' : '#94a3b8'};color:#fff;margin-top:8px;width:100%" ${canPost ? '' : 'title="Answer One call close? first"'} onclick="dhPost(${id})">Post to #demo-handoffs</button>`;
+  h += `<button style="${BTN};background:${canPost ? '#16a34a' : '#94a3b8'};color:#fff;margin-top:8px;width:100%" ${canPost ? '' : 'title="Pick Discovery completed or More discovery needed first"'} onclick="dhPost(${id})">Post to #demo-handoffs</button>`;
   return h;
 }
 
-// Aidan, 2026-12-19: every hand-off says whether the demo is a one call close (discovery done, close on the
-// demo) or still needs discovery. Required before posting; the edge fn adds the line to the channel message.
+// Aidan, 2026-12-19: every hand-off says whether discovery is done or more is needed on the demo. Required
+// before posting; the edge fn adds the line to the channel message. Ioannis 12-22: no "one call close" wording,
+// just "Discovery completed" / "More discovery needed" (field name kept).
 function oneCallClosePicker(dealId, c) {
   const id = jsArg(dealId);
   const opt = (v, label) => `<label style="font-size:12px;cursor:pointer;margin-right:12px"><input type="radio" name="dh-1cc-${escAttr(dealId)}" ${c.oneCallClose === v ? 'checked' : ''} onchange="dhOneCallClose(${id},${v})"> ${label}</label>`;
   return `<div style="margin-top:10px;padding:6px 8px;background:#fff;border:1px solid #cbd5e1;border-radius:6px">`
-    + `<div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:4px">One call close? <span style="font-weight:400">(goes in the channel message)</span></div>`
-    + opt(true, 'Yes: discovery done, close on the demo') + opt(false, 'No: more discovery needed')
+    + `<div style="font-size:11px;font-weight:600;color:#475569;margin-bottom:4px">Discovery? <span style="font-weight:400">(goes in the channel message)</span></div>`
+    + opt(true, 'Discovery completed') + opt(false, 'More discovery needed')
     + `</div>`;
 }
 
@@ -188,8 +189,8 @@ window.dhPost = async (dealId) => {
   const top = str(document.getElementById('dh-top-' + dealId)?.value ?? c.top).trim();
   const thread = str(document.getElementById('dh-thread-' + dealId)?.value ?? c.thread).trim();
   if (!top || !thread) { showToast('Both boxes need text', 'warn'); return; }
-  if (c.oneCallClose !== true && c.oneCallClose !== false) { showToast('Answer "One call close?" first', 'warn'); return; }
-  if (!confirm(`Post this to #demo-handoffs now, marked ${c.oneCallClose ? 'ONE CALL CLOSE' : 'NOT a one call close'}?`)) return;
+  if (c.oneCallClose !== true && c.oneCallClose !== false) { showToast('Pick Discovery completed or More discovery needed first', 'warn'); return; }
+  if (!confirm(`Post this to #demo-handoffs now, marked ${c.oneCallClose ? 'DISCOVERY COMPLETED' : 'MORE DISCOVERY NEEDED'}?`)) return;
   c.busy = true;
   c.row = { ...(c.row || {}), status: 'posting' };
   paint(dealId);
