@@ -46,7 +46,7 @@ let _offer = (() => { try { const v = localStorage.getItem(OFFER_KEY) || ''; ret
 const OFFERS = [{ key: '', label: 'All offers' }, { key: 'ppm', label: 'PPM' }, { key: 'retainer', label: 'Retainer' }];
 // Channels (Lars, 2026-10-08): '' = every channel, else the one the lead replied on. Same mechanics as the offer filter.
 const CHANNEL_KEY = 'funnelChannel';
-const CHANNELS = [{ key: '', label: 'All channels' }, { key: 'email', label: 'Email' }, { key: 'linkedin', label: 'LinkedIn' }, { key: 'sms', label: 'SMS' }, { key: 'cold_call', label: 'Cold calling' }, { key: 'aeo', label: 'AEO/GEO' }, { key: 'reactivation', label: 'Reactivation' }]; // AEO/GEO (Lars, 2026-11-05): inbound bookers on none of our lists
+const CHANNELS = [{ key: '', label: 'All channels' }, { key: 'email', label: 'Email' }, { key: 'linkedin', label: 'LinkedIn' }, { key: 'sms', label: 'SMS' }, { key: 'cold_call', label: 'Cold calling' }, { key: 'aeo', label: 'AEO/GEO' }, { key: 'referral', label: 'Referral' }, { key: 'reactivation', label: 'Reactivation' }]; // AEO/GEO (Lars, 2026-11-05): inbound bookers on none of our lists
 let _channel = (() => { try { const v = localStorage.getItem(CHANNEL_KEY) || ''; return CHANNELS.some(c => c.key === v) ? v : ''; } catch (_) { return ''; } })();
 // Niches (Lars, 2026-11-24): '' = every niche, else the trade the campaign names ("Chicago HVAC Acquisition"). The level
 // functions read it off the lead's campaign name, so it holds through every level. SMS / LinkedIn / inbound cards carry no
