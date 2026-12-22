@@ -177,7 +177,8 @@ function suggestionLine(s) {
 /** What an unmatched caller said, transcribed by callback-sync (unmatched callers only, Aidan 2026-12-22). */
 function transcriptLine(calls) {
   const t = calls.map(c => str(c.voicemail_transcript)).find(Boolean);
-  if (!t) return '';
+  // a silent recording comes back as "you" / "Thank you." (whisper on silence): nothing worth showing
+  if (!t || t.split(/\s+/).length < 4) return '';
   const short = t.length > 280 ? t.slice(0, 280) + '…' : t;
   return `<div title="${esc(t)}" style="font-size:12px;color:#334155;margin-top:6px;padding:6px 8px;background:#f8fafc;border-left:3px solid #cbd5e1;border-radius:4px"><b>Voicemail said:</b> <i>"${esc(short)}"</i></div>`;
 }
