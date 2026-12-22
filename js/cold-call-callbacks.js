@@ -22,6 +22,8 @@
 // (lib.ts candidateSide), never from the line rung. A caller nothing matched may carry a SUGGESTION (a lead we
 // hand-dialled from another number just before): shown as "Possibly …", never treated as a match, and filed under its
 // side only as "probable". SDRs never see acquisition callbacks, suggested or not (the database enforces it too).
+// An unmatched caller's voicemail is transcribed by callback-sync (Aidan 2026-12-22) and shown under the row; a company,
+// full name or number they said can become a suggestion the same way ("in their voicemail they said …").
 
 import { state } from './app.js?v=20261221133538';
 import { render } from './render.js?v=20261221133538';
@@ -161,11 +163,23 @@ const btn = (action, label, data, style = '') => `<button data-action="${action}
 const whose = x => (x.client_name ? `<b>${esc(x.client_name)}</b> lead` : x.side === 'acquisition' ? '<b>THT acquisition</b> lead' : 'Lead');
 
 /** A probable match: who, and the evidence, said as a question. */
+const WHY = {
+  recent_dial: s => `we dialled ${esc(fmtPhone(s.phone10))} ${esc(String(s.minutes))} min before they rang, from a different number`,
+  same_block: s => `we dialled ${esc(fmtPhone(s.phone10))}, a number in the same block, ${esc(when(s.dialled_at))}, from a different number`,
+  voicemail_name: s => `in their voicemail they said "${esc(s.heard || '')}"`,
+  voicemail_number: s => `in their voicemail they left ${esc(fmtPhone(s.heard || s.phone10))}, which is this lead's number`,
+};
 function suggestionLine(s) {
-  const why = s.reason === 'recent_dial'
-    ? `we dialled ${esc(fmtPhone(s.phone10))} ${esc(String(s.minutes))} min before they rang`
-    : `we dialled ${esc(fmtPhone(s.phone10))}, a number in the same block, ${esc(when(s.dialled_at))}`;
-  return `<span style="color:#92400e">Possibly <b>${esc(s.company || s.contact_name || fmtPhone(s.phone10))}</b>${s.contact_name && s.contact_name !== s.company ? ` (${esc(s.contact_name)})` : ''}, ${whose(s)}: ${why}, from a different number. Not confirmed. Ring back, and attach the card if it's them.</span>`;
+  const why = (WHY[s.reason] || WHY.same_block)(s);
+  return `<span style="color:#92400e">Possibly <b>${esc(s.company || s.contact_name || fmtPhone(s.phone10))}</b>${s.contact_name && s.contact_name !== s.company ? ` (${esc(s.contact_name)})` : ''}, ${whose(s)}: ${why}. Not confirmed. Ring back, and attach the card if it's them.</span>`;
+}
+
+/** What an unmatched caller said, transcribed by callback-sync (unmatched callers only, Aidan 2026-12-22). */
+function transcriptLine(calls) {
+  const t = calls.map(c => str(c.voicemail_transcript)).find(Boolean);
+  if (!t) return '';
+  const short = t.length > 280 ? t.slice(0, 280) + '…' : t;
+  return `<div title="${esc(t)}" style="font-size:12px;color:#334155;margin-top:6px;padding:6px 8px;background:#f8fafc;border-left:3px solid #cbd5e1;border-radius:4px"><b>Voicemail said:</b> <i>"${esc(short)}"</i></div>`;
 }
 
 function matchLine(r, repNames) {
@@ -212,6 +226,7 @@ function callerCard(calls, repNames) {
       <div style="display:flex;gap:4px;flex-shrink:0">${chip(srcLabel, bg, fg)}${r.match_count > 1 ? chip(`on ${r.match_count} clients' lists`, '#fee2e2', '#b91c1c') : ''}</div>
     </div>
     <div style="font-size:12px;color:#475569;margin-top:6px">${matchLine(r, repNames)}</div>
+    ${transcriptLine(calls)}
     ${done ? `<div style="font-size:11px;margin-top:6px;color:#15803d"><b>${doneTxt}</b>${r.handled_note ? ' · ' + esc(r.handled_note) : ''}</div>` : `
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
       ${btn('cbCall', 'Call back', `data-phone="${phone}" data-line="${esc(r.justcall_number || '')}" data-title="${esc(name)}" data-deal="${esc(onBoard ? r.deal_id : '')}"`, 'background:#f97316;border-color:#f97316;color:#fff')}
