@@ -8,9 +8,9 @@
 // lets an admin Skip it or Send it now. Per-client on/off lives in Settings ›
 // Clients ("Check-in confirmation email"). Rows: table checkin_confirmations.
 
-import { supabase } from './supabase-client.js?v=20261223041240';
-import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261223041240';
-import { esc, str, jsArg } from './utils.js?v=20261223041240';
+import { supabase } from './supabase-client.js?v=20261223120547';
+import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261223120547';
+import { esc, str, jsArg } from './utils.js?v=20261223120547';
 
 const _s = { loading: false, rows: null, error: '', busy: '', note: {} };
 
