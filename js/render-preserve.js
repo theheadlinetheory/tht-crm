@@ -43,9 +43,29 @@ function openModal(doc) {
   return typeof doc.querySelector === 'function' ? doc.querySelector('.modal-overlay .modal') : null;
 }
 
+// A call recording that is playing (or was paused part-way) is an <audio> the rebuild throws away: the player
+// snapped back to 0:00 mid-call and had to be started again (Aidan, 2026-12-23). The markup cannot carry the
+// position, so the element itself is carried: after the swap it takes the place of its rebuilt copy (same
+// src). Done in the same synchronous task, the browser never pauses it — no gap in the sound.
+export function captureMedia(root) {
+  if (!root || typeof root.querySelectorAll !== 'function') return [];
+  return [...root.querySelectorAll('audio,video')].filter(m => m.getAttribute('src') && (!m.paused || m.currentTime > 0));
+}
+
+export function restoreMedia(root, kept) {
+  if (!kept || !kept.length || !root || typeof root.querySelectorAll !== 'function') return;
+  const fresh = [...root.querySelectorAll('audio,video')];
+  for (const old of kept) {
+    if (old.isConnected) continue; // the rebuild did not touch it
+    const i = fresh.findIndex(m => m !== old && m.tagName === old.tagName && m.getAttribute('src') === old.getAttribute('src'));
+    if (i < 0) continue; // its row is gone — card closed, call removed
+    fresh.splice(i, 1)[0].replaceWith(old);
+  }
+}
+
 export function capturePreserve(doc) {
   const view = doc.defaultView || {};
-  const snap = { id: null, value: null, start: null, end: null, scrollX: view.scrollX || 0, scrollY: view.scrollY || 0, modalScroll: null };
+  const snap = { id: null, value: null, start: null, end: null, scrollX: view.scrollX || 0, scrollY: view.scrollY || 0, modalScroll: null, media: captureMedia(doc) };
   // An open deal card scrolls inside .modal, not the window: rebuilt, it came back at the top, which read as
   // the Calendly notes box "going up" mid-typing (Ioannis, 2026-11-06).
   const modal = openModal(doc);
@@ -63,6 +83,7 @@ export function capturePreserve(doc) {
 
 export function restorePreserve(doc, snap) {
   if (!snap) return;
+  restoreMedia(doc, snap.media);
   const view = doc.defaultView;
   if (view && typeof view.scrollTo === 'function' && (view.scrollX !== snap.scrollX || view.scrollY !== snap.scrollY)) {
     view.scrollTo(snap.scrollX, snap.scrollY);

@@ -1,9 +1,9 @@
-import { state, pendingWrites } from './app.js?v=20261223120547';
-import { sbUpdatePassOff, sbDeletePassOff, camelToSnake, normalizeRow, showToast } from './api.js?v=20261223120547';
-import { isAdmin, isEmployee } from './auth.js?v=20261223120547';
-import { esc, escAttr, str, jsArg } from './utils.js?v=20261223120547';
-import { leadCardId } from './lead-card.js?v=20261223120547';
-import { render } from './render.js?v=20261223120547';
+import { state, pendingWrites } from './app.js?v=20261223162054';
+import { sbUpdatePassOff, sbDeletePassOff, camelToSnake, normalizeRow, showToast } from './api.js?v=20261223162054';
+import { isAdmin, isEmployee } from './auth.js?v=20261223162054';
+import { esc, escAttr, str, jsArg } from './utils.js?v=20261223162054';
+import { leadCardId } from './lead-card.js?v=20261223162054';
+import { render } from './render.js?v=20261223162054';
 
 // The billing month ('July/26') is deliberately not a column — the sheet shows
 // the exact date the lead was passed off instead.

@@ -5,7 +5,7 @@
 // parameter so node can drive it with a stub.
 // Run: node scripts/test-render-preserve.mjs
 import assert from 'node:assert/strict';
-import { isTextEntry, capturePreserve, restorePreserve } from '../js/render-preserve.js';
+import { isTextEntry, capturePreserve, restorePreserve, captureMedia, restoreMedia } from '../js/render-preserve.js';
 
 let passed = 0;
 const test = (name, fn) => {
@@ -212,6 +212,63 @@ test('no open card: a document without querySelector still works', () => {
   const snap = capturePreserve(d);
   assert.equal(snap.modalScroll, null);
   restorePreserve(d, snap);
+});
+
+// ── Media: a call recording keeps playing across a rebuild ──
+function audio(src, { paused = true, currentTime = 0, isConnected = true } = {}) {
+  return { tagName: 'AUDIO', _src: src, paused, currentTime, isConnected, replaced: null,
+    getAttribute(n) { return n === 'src' ? this._src : null; },
+    replaceWith(o) { this.replaced = o; this.isConnected = false; o.isConnected = true; } };
+}
+const root = list => ({ querySelectorAll: () => list });
+
+test('a playing recording is put back in place of its rebuilt copy', () => {
+  const playing = audio('https://x/rec1.mp3', { paused: false, currentTime: 42 });
+  const idle = audio('https://x/rec2.mp3');
+  const snap = captureMedia(root([playing, idle]));
+  playing.isConnected = false; idle.isConnected = false;        // innerHTML swap
+  const fresh1 = audio('https://x/rec1.mp3'), fresh2 = audio('https://x/rec2.mp3');
+  restoreMedia(root([fresh1, fresh2]), snap);
+  assert.equal(fresh1.replaced, playing, 'the playing element was not carried over');
+  assert.equal(fresh2.replaced, null, 'an untouched player was swapped for no reason');
+});
+
+test('a paused recording keeps its position too', () => {
+  const half = audio('https://x/rec1.mp3', { paused: true, currentTime: 80 });
+  const snap = captureMedia(root([half]));
+  half.isConnected = false;
+  const fresh = audio('https://x/rec1.mp3');
+  restoreMedia(root([fresh]), snap);
+  assert.equal(fresh.replaced, half);
+});
+
+test('a player the rebuild did not touch is left alone', () => {
+  const playing = audio('https://x/rec1.mp3', { paused: false, currentTime: 5 });
+  const snap = captureMedia(root([playing]));
+  restoreMedia(root([playing]), snap);                           // still in the page
+  assert.equal(playing.replaced, null);
+});
+
+test('the recording is gone after the rebuild: nothing is put back', () => {
+  const playing = audio('https://x/rec1.mp3', { paused: false, currentTime: 5 });
+  const snap = captureMedia(root([playing]));
+  playing.isConnected = false;
+  const other = audio('https://x/other.mp3');
+  restoreMedia(root([other]), snap);
+  assert.equal(other.replaced, null);
+});
+
+test('capturePreserve / restorePreserve carry the playing recording', () => {
+  const playing = audio('https://x/rec1.mp3', { paused: false, currentTime: 42 });
+  const d = doc([], null);
+  let list = [playing];
+  d.querySelectorAll = () => list;
+  const snap = capturePreserve(d);
+  playing.isConnected = false;
+  const fresh = audio('https://x/rec1.mp3');
+  list = [fresh];
+  restorePreserve(d, snap);
+  assert.equal(fresh.replaced, playing);
 });
 
 console.log(`\n${passed} passed`);

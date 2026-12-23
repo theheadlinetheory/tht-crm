@@ -7,9 +7,9 @@
 // 'unknown' (Tim, 2026-12-23): calendly-webhook stamps it on a booker it found on none of our lists, instead of
 // guessing AEO/GEO. The card shows a grey "?" — click it to pick the channel. 'referral' is its own channel now:
 // the webhook sets it when the booker answers "How did you hear about us?" with Referral.
-import { svgIcon, esc, jsArg } from './utils.js?v=20261223120547';
-import { state, pendingWrites } from './app.js?v=20261223120547';
-import { sbUpdateDeal, showToast } from './api.js?v=20261223120547';
+import { svgIcon, esc, jsArg } from './utils.js?v=20261223162054';
+import { state, pendingWrites } from './app.js?v=20261223162054';
+import { sbUpdateDeal, showToast } from './api.js?v=20261223162054';
 
 export const ACQUISITION_CHANNELS = ['Email', 'Cold Calling', 'SMS', 'LinkedIn', 'AEO/GEO', 'Referral', 'Reactivation', 'Unassigned', 'Other'];
 
