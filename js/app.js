@@ -1,9 +1,9 @@
 // ═══════════════════════════════════════════════════════════
 // APP — Entry point, initApp, re-exports from state.js
 // ═══════════════════════════════════════════════════════════
-import { REPLY_CHECK_INTERVAL, SYNC_INTERVAL } from './config.js?v=20261223162054';
+import { SYNC_INTERVAL } from './config.js?v=20261223162054';
 import { render } from './render.js?v=20261223162054';
-import { syncFromSheet, pollReplyStatus, initialSync, subscribeRealtime, flushRealtimeQueue, msSinceLastSync } from './api.js?v=20261223162054';
+import { initialSync, subscribeRealtime, flushRealtimeQueue, msSinceLastSync } from './api.js?v=20261223162054';
 import { isAdmin, isEmployee, loadCampaignAssignments, listenCampaignAssignments, setupAuthListener } from './auth.js?v=20261223162054';
 import { initJustCallDialer } from './dialer.js?v=20261223162054';
 import './email.js?v=20261223162054';
@@ -15,7 +15,7 @@ import { state, pendingWrites } from './state.js?v=20261223162054';
 // ─── Re-export state from centralized module ───
 export {
   state, store, COLD_CALL_SUBTABS,
-  pendingWrites, failedWriteQueue, pendingDealFields, inFlightActivityIds,
+  pendingWrites, pendingDealFields, inFlightActivityIds,
   deletedDealIds, deletedActivityIds, completedActivityIds, deletedClientIds,
   savedScrollLeft, setSavedScrollLeft,
   settingsOpen, setSettingsOpen,
@@ -78,14 +78,11 @@ export async function initApp(){
         if (msSinceLastSync() > 60000) initialSync(false);
       }
     });
-    if(isAdmin()||isEmployee()){
-      setInterval(pollReplyStatus, REPLY_CHECK_INTERVAL);
-      // check-replies runs from pg_cron ('check-replies-5min') on the CRM
-      // project, not from here. Firing it from every open tab (2026-09-18:
-      // ~130 runs/hour, each walking 4,250 deals against Smartlead) pinned the
-      // whole account at its 800/min cap. The realtime channel still delivers
-      // has_new_reply to this tab the moment the server writes it.
-    }
+    // check-replies runs from pg_cron ('check-replies-5min') on the CRM
+    // project, not from here. Firing it from every open tab (2026-09-18:
+    // ~130 runs/hour, each walking 4,250 deals against Smartlead) pinned the
+    // whole account at its 800/min cap. The realtime channel still delivers
+    // has_new_reply to this tab the moment the server writes it.
     initJustCallDialer();
     import('./number-health.js?v=20261223162054').then(m => m.loadNumberHealth()).catch(e => console.warn('Number health load failed:', e));
     import('./warm-call.js?v=20261223162054').catch(e => console.warn('Warm call module load failed:', e));

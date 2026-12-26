@@ -122,7 +122,6 @@ export const state = {
 
 // ─── Pending writes guard ───
 export const pendingWrites = { value: 0 };
-export const failedWriteQueue = [];
 export const pendingDealFields = {};
 // Bumped whenever state.deals changes without the array itself being replaced (realtime pushes,
 // splices and in-place merges), so a cache keyed on the array can tell it went stale.
@@ -249,5 +248,5 @@ export const store = {
 
 // Warn user before closing if writes are still in flight
 window.addEventListener('beforeunload', e => {
-  if(pendingWrites.value > 0 || failedWriteQueue.length > 0){ e.preventDefault(); e.returnValue=''; }
+  if(pendingWrites.value > 0){ e.preventDefault(); e.returnValue=''; }
 });
