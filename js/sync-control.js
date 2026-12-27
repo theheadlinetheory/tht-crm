@@ -35,3 +35,12 @@ export function singleFlight(fn) {
     return queued;
   };
 }
+
+/** Rejects if `promise` has not settled after `ms`, so one request that never answers cannot hold up the next run. */
+export function withTimeout(promise, ms, message = 'The server did not answer in time') {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}

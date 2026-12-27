@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createBackoff, singleFlight } from '../js/sync-control.js';
+import { createBackoff, singleFlight, withTimeout } from '../js/sync-control.js';
 
 let t = 0;
 const next = createBackoff({ base: 1000, max: 8000, quietMs: 60000, now: () => t, random: () => 0 });
@@ -18,4 +18,6 @@ const failing = singleFlight(async (x) => { if (x) throw new Error('down'); retu
 const a = failing(true), b = failing(false);
 await assert.rejects(a, /down/);
 assert.equal(await b, 'ok');
+assert.equal(await withTimeout(Promise.resolve(1), 50), 1);
+await assert.rejects(withTimeout(new Promise(() => {}), 5), /did not answer/);
 console.log('sync-control: all passed');

@@ -81,6 +81,7 @@ import { renderDialTimes } from './cc-dial-times.js?v=20261228034732';
 import { etDay } from './sdr-metrics.js?v=20261228034732';
 import { renderCallReviews } from './call-reviews.js?v=20261228034732';
 import { checked } from './write-safety.js?v=20261228034732';
+import { withTimeout } from './sync-control.js?v=20261228034732';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
 
@@ -172,6 +173,7 @@ const POLL_MS = 120000;
 // Dials per day, rep and client are held for the weeks the screens can show: the trend goes back 12 weeks, the
 // leaderboard a month. One spare week so "12 weeks ago" is whole.
 const CORE_WEEKS = 13;
+const READ_TIMEOUT_MS = 60000;      // a read that never answers must not stop the next refresh
 const FULL_RELOAD_MS = 30 * 60000;    // a full re-read this often also picks up anything a "changed since" read can't see
 const CURSOR_OVERLAP_MS = 10 * 60000; // re-ask this far back: longer than any sync run, and safe against clock skew
 
@@ -266,13 +268,13 @@ async function loadAll({ full = false } = {}) {
     // "Appointment Booked" click that never became a tracker row is not a meeting.
     // Through cc_meeting_inputs() and not the table: an SDR's own read of lead_tracker only returns the deals they
     // booked, which left every other rep at 0 on their leaderboard and their weekly caps short.
-    const [core, mi, meta, settingsRes] = await Promise.all([
+    const [core, mi, meta, settingsRes] = await withTimeout(Promise.all([
       rpc('cc_core_cube', { p_since: from, p_changed_since: changedSince }),
       rpc('cc_meeting_inputs', { p_since: since, p_known_version: wantFull ? null : (cc.meetVersion || null) }), // no meetings without the tracker: an error here shows, dials are never counted instead
       wantFull ? rpc('cc_meta', { p_since: since }) : null,
       supabase.from('crm_settings').select('key,value').in('key', SETTING_KEYS),
-    ]);
-    if (!(state.assignableUsers || []).length) await loadAssignableUsers().catch(() => null);
+    ]), READ_TIMEOUT_MS);
+    if (!(state.assignableUsers || []).length) await withTimeout(loadAssignableUsers(), READ_TIMEOUT_MS).catch(() => null);
     cc.core = applyCore(wantFull ? [] : cc.core, core);
     cc.coreSince = from;
     cc.coreCursor = core.server_time;
@@ -284,7 +286,7 @@ async function loadAll({ full = false } = {}) {
     if (!freshMeta) {
       const agents = new Set(cc.meta.agents.map(a => a.e)), clients = new Set(cc.meta.clients.map(c => c.c));
       const unknown = (core.rows || []).some(r => (r.e && !agents.has(r.e)) || (r.c && !clients.has(r.c)));
-      if (unknown || (!isSdr() && (core.rows || []).length)) freshMeta = await rpc('cc_meta', { p_since: since });
+      if (unknown || (!isSdr() && (core.rows || []).length)) freshMeta = await withTimeout(rpc('cc_meta', { p_since: since }), READ_TIMEOUT_MS);
     }
     if (freshMeta) {
       freshMeta.agents = [...(freshMeta.agents || [])].sort((a, b) => a.f - b.f); // in the order of each login's first dial
@@ -339,7 +341,7 @@ function lazy(map, key, read) {
 async function loadLazy(e) {
   if (e.loading) return;
   e.loading = true;
-  try { e.data = await e.read(); e.error = ''; }
+  try { e.data = await withTimeout(e.read(), READ_TIMEOUT_MS); e.error = ''; }
   catch (err) { console.warn('[cold calling] counts not read:', err && err.message || err); reportError('cold_calling_counts', err); e.error = (err && err.message) || String(err); }
   e.loading = false;
   if (state.pipeline === 'cold_calling') render();

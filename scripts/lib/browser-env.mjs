@@ -62,26 +62,27 @@ export function notices() {
  * never. Inserts into client_errors are kept in db.reports.
  */
 export function fakeDb(handler) {
+  // Any chain of filters, awaited once.
+  const builder = query => {
+    const run = () => {
+      if (query.table === 'client_errors') { db.reports.push(query.values); return Promise.resolve({ data: null, error: null }); }
+      db.calls.push(query);
+      return Promise.resolve(db.handler(query));
+    };
+    const chain = new Proxy({}, { get(_, k) {
+      if (k === 'then') return (a, b) => run().then(a, b);
+      return (...args) => {
+        if (['insert', 'update', 'upsert', 'delete'].includes(k)) { query.op = k; query.values = args[0] ?? null; }
+        else if (['eq', 'is', 'in'].includes(k)) query.filters.push([k, ...args]);
+        return chain;
+      };
+    } });
+    return chain;
+  };
   const db = {
     handler, calls: [], reports: [],
-    from(table) {
-      const query = { table, op: 'select', values: null, filters: [] };
-      const run = () => {
-        if (table === 'client_errors') { db.reports.push(query.values); return Promise.resolve({ data: null, error: null }); }
-        db.calls.push(query);
-        return Promise.resolve(db.handler(query));
-      };
-      const chain = new Proxy({}, { get(_, k) {
-        if (k === 'then') return (a, b) => run().then(a, b);
-        return (...args) => {
-          if (['insert', 'update', 'upsert', 'delete'].includes(k)) { query.op = k; query.values = args[0] ?? null; }
-          else if (['eq', 'is', 'in'].includes(k)) query.filters.push([k, ...args]);
-          return chain;
-        };
-      } });
-      return chain;
-    },
-    rpc: (name, args) => Promise.resolve(db.handler({ table: name, op: 'rpc', values: args, filters: [] })),
+    from(table) { return builder({ table, op: 'select', values: null, filters: [] }); },
+    rpc(name, args) { return builder({ table: name, op: 'rpc', values: args, filters: [] }); },
     auth: { getSession: async () => ({ data: { session: null } }), getUser: async () => ({ data: { user: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
     channel: () => { const c = { on: () => c, subscribe: () => c }; return c; },
     removeChannel() {},

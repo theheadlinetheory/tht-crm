@@ -9,7 +9,7 @@ import { selectAllPages } from './paging.js?v=20261228034732';
 import { requireRows, checked, NotSavedError } from './write-safety.js?v=20261228034732';
 import { notSaved } from './not-saved.js?v=20261228034732';
 import { reportError } from './error-report.js?v=20261228034732';
-import { createBackoff, singleFlight } from './sync-control.js?v=20261228034732';
+import { createBackoff, singleFlight, withTimeout } from './sync-control.js?v=20261228034732';
 import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20261228034732';
 import { dealsVersion } from './state.js?v=20261228034732';
 import { ghlSetUp } from './ghl-config.js?v=20261228034732';
@@ -468,6 +468,8 @@ export function catchUpSync() {
   _syncMissed = false;
   initialSync(false);
 }
+// A read that never answers ends the run after this long (the first load gets longer: it has nothing to show yet).
+const SYNC_TIMEOUT_MS = 60000, STARTUP_TIMEOUT_MS = 180000;
 // One re-read at a time: callers that arrive during one share the next.
 export const initialSync = singleFlight(runSync);
 async function runSync(isStartup) {
@@ -482,9 +484,9 @@ async function runSync(isStartup) {
   try {
     state.syncing = true;
     if (isStartup || !selfManagedTabActive()) render(); // background sync must not rebuild the weekly tab
-    const [deals, activities, clients, appointments, trackerEntries, demoEntries, passOffs, savedSettings] = await Promise.all([
+    const [deals, activities, clients, appointments, trackerEntries, demoEntries, passOffs, savedSettings] = await withTimeout(Promise.all([
       sbGetDeals(), sbGetActivities(), sbGetClients({ light: !isStartup }), sbGetAppointments(), sbGetTrackerEntries(), sbGetDemoEntries(), sbGetPassOffs(), sbLoadSettings()
-    ]);
+    ]), isStartup ? STARTUP_TIMEOUT_MS : SYNC_TIMEOUT_MS);
     // Guard: if background sync returns drastically fewer deals, keep old data
     if (!isStartup && state.deals.length > 10 && (!deals || deals.length < state.deals.length * 0.5)) {
       console.warn(`[Sync] Deals dropped from ${state.deals.length} to ${deals?.length ?? 0} — keeping old data`);
