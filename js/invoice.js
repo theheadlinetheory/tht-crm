@@ -120,6 +120,16 @@ function notSentAgain(clientName, result) {
   alert(`Nothing new was sent. This invoice email for ${clientName} had already gone out${to}. Press Send again to send it a second time.`);
 }
 
+// "It may or may not have arrived" (an earlier attempt did not finish cleanly): only a person says send again.
+async function sendInvoiceRequest(payload) {
+  try {
+    return await invokeEdgeFunction('send-email', payload);
+  } catch (e) {
+    if (e.body?.code !== 'send_unsure' || !confirm(`${e.message}\n\nSend it again?`)) throw e;
+    return invokeEdgeFunction('send-email', { ...payload, retryUnsure: true });
+  }
+}
+
 function isRetainerClient(clientName) {
   const client = state.clients.find(c => str(c.name) === clientName);
   return str(client?.billingModel) === 'retainer';
@@ -1047,7 +1057,7 @@ window.invoiceSendEmail = async () => {
     if (emailCc) payload.ccOverride = emailCc;
     if (wasEmailed(m.result.invoiceId)) payload.resend = true;
 
-    const result = await invokeEdgeFunction('send-email', payload);
+    const result = await sendInvoiceRequest(payload);
 
     markEmailed(m.result.invoiceId);
     if (result.alreadySent) {
@@ -1366,7 +1376,7 @@ window.invoiceBulkSendEmail = async () => {
     if (m.emailTo) payload.toOverride = m.emailTo;
     if (m.emailCc) payload.ccOverride = m.emailCc;
     if (r.emailSent || wasEmailed(r.invoiceId)) payload.resend = true;
-    const result = await invokeEdgeFunction('send-email', payload);
+    const result = await sendInvoiceRequest(payload);
     r.emailSent = true;
     markEmailed(r.invoiceId);
     if (result.alreadySent) {

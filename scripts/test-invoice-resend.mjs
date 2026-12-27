@@ -72,4 +72,19 @@ await test('bulk: "already sent" stays on the same client', async () => {
   assert.match(alerts[0], /nothing new was sent/i);
 });
 
+await test('an unclear earlier send asks, and only an OK repeats it with retryUnsure', async () => {
+  const unsure = () => { throw Object.assign(new Error('may or may not have arrived'), { body: { code: 'send_unsure' } }); };
+  for (const ok of [false, true]) {
+    calls.length = 0; row(); single();
+    let n = 0;
+    reply = () => (n++ === 0 ? unsure() : { ok: true, sentTo: 'a@example.com' });
+    globalThis.confirm = () => ok;
+    await window.invoiceSendEmail();
+    assert.equal(calls.length, ok ? 2 : 1);
+    assert.equal(!!calls[1]?.[1].retryUnsure, ok);
+    assert.equal(state.invoiceModal.step, ok ? 'emailSent' : 'emailPreview');
+    entries.length = 0;
+  }
+});
+
 console.log(`${passed} passed`);
