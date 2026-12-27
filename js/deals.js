@@ -8,6 +8,9 @@ import { restoreClears, archiveCard, knownVersion } from './archive-core.js?v=20
 import { showAcquisitionRemovalPicker, recordWonOnTimeline } from './removal-reason.js?v=20261227205331';
 import { uid, getToday, str } from './utils.js?v=20261227205331';
 import { requestTrackerRemoval } from './tracker-removal.js?v=20261227205331';
+import { supabase } from './supabase-client.js?v=20261227205331';
+import { optimistic, moveCard } from './write-safety.js?v=20261227205331';
+import { notSaved } from './not-saved.js?v=20261227205331';
 
 const TODAY = getToday;
 
@@ -102,22 +105,64 @@ export async function purgeDeal(id){
   finally { pendingWrites.value--; }
 }
 
+async function moveRow(id, from, to){
+  let q = supabase.from('deals').update({ stage: to }).eq('id', id).eq('lead_status', 'active');
+  q = from == null ? q.is('stage', null) : q.eq('stage', from);
+  const { data, error } = await q.select('updated_at');
+  if(error) throw error;
+  return data && data.length ? data[0].updated_at : null;
+}
+async function readRow(id){
+  const { data, error } = await supabase.from('deals').select('stage,updated_at,lead_status').eq('id', id).maybeSingle();
+  if(error) throw error;
+  return data ? { stage: data.stage, updatedAt: data.updated_at, live: data.lead_status === 'active' } : null;
+}
+const clearPendingStage = (id, stage) => {
+  const pending = pendingDealFields[String(id)];
+  if(pending && pending.stage === stage) delete pending.stage;
+  if(pending && Object.keys(pending).length === 0) delete pendingDealFields[String(id)];
+};
+// Show the move at once, save it only if the card is still in the column it was dragged from, and put the card
+// back (or where the server has it) when it did not move. Resolves true when saved.
+async function saveMove(id, from, to){
+  const card = () => state.deals.find(x => String(x.id) === String(id));
+  let refused = null;
+  return optimistic({
+    apply(){
+      const d = card(); if(d) d.stage = to;
+      // So a sync landing during the save doesn't show the old column.
+      (pendingDealFields[String(id)] ||= {}).stage = to;
+      render();
+    },
+    async write(){
+      try {
+        const r = await moveCard({ id, from, to, update: moveRow, read: readRow });
+        const d = card(); if(d) d.lastUpdated = r.updatedAt;
+        clearPendingStage(id, to);
+      } catch(e) { refused = e; throw e; }
+    },
+    rollback(){
+      clearPendingStage(id, to);
+      const d = card();
+      if(d && d.stage === to) d.stage = refused && refused.stage !== undefined ? refused.stage : from;
+      render();
+    },
+    onFail(e){
+      const d = card();
+      notSaved('Move ' + ((d && (d.company || d.contact)) || 'card') + ' to ' + to, e, { deal: String(id) });
+    },
+  });
+}
+
 export async function moveDeal(dealId,newStage){
   const d=state.deals.find(x=>x.id===dealId);
   const fromStage=d?d.stage:null;
-  if(d){d.stage=newStage;d.lastUpdated=TODAY();}
-  // Track pending stage so sync doesn't revert it
-  if(!pendingDealFields[String(dealId)]) pendingDealFields[String(dealId)]={};
-  pendingDealFields[String(dealId)].stage=newStage;
-  render();
+  if(d && fromStage===newStage) return;
   pendingWrites.value++;
-  try {
-    await sbUpdateDeal(dealId, {stage:newStage});
-    // Clear pending after successful save
-    const pending=pendingDealFields[String(dealId)];
-    if(pending && pending.stage===newStage) delete pending.stage;
-    if(pending && Object.keys(pending).length===0) delete pendingDealFields[String(dealId)];
-  } finally { pendingWrites.value--; }
+  let moved=false;
+  try { moved = await saveMove(dealId, fromStage, newStage); }
+  finally { pendingWrites.value--; }
+  if(!moved) return;
   if(d && (newStage==='Discovery Scheduled' || newStage==='Demo Scheduled') && d.bookedDate && /^\d{4}-\d{2}-\d{2}$/.test(d.bookedDate)){
     const { generateAppointmentSequence } = await import('./activities.js?v=20261227205331');
     generateAppointmentSequence(d);
@@ -169,16 +214,14 @@ export async function bulkMoveStage(){
   if(!stage){ alert('Select a stage to move to.'); return; }
   const ids=[...state.bulkSelected];
   if(!confirm('Move '+ids.length+' deal'+(ids.length!==1?'s':'')+' to "'+stage+'"?')) return;
-  for(const id of ids){
-    const d=state.deals.find(x=>x.id===id);
-    if(d){ d.stage=stage; d.lastUpdated=TODAY(); }
-  }
+  const from=new Map(ids.map(id=>[id, state.deals.find(x=>x.id===id)?.stage]));
   state.bulkSelected=new Set();
   state.bulkMode=false;
   render();
   pendingWrites.value++;
   try{
-    for(const id of ids){ await sbUpdateDeal(id, {stage}); }
+    // Each card on its own: one that cannot move goes back and is named, the rest still move.
+    for(const id of ids){ if(from.get(id)!==stage) await saveMove(id, from.get(id), stage); }
   }finally{ pendingWrites.value--; }
 }
 

@@ -10,6 +10,7 @@ import { showToast } from './api.js?v=20261227205331';
 import { esc, str, jsArg } from './utils.js?v=20261227205331';
 import { currentUser, isAdmin } from './auth.js?v=20261227205331';
 import { TERM_UNITS } from './client-terms.js?v=20261227205331';
+import { checked } from './write-safety.js?v=20261227205331';
 
 const PAGE = 1000; // PostgREST caps a response at 1000 rows
 let _byClient = null; // { [clientId]: row[] } once loaded
@@ -115,7 +116,7 @@ export async function saveTermExtension(clientId) {
 
 export async function removeTermExtension(id, clientId) {
   if (!confirm('Remove this extension? The term end date moves back.')) return;
-  const { error } = await supabase.from('client_term_extensions').delete().eq('id', id);
+  const { error } = await checked(supabase.from('client_term_extensions').delete().eq('id', id));
   if (error) { showToast('Could not remove: ' + error.message, 'error'); return; }
   if (_byClient?.[clientId]) _byClient[clientId] = _byClient[clientId].filter((r) => r.id !== id);
   const hist = document.getElementById('extend-history');

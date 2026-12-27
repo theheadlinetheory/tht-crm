@@ -25,6 +25,7 @@
 import { state } from './app.js?v=20261227205331';
 import { esc, str } from './utils.js?v=20261227205331';
 import { supabase } from './api.js?v=20261227205331';
+import { checked } from './write-safety.js?v=20261227205331';
 
 export const ENDED_BY = ['They left', 'We dropped them'];
 export const END_REASONS = ['Lead volume', 'Lead quality', "They couldn't close the leads", 'Cashflow on their end', 'Seasonality', 'Other'];
@@ -100,6 +101,6 @@ export function showClientEndPicker(clientId, { onDone, onCancel } = {}) {
 
 /** Reactivating a client clears its end — it is a client again. */
 export async function clearClientEnd(clientId) {
-  const { error } = await supabase.from('clients').update({ ended_on: null, ended_by: null, end_reason: null, end_notes: null }).eq('id', clientId);
+  const { error } = await checked(supabase.from('clients').update({ ended_on: null, ended_by: null, end_reason: null, end_notes: null }).eq('id', clientId));
   if (error) console.warn('[client-end] clear failed', error.message);
 }

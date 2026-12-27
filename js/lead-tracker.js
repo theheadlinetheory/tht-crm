@@ -215,6 +215,7 @@ function markPaid(entryId) {
 
   const newStatus = str(entry.paidStatus).toLowerCase() === 'paid' ? '' : 'Paid';
   const newDate = newStatus === 'Paid' ? datePaid : '';
+  const before = { paidStatus: entry.paidStatus, datePaid: entry.datePaid };
 
   entry.paidStatus = newStatus;
   entry.datePaid = newDate;
@@ -224,7 +225,7 @@ function markPaid(entryId) {
   const snakeFields = camelToSnake({ paidStatus: newStatus, datePaid: newDate });
   sbUpdateTrackerEntry(entryId, snakeFields)
     .then(() => { flashSaveStatus(true); invokeEdgeFunction('sync-lead-tracker', { action: 'sync-row', entryId }).catch(() => {}); })
-    .catch(e => { flashSaveStatus(false); console.error('Mark paid failed:', e); })
+    .catch(e => { if (entry.paidStatus === newStatus) Object.assign(entry, before); render(); flashSaveStatus(false); console.error('Mark paid failed:', e); })
     .finally(() => { pendingWrites.value--; });
 }
 
@@ -233,6 +234,7 @@ function toggleCallback(entryId) {
   if (!entry) return;
 
   const newStatus = str(entry.callbackStatus).toLowerCase() === 'called back' ? '' : 'Called Back';
+  const before = entry.callbackStatus;
   entry.callbackStatus = newStatus;
   render();
 
@@ -240,7 +242,7 @@ function toggleCallback(entryId) {
   const snakeFields = camelToSnake({ callbackStatus: newStatus });
   sbUpdateTrackerEntry(entryId, snakeFields)
     .then(() => { flashSaveStatus(true); invokeEdgeFunction('sync-lead-tracker', { action: 'sync-row', entryId }).catch(() => {}); })
-    .catch(e => { flashSaveStatus(false); console.error('Toggle callback failed:', e); })
+    .catch(e => { if (entry.callbackStatus === newStatus) entry.callbackStatus = before; render(); flashSaveStatus(false); console.error('Toggle callback failed:', e); })
     .finally(() => { pendingWrites.value--; });
 }
 
@@ -601,9 +603,10 @@ window.trackerBulkApply = async () => {
   if (!confirm(`Set "${field}" to "${value}" for ${ids.length} entries?`)) return;
 
   // Update local state immediately
+  const before = new Map(); // what each row held, to put back the ones that do not save
   for (const id of ids) {
     const entry = state.trackerEntries.find(e => e.id === id);
-    if (entry) entry[field] = value;
+    if (entry) { before.set(id, entry[field]); entry[field] = value; }
   }
   state.trackerSelected.clear();
   state.trackerBulkField = '';
@@ -614,12 +617,15 @@ window.trackerBulkApply = async () => {
   pendingWrites.value++;
   try {
     const snakeFields = camelToSnake({ [field]: value });
-    await Promise.all(ids.map(id => sbUpdateTrackerEntry(id, snakeFields)));
-    flashSaveStatus(true);
-  } catch (e) {
-    console.error('Bulk update failed:', e);
-    flashSaveStatus(false);
-    alert('Some updates may have failed. Please check the data.');
+    const results = await Promise.allSettled(ids.map(id => sbUpdateTrackerEntry(id, snakeFields)));
+    results.forEach((r, i) => {
+      if (r.status !== 'rejected') return;
+      const entry = state.trackerEntries.find(e => e.id === ids[i]);
+      if (entry && before.has(ids[i]) && entry[field] === value) entry[field] = before.get(ids[i]);
+    });
+    const ok = results.every(r => r.status === 'fulfilled');
+    if (!ok) render();
+    flashSaveStatus(ok);
   } finally {
     pendingWrites.value--;
   }
@@ -629,6 +635,7 @@ window.trackerBulkDelete = async () => {
   if (!ids.length) return;
   if (!confirm(`Delete ${ids.length} entries? This cannot be undone.`)) return;
 
+  const removed = state.trackerEntries.filter(e => state.trackerSelected.has(e.id));
   state.trackerEntries = state.trackerEntries.filter(e => !state.trackerSelected.has(e.id));
   state.trackerSelected.clear();
   state.trackerBulkField = '';
@@ -637,12 +644,10 @@ window.trackerBulkDelete = async () => {
 
   pendingWrites.value++;
   try {
-    await Promise.all(ids.map(id => sbDeleteTrackerEntry(id)));
-    flashSaveStatus(true);
-  } catch (e) {
-    console.error('Bulk delete failed:', e);
-    flashSaveStatus(false);
-    alert('Some deletes may have failed. Reload to verify.');
+    const results = await Promise.allSettled(ids.map(id => sbDeleteTrackerEntry(id)));
+    const kept = new Set(ids.filter((_, i) => results[i].status === 'rejected'));
+    if (kept.size) { state.trackerEntries = state.trackerEntries.concat(removed.filter(e => kept.has(e.id))); render(); }
+    flashSaveStatus(!kept.size);
   } finally {
     pendingWrites.value--;
   }
@@ -658,17 +663,18 @@ window.trackerFillDown = async (fromId, field, value) => {
   if (!confirm(`Fill "${value}" down to ${toFill.length} rows for ${field}?`)) return;
 
   state.trackerEditingCell = null;
+  const before = toFill.map(e => e[field]);
   for (const entry of toFill) entry[field] = value;
   render();
 
   pendingWrites.value++;
   try {
     const snakeFields = camelToSnake({ [field]: value });
-    await Promise.all(toFill.map(e => sbUpdateTrackerEntry(e.id, snakeFields)));
-    flashSaveStatus(true);
-  } catch (e) {
-    console.error('Fill down failed:', e);
-    flashSaveStatus(false);
+    const results = await Promise.allSettled(toFill.map(e => sbUpdateTrackerEntry(e.id, snakeFields)));
+    results.forEach((r, i) => { if (r.status === 'rejected' && toFill[i][field] === value) toFill[i][field] = before[i]; });
+    const ok = results.every(r => r.status === 'fulfilled');
+    if (!ok) render();
+    flashSaveStatus(ok);
   } finally {
     pendingWrites.value--;
   }

@@ -22,6 +22,7 @@ import { showClientEndPicker, clearClientEnd } from './client-end.js?v=202612272
 import { setupBadge, setupBanner } from './client-setup-status.js?v=20261227205331';
 import { renderExternalAccessSettings, loadExternalAccess } from './external-access.js?v=20261227205331';
 import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20261227205331';
+import { checked } from './write-safety.js?v=20261227205331';
 
 export function getDefaultSettings(){
   return {
@@ -1046,7 +1047,7 @@ async function inviteUser(){
   } catch(e){ alert('Invite failed: ' + e.message); }
 }
 async function removeInvite(email){
-  const { error } = await supabase.from('role_invites').delete().eq('email', email);
+  const { error } = await checked(supabase.from('role_invites').delete().eq('email', email), 'email');
   if(error) alert('Could not remove: ' + error.message);
   loadInvites();
 }
@@ -1930,7 +1931,7 @@ window.restoreClient = async function(clientId) {
 
   c.status = 'active';
   render();
-  const { error } = await supabase.from('clients').update({ status: 'active' }).eq('id', clientId);
+  const { error } = await checked(supabase.from('clients').update({ status: 'active' }).eq('id', clientId));
   if (error) {
     showToast('Restore failed: ' + error.message, 'error');
     c.status = 'inactive';

@@ -35,6 +35,7 @@ import { renderHiringList } from './hiring-list.js?v=20261227205331';
 import { renderHiringStats } from './hiring-stats.js?v=20261227205331';
 import { needsReason, openReasonBox, renderReasonBox } from './hiring-reasons.js?v=20261227205331';
 import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, noShowTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261227205331';
+import { checked } from './write-safety.js?v=20261227205331';
 
 // Applicants want a job with us; partners are companies that hire (recruiting
 // partners who could send us candidates). Each gets its own board.
@@ -369,7 +370,7 @@ export async function saveFields(c, fields) {
   const before = { ...c };
   Object.assign(c, fields);
   render();
-  const { error } = await supabase.from('hiring_candidates').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', c.id);
+  const { error } = await checked(supabase.from('hiring_candidates').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', c.id));
   if (error) { Object.assign(c, before); render(); showToast('Save failed: ' + error.message); return false; }
   return true;
 }

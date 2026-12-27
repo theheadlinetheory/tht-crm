@@ -80,6 +80,7 @@ import { renderCallingNow, renderCallingFor } from './calling-now.js?v=202612272
 import { renderDialTimes } from './cc-dial-times.js?v=20261227205331';
 import { etDay } from './sdr-metrics.js?v=20261227205331';
 import { renderCallReviews } from './call-reviews.js?v=20261227205331';
+import { checked } from './write-safety.js?v=20261227205331';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
 
@@ -295,6 +296,8 @@ async function loadAll({ full = false } = {}) {
     cc.meetSince = since;
     linkHeldMeetings();
     refreshLazy((core.rows || []).length > 0 || wantFull);
+    // A first load without the settings would show every client on the default cap: say it failed instead.
+    if (settingsRes.error && !cc.loaded) throw settingsRes.error;
     for (const s of settingsRes.data || []) {
       try {
         if (s.key === 'cold_call_quotas') cc.quotas = { ...DEFAULT_QUOTAS, ...JSON.parse(s.value) };
@@ -1784,6 +1787,7 @@ async function removeBooking(dealId) {
   const { data: rows, error } = await supabase.from('cold_calls')
     .update({ not_counted: `Removed: ${reason} · ${who} · ${getToday()}` }).eq('deal_id', dealId).select('call_id');
   if (error) { alert('Could not update the meeting count, nothing was removed: ' + error.message); return; }
+  cc.meetVersion = '';
   for (const r of _meetInputs.calls) if (r.deal_id === dealId) { r.not_counted = 'Removed: ' + reason; r._mtgDay = null; }
   cc.meets = cc.meets.filter(r => r.deal_id !== dealId);
   cc.ltMeetings = cc.ltMeetings.filter(m => m.deal_id !== dealId);
@@ -1861,9 +1865,9 @@ registerActions({
   async ccFeedbackResolve(el) {
     const id = el.dataset.id;
     const resolution = (document.getElementById('ccfb-res-' + id)?.value || '').trim() || null;
-    const { error } = await supabase.from('cold_call_feedback').update({
+    const { error } = await checked(supabase.from('cold_call_feedback').update({
       status: el.dataset.status, resolution, resolved_by: currentUser && currentUser.name, resolved_at: new Date().toISOString(),
-    }).eq('id', id);
+    }).eq('id', id));
     if (error) { alert('Could not save: ' + error.message); return; }
     cc.feedback = null; render();
   },
@@ -2071,12 +2075,13 @@ registerActions({
     const row = cc.meets.find(r => r.call_id === id);
     const next = row && row.show_status === el.dataset.status ? null : el.dataset.status; // click again to clear
     if (row) row.show_status = next;
+    cc.meetVersion = ''; // the held rows now differ from the last read: take the next one whole, whatever it says
     // A stand-in is rebuilt from its deal's dials on every refresh: keep them in step with what is saved below.
     if (standIn && row && row.deal_id) for (const c of _meetInputs.calls) if (c.deal_id === row.deal_id) c.show_status = next;
     render();
     if (standIn && !(row && row.deal_id)) return;
-    const { error } = standIn ? await supabase.from('cold_calls').update({ show_status: next }).eq('deal_id', row.deal_id)
-      : await supabase.from('cold_calls').update({ show_status: next }).eq('call_id', id);
+    const { error } = standIn ? await checked(supabase.from('cold_calls').update({ show_status: next }).eq('deal_id', row.deal_id), 'call_id')
+      : await checked(supabase.from('cold_calls').update({ show_status: next }).eq('call_id', id), 'call_id');
     if (error) alert('Could not save: ' + error.message);
   },
   ccCapEdit(el) {
@@ -2134,7 +2139,7 @@ registerActions({
     if (!c) return;
     c.coldCalling = el.checked ? 'true' : 'false';
     render();
-    const { error } = await supabase.from('clients').update({ cold_calling: el.checked }).eq('id', c.id);
+    const { error } = await checked(supabase.from('clients').update({ cold_calling: el.checked }).eq('id', c.id));
     if (error) alert('Could not save: ' + error.message);
   },
   async ccTranscribe(el) {

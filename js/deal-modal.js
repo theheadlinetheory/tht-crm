@@ -2584,6 +2584,8 @@ window.pushToGhl = async function(dealId) {
     if (d) {
       d.pushedToGhl = new Date().toISOString();
       pendingDealFields[dealId] = { ...pendingDealFields[dealId], pushedToGhl: d.pushedToGhl };
+      // Only needed while a read started before the server's stamp can still land.
+      setTimeout(() => { delete pendingDealFields[dealId]?.pushedToGhl; }, 2 * 60000);
     }
     if (state.selectedDeal && String(state.selectedDeal.id) === String(dealId)) {
       state.selectedDeal = d;

@@ -3,6 +3,7 @@
 import { supabase } from './api.js?v=20261227205331';
 import { sbCall } from './api.js?v=20261227205331';
 import { esc, svgIcon, jsArg } from './utils.js?v=20261227205331';
+import { checked } from './write-safety.js?v=20261227205331';
 
 /* ── Constants ─────────────────────────────────────────────── */
 const ANSWER_THRESHOLD = 0.30;
@@ -174,7 +175,7 @@ export async function recordCallOutcome(number, wasAnswered) {
     const off = total >= MIN_CALLS_FOR_DISABLE && answered / total < ANSWER_THRESHOLD;
     const patch = { total_calls: total, answered, last_used: new Date().toISOString() };
     if (off && !entry.disabled) Object.assign(patch, { disabled: true, disabled_at: new Date().toISOString() });
-    const res = await supabase.from('number_health').update(patch).eq('number', number);
+    const res = await checked(supabase.from('number_health').update(patch).eq('number', number), 'number');
     if (res.error) throw res.error;
     Object.assign(entry, patch);
   } catch (e) {
@@ -191,16 +192,17 @@ export async function toggleNumberDisabled(number) {
   entry.disabled = !entry.disabled;
   entry.disabled_at = entry.disabled ? new Date().toISOString() : null;
 
-  await sbCall(async () => {
-    const { error } = await supabase
+  try { await sbCall(async () => {
+    const { error } = await checked(supabase
       .from('number_health')
       .update({
         disabled: entry.disabled,
         disabled_at: entry.disabled_at,
       })
-      .eq('number', number);
+      .eq('number', number), 'number');
     if (error) throw error;
-  }, { label: 'Toggle number disabled' });
+  }, { label: 'Toggle number disabled' }); }
+  catch (e) { entry.disabled = !entry.disabled; entry.disabled_at = entry.disabled ? new Date().toISOString() : null; throw e; }
 }
 
 /* ── Stats Access ──────────────────────────────────────────── */

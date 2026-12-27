@@ -16,6 +16,7 @@ import { esc } from './utils.js?v=20261227205331';
 import { supabase } from './supabase-client.js?v=20261227205331';
 import { isAdmin } from './auth.js?v=20261227205331';
 import { showToast } from './api.js?v=20261227205331';
+import { checked } from './write-safety.js?v=20261227205331';
 
 const STAGES = { '01': 'Outreach → positive reply', '02': 'Positive → disco booked', '03': 'Disco held', '04': 'Demo booked', '05': 'Demo held', '06': 'Closed', '07': 'Retained' };
 const UNITS = { median_minutes_to_first_call: ' min' };
@@ -166,6 +167,6 @@ window.funnelMapAddSave = async (level) => {
   _rows = [..._rows, data]; _adding = null; rerender();
 };
 window.funnelMapRemove = async (id) => {
-  if (await save(supabase.from('funnel_metric_map').delete().eq('id', id), 'Removed')) { _rows = _rows.filter(r => r.id !== id); rerender(); }
+  if (await save(checked(supabase.from('funnel_metric_map').delete().eq('id', id)), 'Removed')) { _rows = _rows.filter(r => r.id !== id); rerender(); }
 };
 window.funnelMapFilter = (owner) => { _ownerFilter = owner; rerender(); };

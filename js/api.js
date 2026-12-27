@@ -6,6 +6,9 @@ import { supabase } from './supabase-client.js?v=20261227205331';
 import { callEdgeFunction } from './edge-auth.js?v=20261227205331';
 import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261227205331';
 import { selectAllPages } from './paging.js?v=20261227205331';
+import { requireRows, checked, NotSavedError } from './write-safety.js?v=20261227205331';
+import { notSaved } from './not-saved.js?v=20261227205331';
+import { reportError } from './error-report.js?v=20261227205331';
 import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20261227205331';
 import { dealsVersion } from './state.js?v=20261227205331';
 import { ghlSetUp } from './ghl-config.js?v=20261227205331';
@@ -69,14 +72,16 @@ export const showSaveError = (msg) => showToast(msg, 'error');
 async function sbCall(fn, { retries = 1, label = 'Operation' } = {}) {
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      return await fn();
+      return await fn(attempt);
     } catch (e) {
       console.warn(`${label} failed (attempt ${attempt + 1}):`, e.message);
-      if (attempt < retries) {
+      if (attempt < retries && !e.notSaved) {
         await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
         continue;
       }
-      showToast(`${label} failed: ${e.message}`, 'error');
+      // A failed save stays on screen until dismissed; a failed load is a passing toast.
+      if (label.startsWith('Load')) { showToast(`${label} failed: ${e.message}`, 'error'); reportError('load_failed', e, { op: label }); }
+      else notSaved(label, e);
       throw e;
     }
   }
@@ -161,7 +166,7 @@ export async function syncFromSheet(){
       const past=state.appointments.filter(a=>a.apptDate && a.apptDate<todayStr);
       for(const p of past){
         state.appointments=state.appointments.filter(a=>a.id!==p.id);
-        sbDeleteAppointment(p.id).catch(()=>{});
+        sbDeleteAppointment(p.id, { missingOk: true }).catch(()=>{}); // housekeeping: another tab may have done it
       }
     }
     // Settings now loaded from Supabase in initialSync() — skip Apps Script settings
@@ -801,16 +806,14 @@ export const sbCreateDeal = (fields) => sbCall(async () => {
 }, { label: 'Create deal' });
 
 export const sbUpdateDeal = (id, fields) => sbCall(async () => {
-  const { error } = await supabase.from('deals').update(fields).eq('id', id);
-  if (error) throw error;
+  requireRows(await supabase.from('deals').update(fields).eq('id', id).select('id'));
 }, { label: 'Update deal' });
 
 // Kept only so an older import still resolves. archiveDealNow / sbArchiveDeal already cancel the deal in the same
 // step as the archive row; cancelling here again is a harmless repeat. Do not use it on its own: a cancelled
 // deal with no archive row shows on no board and in no archive.
 export const sbDeleteDeal = (id) => sbCall(async () => {
-  const { error } = await supabase.from('deals').update({ lead_status: 'cancelled' }).eq('id', id);
-  if (error) throw error;
+  requireRows(await supabase.from('deals').update({ lead_status: 'cancelled' }).eq('id', id).select('id'));
 }, { label: 'Cancel deal (soft-delete)' });
 
 // Permanent erase for test/junk deals — DB function purge_deal (admin only):
@@ -831,13 +834,14 @@ export const sbCreateActivity = (fields) => sbCall(async () => {
 }, { label: 'Create activity', retries: 3 });
 
 export const sbUpdateActivity = (id, fields) => sbCall(async () => {
-  const { error } = await supabase.from('activities').update(fields).eq('id', id);
-  if (error) throw error;
+  requireRows(await supabase.from('activities').update(fields).eq('id', id).select('id'));
 }, { label: 'Update activity' });
 
-export const sbDeleteActivity = (id) => sbCall(async () => {
-  const { error } = await supabase.from('activities').delete().eq('id', id);
+export const sbDeleteActivity = (id) => sbCall(async (attempt) => {
+  const { data, error } = await supabase.from('activities').delete().eq('id', id).select('id');
   if (error) throw error;
+  // On a retry, nothing to delete means the first try did it and its answer was lost.
+  if (!data.length && !attempt) throw new NotSavedError();
 }, { label: 'Delete activity' });
 
 // Interactions (loaded per-deal, not at startup)
@@ -854,13 +858,14 @@ export const sbCreateInteraction = (fields) => sbCall(async () => {
 }, { label: 'Create interaction' });
 
 export const sbUpdateInteraction = (id, fields) => sbCall(async () => {
-  const { error } = await supabase.from('interactions').update(fields).eq('id', id);
-  if (error) throw error;
+  requireRows(await supabase.from('interactions').update(fields).eq('id', id).select('id'));
 }, { label: 'Update interaction' });
 
-export const sbDeleteInteraction = (id) => sbCall(async () => {
-  const { error } = await supabase.from('interactions').delete().eq('id', id);
+export const sbDeleteInteraction = (id) => sbCall(async (attempt) => {
+  const { data, error } = await supabase.from('interactions').delete().eq('id', id).select('id');
   if (error) throw error;
+  // On a retry, nothing to delete means the first try did it and its answer was lost.
+  if (!data.length && !attempt) throw new NotSavedError();
 }, { label: 'Delete interaction' });
 
 // Clients
@@ -939,18 +944,19 @@ export const sbCreateClient = (fields) => sbCall(async () => {
 }, { label: 'Create client' });
 
 export const sbUpdateClient = (id, fields) => sbCall(async () => {
-  const { error } = await supabase.from('clients').update(fields).eq('id', id);
-  if (error) throw error;
+  requireRows(await supabase.from('clients').update(fields).eq('id', id).select('id'));
 }, { label: 'Update client' });
 
-export const sbDeleteClient = (id) => sbCall(async () => {
-  const { error } = await supabase.from('clients').delete().eq('id', id);
+export const sbDeleteClient = (id) => sbCall(async (attempt) => {
+  const { data, error } = await supabase.from('clients').delete().eq('id', id).select('id');
   if (error) throw error;
+  // On a retry, nothing to delete means the first try did it and its answer was lost.
+  if (!data.length && !attempt) throw new NotSavedError();
 }, { label: 'Delete client' });
 
 export const sbBatchUpdateClients = (updates) => sbCall(async () => {
   const promises = updates.map(({ id, ...fields }) =>
-    supabase.from('clients').update(fields).eq('id', id)
+    checked(supabase.from('clients').update(fields).eq('id', id))
   );
   const results = await Promise.all(promises);
   const failed = results.filter(r => r.error);
@@ -1037,9 +1043,10 @@ export const sbCreateAppointment = (fields) => sbCall(async () => {
   return data;
 }, { label: 'Create appointment' });
 
-export const sbDeleteAppointment = (id) => sbCall(async () => {
-  const { error } = await supabase.from('appointments').delete().eq('id', id);
+export const sbDeleteAppointment = (id, { missingOk = false } = {}) => sbCall(async (attempt) => {
+  const { data, error } = await supabase.from('appointments').delete().eq('id', id).select('id');
   if (error) throw error;
+  if (!data.length && !attempt && !missingOk) throw new NotSavedError();
 }, { label: 'Delete appointment' });
 
 // Rerun Queue
@@ -1054,13 +1061,11 @@ export const sbAddToRerun = (fields) => sbCall(async () => {
 }, { label: 'Add to rerun queue' });
 
 export const sbUpdateRerunStatus = (id, status) => sbCall(async () => {
-  const { error } = await supabase.from('rerun_queue').update({ status }).eq('id', id);
-  if (error) throw error;
+  requireRows(await supabase.from('rerun_queue').update({ status }).eq('id', id).select('id'));
 }, { label: 'Update rerun status' });
 
 export const sbUpdateRerunItem = (id, fields) => sbCall(async () => {
-  const { error } = await supabase.from('rerun_queue').update(fields).eq('id', id);
-  if (error) throw error;
+  requireRows(await supabase.from('rerun_queue').update(fields).eq('id', id).select('id'));
 }, { label: 'Update rerun item' });
 
 export const sbGetDueNurtureItems = () => sbCall(async () => {
@@ -1108,13 +1113,14 @@ export const sbCreateTrackerEntry = (fields) => sbCall(async () => {
 }, { label: 'Create tracker entry' });
 
 export const sbUpdateTrackerEntry = (id, fields) => sbCall(async () => {
-  const { error } = await supabase.from('lead_tracker').update(fields).eq('id', id);
-  if (error) throw error;
+  requireRows(await supabase.from('lead_tracker').update(fields).eq('id', id).select('id'));
 }, { label: 'Update tracker entry' });
 
-export const sbDeleteTrackerEntry = (id) => sbCall(async () => {
-  const { error } = await supabase.from('lead_tracker').delete().eq('id', id);
+export const sbDeleteTrackerEntry = (id) => sbCall(async (attempt) => {
+  const { data, error } = await supabase.from('lead_tracker').delete().eq('id', id).select('id');
   if (error) throw error;
+  // On a retry, nothing to delete means the first try did it and its answer was lost.
+  if (!data.length && !attempt) throw new NotSavedError();
 }, { label: 'Delete tracker entry' });
 
 // ─── Demo Tracker CRUD ───
@@ -1129,13 +1135,14 @@ export const sbCreateDemoEntry = (fields) => sbCall(async () => {
 }, { label: 'Create demo entry' });
 
 export const sbUpdateDemoEntry = (id, fields) => sbCall(async () => {
-  const { error } = await supabase.from('demo_tracker').update(fields).eq('id', id);
-  if (error) throw error;
+  requireRows(await supabase.from('demo_tracker').update(fields).eq('id', id).select('id'));
 }, { label: 'Update demo entry' });
 
-export const sbDeleteDemoEntry = (id) => sbCall(async () => {
-  const { error } = await supabase.from('demo_tracker').delete().eq('id', id);
+export const sbDeleteDemoEntry = (id) => sbCall(async (attempt) => {
+  const { data, error } = await supabase.from('demo_tracker').delete().eq('id', id).select('id');
   if (error) throw error;
+  // On a retry, nothing to delete means the first try did it and its answer was lost.
+  if (!data.length && !attempt) throw new NotSavedError();
 }, { label: 'Delete demo entry' });
 
 // ─── Pass-Offs CRUD ───
@@ -1144,13 +1151,14 @@ export const sbGetPassOffs = () => sbCall(async () => {
 }, { label: 'Load pass-offs' });
 
 export const sbUpdatePassOff = (id, fields) => sbCall(async () => {
-  const { error } = await supabase.from('pass_offs').update(fields).eq('id', id);
-  if (error) throw error;
+  requireRows(await supabase.from('pass_offs').update(fields).eq('id', id).select('id'));
 }, { label: 'Update pass-off' });
 
-export const sbDeletePassOff = (id) => sbCall(async () => {
-  const { error } = await supabase.from('pass_offs').delete().eq('id', id);
+export const sbDeletePassOff = (id) => sbCall(async (attempt) => {
+  const { data, error } = await supabase.from('pass_offs').delete().eq('id', id).select('id');
   if (error) throw error;
+  // On a retry, nothing to delete means the first try did it and its answer was lost.
+  if (!data.length && !attempt) throw new NotSavedError();
 }, { label: 'Delete pass-off' });
 
 // ─── CRM Settings (Supabase key-value) ───
@@ -1170,8 +1178,7 @@ export const sbSaveSettings = (settings) => sbCall(async () => {
     value: JSON.stringify(value),
     updated_at: new Date().toISOString()
   }));
-  const { error } = await supabase.from('crm_settings').upsert(rows, { onConflict: 'key' });
-  if (error) throw error;
+  requireRows(await supabase.from('crm_settings').upsert(rows, { onConflict: 'key' }).select('key'), rows.length);
 }, { label: 'Save CRM settings' });
 
 // Archive
@@ -1313,8 +1320,7 @@ export const sbUpdateRetargetHistory = (id, fields) => sbCall(async () => {
 }, { label: 'Update retarget history' });
 
 export const sbBatchUpdateDeals = (ids, fields) => sbCall(async () => {
-  const { error } = await supabase.from('deals').update(fields).in('id', ids);
-  if (error) throw error;
+  requireRows(await supabase.from('deals').update(fields).in('id', ids).select('id'), ids.length);
 }, { label: 'Batch update deals' });
 
 // ─── Edge Function Invoker ───

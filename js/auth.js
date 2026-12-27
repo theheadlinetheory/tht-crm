@@ -8,6 +8,7 @@ import { getVisiblePipelinesWithArchive } from './search.js?v=20261227205331';
 import { esc, svgIcon } from './utils.js?v=20261227205331';
 import { resolveRoutingOwner } from './routing-rules.js?v=20261227205331';
 import { mergeSetting } from './settings-merge.js?v=20261227205331';
+import { checked } from './write-safety.js?v=20261227205331';
 
 export let currentUser = null;
 
@@ -175,23 +176,23 @@ export async function loadAssignableUsers(){
   return state.assignableUsers;
 }
 export async function updateUserName(uid, name){
-  const { error } = await supabase.from('profiles').update({ name }).eq('id', uid);
+  const { error } = await checked(supabase.from('profiles').update({ name }).eq('id', uid));
   if(error) throw error;
 }
 export async function updateUserRole(uid, role){
-  const { error } = await supabase.from('profiles').update({ role }).eq('id', uid);
+  const { error } = await checked(supabase.from('profiles').update({ role }).eq('id', uid));
   if(error) throw error;
 }
 export async function updateUserTagColor(uid, tagColor){
-  const { error } = await supabase.from('profiles').update({ tag_color: tagColor }).eq('id', uid);
+  const { error } = await checked(supabase.from('profiles').update({ tag_color: tagColor }).eq('id', uid));
   if(error) throw error;
 }
 export async function updateUserPhoto(uid, photoURL){
-  const { error } = await supabase.from('profiles').update({ photo_url: photoURL }).eq('id', uid);
+  const { error } = await checked(supabase.from('profiles').update({ photo_url: photoURL }).eq('id', uid));
   if(error) throw error;
 }
 export async function deleteUser(uid){
-  const { error } = await supabase.from('profiles').delete().eq('id', uid);
+  const { error } = await checked(supabase.from('profiles').delete().eq('id', uid));
   if(error) throw error;
 }
 
