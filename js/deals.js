@@ -1,14 +1,14 @@
 // ═══════════════════════════════════════════════════════════
 // DEALS — CRUD operations, bulk actions, drag-drop
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites, pendingDealFields, deletedDealIds } from './app.js?v=20261226224505';
-import { render } from './render.js?v=20261226224505';
-import { sbCreateDeal, sbUpdateDeal, sbPurgeDeal, archiveDealNow, archiveDealsNow, sbRestoreFromArchive, sbCreateActivity, camelToSnake, invokeEdgeFunction, showToast } from './api.js?v=20261226224505';
-import { restoreLanding, archiveCard } from './archive-core.js?v=20261226224505';
-import { ACQUISITION_STAGES, NURTURE_STAGES, RENEWAL_STAGES } from './config.js?v=20261226224505';
-import { showAcquisitionRemovalPicker, recordWonOnTimeline } from './removal-reason.js?v=20261226224505';
-import { uid, getToday, str } from './utils.js?v=20261226224505';
-import { requestTrackerRemoval } from './tracker-removal.js?v=20261226224505';
+import { state, store, pendingWrites, pendingDealFields, deletedDealIds } from './app.js?v=20261227230735';
+import { render } from './render.js?v=20261227230735';
+import { sbCreateDeal, sbUpdateDeal, sbPurgeDeal, archiveDealNow, archiveDealsNow, sbRestoreFromArchive, sbCreateActivity, camelToSnake, invokeEdgeFunction, showToast } from './api.js?v=20261227230735';
+import { restoreLanding, archiveCard } from './archive-core.js?v=20261227230735';
+import { ACQUISITION_STAGES, NURTURE_STAGES, RENEWAL_STAGES } from './config.js?v=20261227230735';
+import { showAcquisitionRemovalPicker, recordWonOnTimeline } from './removal-reason.js?v=20261227230735';
+import { uid, getToday, str } from './utils.js?v=20261227230735';
+import { requestTrackerRemoval } from './tracker-removal.js?v=20261227230735';
 
 const TODAY = getToday;
 
@@ -70,7 +70,7 @@ export async function deleteDeal(id, archiveStatus, clientName, opts){
         // … and the won client moves on to the Renewal board. The archive row records the win (every won
         // metric reads it); the Renewal card is a new deal (renewal-pipeline.js). Both skip what already exists.
         if(wonAcq){
-          import('./renewal-pipeline.js?v=20261226224505').then(m=>m.createRenewalCard(deal, clientName||deal.company))
+          import('./renewal-pipeline.js?v=20261227230735').then(m=>m.createRenewalCard(deal, clientName||deal.company))
             .catch(e=>console.error('[deleteDeal] renewal card not created:', e));
         }
         requestTrackerRemoval(invokeEdgeFunction, id, status); // never for a delivered lead (A1#1, 2026-11-13)
@@ -110,18 +110,18 @@ export async function moveDeal(dealId,newStage){
     if(pending && Object.keys(pending).length===0) delete pendingDealFields[String(dealId)];
   } finally { pendingWrites.value--; }
   if(d && (newStage==='Discovery Scheduled' || newStage==='Demo Scheduled') && d.bookedDate && /^\d{4}-\d{2}-\d{2}$/.test(d.bookedDate)){
-    const { generateAppointmentSequence } = await import('./activities.js?v=20261226224505');
+    const { generateAppointmentSequence } = await import('./activities.js?v=20261227230735');
     generateAppointmentSequence(d);
   }
   if(d && newStage==='No Show'){
-    const { assignNoShowSequence } = await import('./activities.js?v=20261226224505');
+    const { assignNoShowSequence } = await import('./activities.js?v=20261227230735');
     assignNoShowSequence(d);
     // The stage is overwritten the moment the card moves on; the Timeline is not. Write the no-show as the mark
     // the outcome dropdown would have written, dated at the booked day, so the sales pipeline keeps it after the lead
     // rebooks (Cole McRae, 2026-10-09: no-show on 10-05, rebooked, card moved to Under Review — the no-show vanished
     // and the ledger read the missed slot as the held demo).
     try {
-      const { markDemo, markDisco } = await import('./disco-outcome.js?v=20261226224505');
+      const { markDemo, markDisco } = await import('./disco-outcome.js?v=20261227230735');
       const asOf = /^\d{4}-\d{2}-\d{2}$/.test(String(d.bookedDate||'')) ? d.bookedDate : undefined;
       const opts = asOf ? { asOf } : undefined;
       if (['Demo Scheduled','Under Review','Waiting for Payment/Contract'].includes(fromStage)) await markDemo(dealId, 'No-Show', opts);
@@ -182,7 +182,7 @@ export async function bulkAddActivity(){
   if(!dueDate||!dueDate.match(/^\d{4}-\d{2}-\d{2}$/)) return;
   const ids=[...state.bulkSelected];
   if(!confirm('Add "'+subject+'" activity to '+ids.length+' deal'+(ids.length!==1?'s':'')+'?')) return;
-  const { addActivity } = await import('./activities.js?v=20261226224505');
+  const { addActivity } = await import('./activities.js?v=20261227230735');
   for(const dealId of ids){
     addActivity(dealId,{type,subject,dueDate,dayLabel:''});
   }
@@ -300,7 +300,7 @@ export async function bulkRestoreFromArchive(){
   }finally{ pendingWrites.value--; }
   if(failed) showToast(`${failed} of ${ids.length} could not be restored and ${failed===1?'is':'are'} still in the archive.`, 'error');
   // After the counter is back down: initialSync does nothing while a write is in flight.
-  const { initialSync } = await import('./api.js?v=20261226224505');
+  const { initialSync } = await import('./api.js?v=20261227230735');
   await initialSync();
 }
 

@@ -16,7 +16,7 @@
 //
 // Acquisition NOTES are deliberately excluded from the roster (Aidan, 2026-09-08).
 
-import { snapshotToCard } from './archive-core.js?v=20261226224505'; // import-free itself, so this stays node-testable
+import { snapshotToCard } from './archive-core.js?v=20261227230735'; // import-free itself, so this stays node-testable
 
 const s = v => String(v ?? '').trim();
 
