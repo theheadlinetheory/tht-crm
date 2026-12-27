@@ -48,7 +48,7 @@ export function resetPayPlans() {
 }
 
 async function fetchRows() {
-  const { supabase } = await import('./supabase-client.js?v=20261227205331');
+  const { supabase } = await import('./supabase-client.js?v=20261228040756');
   const { data, error } = await supabase.from('setter_pay_plans')
     .select('setter,paypal,biweekly_base,email_pay,cold_call_pay,tier_at,tier_pay');
   if (error) throw error;
