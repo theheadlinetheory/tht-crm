@@ -13,7 +13,7 @@ test('a new draft starts with one empty line item and sane defaults', () => {
   assert.equal(d.lineItems.length, 1);
   assert.equal(d.currency, 'usd');
   assert.equal(d.terms, 'net_7');
-  assert.deepEqual(d.paymentMethods, ['card', 'us_bank_account']);
+  assert.deepEqual(d.paymentMethods, ['card', 'us_bank_account', 'link']);
   assert.equal(d.customerQuery, 'Pioneer Landscaping');
 });
 

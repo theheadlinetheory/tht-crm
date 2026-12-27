@@ -43,10 +43,10 @@ function changed() {
 }
 
 /** Started from subscribeRealtime (api.js), which tears every channel down on reconnect. */
-export function watchHiringUnread(rid) {
+export function watchHiringUnread(rid, onStatus) {
   if (!isAdmin()) return;
   refreshHiringUnread();
   supabase.channel(`hiring-candidates-${rid}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'hiring_candidates' }, changed)
-    .subscribe();
+    .subscribe(onStatus);
 }

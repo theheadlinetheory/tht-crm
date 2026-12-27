@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════════════════
 // APP — Entry point, initApp, re-exports from state.js
 // ═══════════════════════════════════════════════════════════
+import { installGlobalErrorReporting } from './error-report.js?v=20261227205331';
 import { REPLY_CHECK_INTERVAL, SYNC_INTERVAL } from './config.js?v=20261227205331';
 import { render } from './render.js?v=20261227205331';
 import { syncFromSheet, pollReplyStatus, initialSync, subscribeRealtime, flushRealtimeQueue, msSinceLastSync } from './api.js?v=20261227205331';
@@ -134,6 +135,7 @@ if (window.__crmAppBooted) {
   console.warn('[boot] app.js was loaded a second time under another URL — ignored');
 } else {
   window.__crmAppBooted = true;
+  installGlobalErrorReporting();
   initDelegation();
   setupAuthListener(initApp);
 }

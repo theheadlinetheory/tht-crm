@@ -52,6 +52,7 @@ import { renderInfoEmailButton } from './info-email.js?v=20261227205331'; // Sen
 import { authedFetch } from './edge-auth.js?v=20261227205331'; // session token, not the anon key (A2#2, S1, 2026-11-13)
 import { renderSdrOwnerField } from './cold-call-owner.js?v=20261227205331';
 import { pushEvents, mergeTimeline } from './deal-timeline.js?v=20261227205331';
+import { notSaved } from './not-saved.js?v=20261227205331';
 
 function actTypeClass(type){
   const t=(type||'').toLowerCase();
@@ -423,7 +424,7 @@ function rollbackDealFields(dealId, fields, prev, err){
     }
   }
   console.error('Update deal failed:', err);
-  showToast('Not saved — change undone: '+(err?.message||'unknown error'),'error');
+  notSaved('Card change (undone)', err, { deal: String(dealId) });
   if(changed && state.selectedDeal && String(state.selectedDeal.id)===String(dealId)) refreshModal(true);
 }
 // ─── Compare-and-set card saves (audit A3 #1, 2026-11-13) — logic and tests in js/deal-cas.js ───

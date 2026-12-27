@@ -9,6 +9,7 @@ import { selectAllPages } from './paging.js?v=20261227205331';
 import { requireRows, checked, NotSavedError } from './write-safety.js?v=20261227205331';
 import { notSaved } from './not-saved.js?v=20261227205331';
 import { reportError } from './error-report.js?v=20261227205331';
+import { createBackoff, singleFlight } from './sync-control.js?v=20261227205331';
 import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20261227205331';
 import { dealsVersion } from './state.js?v=20261227205331';
 import { ghlSetUp } from './ghl-config.js?v=20261227205331';
@@ -466,7 +467,11 @@ export function catchUpSync() {
   _syncMissed = false;
   initialSync(false);
 }
-export async function initialSync(isStartup) {
+// One re-read at a time: callers that arrive during one share the next.
+export const initialSync = singleFlight(runSync);
+async function runSync(isStartup) {
+  // A hidden tab reads nothing; it catches up when it is looked at again (app.js).
+  if (!isStartup && typeof document !== 'undefined' && document.hidden) { _syncMissed = true; return; }
   // Sync guards — skip if writes are in-flight or modal is open (except on first load)
   if (!isStartup) {
     if (state.selectedDeal || state.showNew || state.showAddClient || pendingWrites.value > 0) { _syncMissed = true; return; }
@@ -588,6 +593,7 @@ export async function initialSync(isStartup) {
     runServiceAreaChecks().then(() => { if (isStartup || !selfManagedTabActive()) render(); }).catch(e => console.warn('Service area checks failed:', e));
   } catch (e) {
     console.error('Initial sync failed:', e);
+    reportError('sync_failed', e, { startup: !!isStartup });
     // Only the startup load may put up "Failed to load CRM". One failed background sync used to
     // replace a working board with that screen for every SDR at once; now it keeps the data it
     // already has and says so (Tim, 2026-11-12).
@@ -659,6 +665,7 @@ function onRealtime(table, payload) {
 }
 
 let _resubscribeTimer = null;
+const nextReconnectDelay = createBackoff();
 function scheduleResubscribe() {
   if (_resubscribeTimer) return;
   _resubscribeTimer = setTimeout(async () => {
@@ -666,7 +673,7 @@ function scheduleResubscribe() {
     console.warn('[Realtime] Reconnecting channels...');
     await subscribeRealtime();
     initialSync(false);
-  }, 3000);
+  }, nextReconnectDelay());
 }
 
 let _realtimeId = 0;
@@ -688,20 +695,19 @@ export async function subscribeRealtime() {
     if (rid !== _realtimeId) return;
     if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') scheduleResubscribe();
   };
-  // Only the first four reconnect on error, as before.
-  const watch = (name, table, reconnect) => supabase.channel(`${name}-${rid}`)
+  const watch = (name, table) => supabase.channel(`${name}-${rid}`)
     .on('postgres_changes', { event: '*', schema: 'public', table }, payload => onRealtime(table, payload))
-    .subscribe(reconnect ? onStatus : undefined);
+    .subscribe(onStatus);
 
-  watch('deals-changes', 'deals', true);
-  watch('activities-changes', 'activities', true);
-  watch('clients-changes', 'clients', true);
-  watch('appointments-changes', 'appointments', true);
+  watch('deals-changes', 'deals');
+  watch('activities-changes', 'activities');
+  watch('clients-changes', 'clients');
+  watch('appointments-changes', 'appointments');
   watch('tracker-changes', 'lead_tracker');
   watch('demo-tracker-changes', 'demo_tracker');
 
   // Hiring tab's unread bubble (admin-only; its own table, no deal/activity counts).
-  import('./hiring-unread.js?v=20261227205331').then(m => m.watchHiringUnread(rid)).catch(e => console.warn('Hiring unread watch failed:', e));
+  import('./hiring-unread.js?v=20261227205331').then(m => m.watchHiringUnread(rid, onStatus)).catch(e => console.warn('Hiring unread watch failed:', e));
 
   watch('pass-offs-changes', 'pass_offs');
 
@@ -781,7 +787,7 @@ function applyRealtimeEvent(table, payload) {
 
 // Deals — exclude heavy fields (email_body, call_transcript) to reduce bandwidth
 // These are loaded on-demand when opening a deal modal
-const DEALS_LIGHT_COLS = 'id,company,contact,email,phone,value,stage,pipeline,flag,notes,sl_lead_id,sl_campaign_id,campaign_name,lead_category,created_at,updated_at,website,location,smartlead_url,forwarded_at,mobile_phone,pushed_to_tracker,pushed_to_client_sheet,pushed_to_ghl,address,client_stage,booked_date,booked_time,booked_for,booked_timezone,cal_name,cal_email,cal_notes,has_new_reply,has_new_text,owner_override,job_title,linkedin_url,passoff_instructions,passoff_lead_message,cold_call_client,passoff_sent_at,suggested_updates,contact2,contact3,phone2,phone3,title2,title3,email2,email3,email4,reply_snippet,retarget_campaign,retarget_date,retarget_status,retarget_count,auto_followup_started_at,booking_sms_sent_at,vertical,lead_source,aimfox_lead_id,aimfox_url,ghl_contact_id,ghl_conversation_id,sdr_email,phone_line_type,mobile_phone_line_type';
+const DEALS_LIGHT_COLS = 'id,company,contact,email,phone,value,stage,pipeline,flag,notes,sl_lead_id,sl_campaign_id,campaign_name,lead_category,created_at,updated_at,website,location,smartlead_url,forwarded_at,mobile_phone,pushed_to_tracker,pushed_to_client_sheet,pushed_to_ghl,address,client_stage,booked_date,booked_time,booked_for,booked_timezone,cal_name,cal_email,cal_notes,has_new_reply,has_new_text,owner_override,job_title,linkedin_url,passoff_instructions,passoff_lead_message,cold_call_client,passoff_sent_at,suggested_updates,contact2,contact3,phone2,phone3,title2,title3,email2,email3,email4,reply_snippet,retarget_campaign,retarget_date,retarget_status,retarget_count,auto_followup_started_at,booking_sms_sent_at,vertical,lead_source,aimfox_lead_id,aimfox_url,ghl_contact_id,ghl_conversation_id,sdr_email,phone_line_type,mobile_phone_line_type,pushed_to_demo_tracker,invoice_id,invoice_amount,invoice_currency,invoice_url,invoiced_at,invoice_status,invoice_number,invoice_pdf_url';
 
 // Every column of public.deals, as of 2026-11-12 — what an archive restore may write back.
 const DEALS_ALL_COLS = ['id','company','contact','email','phone','value','stage','pipeline','flag','notes','sl_lead_id','sl_campaign_id','campaign_name','lead_category','website','location','smartlead_url','forwarded_at','email_body','mobile_phone','pushed_to_tracker','address','client_stage','booked_date','booked_time','cal_name','cal_email','cal_notes','created_at','updated_at','owner_override','lead_hero_id','has_new_reply','reply_msg_count','email2','email3','email4','booked_for','prefill_name','prefill_email','prefill_notes','booked_timezone','job_title','linkedin_url','passoff_instructions','call_transcript','passoff_sent_at','suggested_updates','contact2','contact3','phone2','phone3','title2','title3','pushed_to_ghl','reply_snippet','lead_status','meeting_status','enriched_at','enrichment_source','pushed_to_demo_tracker','retarget_campaign','retarget_date','retarget_status','retarget_count','ghl_contact_id','ghl_opportunity_id','auto_followup_started_at','has_new_text','vertical','invoice_id','invoice_amount','invoice_currency','invoice_url','invoiced_at','booking_sms_sent_at','invoice_status','invoice_number','invoice_pdf_url','lead_source','aimfox_lead_id','aimfox_url','ghl_conversation_id','pushed_to_client_sheet','cold_call_client','passoff_lead_message','call_points','sdr_email','phone_line_type','mobile_phone_line_type'];
@@ -1328,11 +1334,14 @@ export const sbBatchUpdateDeals = (ids, fields) => sbCall(async () => {
 export async function invokeEdgeFunction(fnName, body, signal) {
   // Sends the signed-in user's token, not the public anon key; throws "Signed out — sign in again"
   // with no session (A2#2, Tim, 2026-11-13). Same signature and return shape as before.
-  const { resp, data } = await callEdgeFunction(fnName, body, { signal });
+  let resp, data;
+  try { ({ resp, data } = await callEdgeFunction(fnName, body, { signal })); }
+  catch (e) { reportError('edge_failed', e, { fn: fnName }); throw e; }
   if (!resp.ok && !data.ok) {
     // The body rides along on the error, so a caller can read e.g. a 409's sentAt / inProgress (round 2, C).
     const err = new Error(data.error || `Edge Function ${fnName} failed (${resp.status})`);
     err.body = data; err.status = resp.status;
+    if (resp.status !== 409) reportError('edge_failed', err, { fn: fnName }); // 409 = "already sent", an answer
     throw err;
   }
   return data;
