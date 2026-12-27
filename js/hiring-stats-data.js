@@ -15,7 +15,7 @@
 // Imports nothing browser-side (channelOf is passed in) so
 // hiring-stats-data.test.mjs can pin it with node:test.
 // ═══════════════════════════════════════════════════════════
-import { mondayOf, monthOf, weekLabel, monthLabel } from './funnel-trend-group.js?v=20261227205331';
+import { mondayOf, monthOf, weekLabel, monthLabel } from './funnel-trend-group.js?v=20261228034732';
 
 export const FUNNEL = ['Applied', 'Shortlist', 'Invited', 'Interview Booked', 'Interviewed', 'Ready to Hire', 'Hired'];
 const RANK = Object.fromEntries(FUNNEL.map((s, i) => [s, i]));
