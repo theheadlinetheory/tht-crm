@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import {
   parseSnapshot, snapshotHasLead, completeSnapshot, snapshotToCard, legacyArchiveArgs,
-  archiveOutcome, requireArchived, bulkArchiveOutcome, restoreOutcome, requireRestored, restoreLanding, archiveCard,
+  archiveOutcome, requireArchived, bulkArchiveOutcome, restoreOutcome, requireRestored, restoreClears, archiveCard,
+  archiveWithVersion, knownVersion, deliveredOn,
 } from '../js/archive-core.js';
 import { indexWonCards, buildAcquisitionCard } from '../js/client-acquisition.js';
 
@@ -239,31 +240,62 @@ await test('restore: every other refusal is a failure with a reason', () => {
 
 // ── Where a restored card lands ──
 
-const BOARDS = { acquisition: ['Initial Response', 'Follow-up', 'Demo Scheduled'], nurture: ['Not Now'], renewal: ['Onboarded'], activeClients: ['Lightning', 'Oak HOA Mgmt'] };
-const CLEARED = { forwarded_at: null, pushed_to_tracker: null, pushed_to_client_sheet: null };
 
-await test('restore keeps the column the card was in when a board still shows it', () => {
-  assert.deepEqual(restoreLanding({ pipeline: 'Acquisition', stage: 'Demo Scheduled' }, BOARDS), CLEARED);
-  assert.deepEqual(restoreLanding({ pipeline: 'Acquisition', stage: 'Not Now' }, BOARDS), CLEARED, 'a nurture stage shows on the Nurture board');
-  assert.deepEqual(restoreLanding({ pipeline: 'Nurture', stage: 'Not Now' }, BOARDS), CLEARED);
-  assert.deepEqual(restoreLanding({ pipeline: 'Client', stage: 'Lightning' }, BOARDS), CLEARED);
-  assert.deepEqual(restoreLanding({ pipeline: 'Client', stage: 'Client Not Distributed' }, BOARDS), CLEARED);
-  assert.deepEqual(restoreLanding({ pipeline: 'Client', stage: 'Cold Call Callback' }, BOARDS), CLEARED);
-  assert.deepEqual(restoreLanding({ pipeline: 'Renewal', stage: 'Anything' }, BOARDS), CLEARED);
+await test('restore only clears the delivery stamps: the server picks the column from the deal row', () => {
+  assert.deepEqual(restoreClears(), { forwarded_at: null, pushed_to_tracker: null, pushed_to_client_sheet: null });
 });
 
-await test('restore never brings a card back invisible: an unknown column becomes the first one', () => {
-  assert.deepEqual(restoreLanding({ pipeline: 'Acquisition', stage: 'Cold Email Response (retired)' }, BOARDS), { ...CLEARED, stage: 'Initial Response' });
-  assert.deepEqual(restoreLanding({ pipeline: 'Nurture', stage: 'Revisit' }, BOARDS), { ...CLEARED, stage: 'Not Now' });
-  assert.deepEqual(restoreLanding({ pipeline: 'Client', stage: 'A Client Who Left' }, BOARDS), { ...CLEARED, stage: 'Client Not Distributed' });
-  assert.deepEqual(restoreLanding({ pipeline: 'Client Leads', stage: 'Gone Co' }, BOARDS), { ...CLEARED, stage: 'Client Not Distributed' });
+await test('restore says where a card was when the server moved it, and when the appointment did not come back', () => {
+  const moved = restoreOutcome({ ok: true, result: 'restored', source: 'row', moved: true, stage_was: 'Gone Co', stage: 'Client Not Distributed' });
+  assert.match(moved.note, /was in "Gone Co".*back in "Client Not Distributed"/);
+  assert.match(restoreOutcome({ ok: true, result: 'restored', source: 'row', moved: false, stage: 'A', appointments: { restored: 0, not_restored: [{ id: 'x' }] } }).note, /appointment could not be put back/);
+  assert.equal(restoreOutcome({ ok: true, result: 'restored', source: 'row', moved: false, stage: 'A', appointments: { restored: 1, not_restored: [] } }).note, '');
 });
 
-await test('restore with nothing known about the row only clears the delivery stamps (the server decides the rest)', () => {
-  assert.deepEqual(restoreLanding(undefined, BOARDS), CLEARED);
-  assert.deepEqual(restoreLanding({ pipeline: '', stage: '' }, BOARDS), CLEARED);
-  assert.deepEqual(restoreLanding({ pipeline: '', stage: 'Follow-up' }, BOARDS), CLEARED, 'no pipeline known: do not guess a column');
-  assert.deepEqual(restoreLanding({ pipeline: 'Client', stage: 'Lightning' }, undefined), { ...CLEARED, stage: 'Client Not Distributed' });
+const DIFFERENT = { ok: true, result: 'already_archived', same_status: false, archive_status: 'Deleted/Lost', requested_status: 'Closed Won', archived_by: 'a@x.test', deal_id: 'b' };
+
+await test('archive: already archived as something else is not done, and the follow-ups do not run', async () => {
+  const out = archiveOutcome(DIFFERENT);
+  assert.equal(out.ok, false);
+  assert.equal(out.result, 'archived_differently');
+  assert.match(out.message, /Deleted\/Lost.*a@x\.test.*Closed Won/);
+  let ran = false;
+  await assert.rejects(archiveCard({ takeOffBoard() {}, archive: async () => requireArchived(DIFFERENT), putBack() {}, afterArchived() { ran = true; } }),
+    (e) => e.result === 'archived_differently');
+  assert.equal(ran, false);
+  assert.equal(archiveOutcome({ ...DIFFERENT, same_status: true }).ok, true, 'a retry of the same request is done');
+});
+
+await test('bulk archive: a lead archived as something else is neither put back nor counted as archived', () => {
+  const out = bulkArchiveOutcome({ ok: true, results: [{ ok: true, result: 'archived', deal_id: 'a' }, DIFFERENT] }, ['a', 'b']);
+  assert.deepEqual(out.archivedIds, ['a']);
+  assert.deepEqual(out.failed, []);
+  assert.deepEqual(out.otherwise.map((o) => o.id), ['b']);
+  assert.equal(out.ok, true);
+  assert.match(out.message, /1 of 2 leads was already archived as something else/);
+});
+
+await test('a conflict asks the person; only a yes archives over the newer edit', async () => {
+  const sent = [];
+  const call = async (expected) => { sent.push(expected); return expected ? { ok: false, result: 'conflict' } : { ok: true, result: 'archived' }; };
+  assert.equal((await archiveWithVersion(call, 'v1', () => false)).result, 'conflict');
+  assert.deepEqual(sent, ['v1']);
+  assert.equal((await archiveWithVersion(call, 'v1', () => true)).result, 'archived');
+  assert.deepEqual(sent, ['v1', 'v1', null]);
+  await archiveWithVersion(call, null, () => { throw new Error('not asked'); });
+  assert.equal(sent.at(-1), null);
+});
+
+await test('only a database timestamp is a version; a locally written date is not', () => {
+  assert.equal(knownVersion('2026-12-28T10:11:12.123456+00:00'), '2026-12-28T10:11:12.123456+00:00');
+  for (const v of ['2026-12-28', '', null, undefined]) assert.equal(knownVersion(v), null);
+});
+
+await test('a delivered lead is recognised from either snapshot shape', () => {
+  assert.equal(deliveredOn({ forwarded_at: '2026-11-02T00:00:00Z' }), '2026-11-02T00:00:00Z');
+  assert.equal(deliveredOn(JSON.stringify({ pushedToClientSheet: '2026-10-01' })), '2026-10-01');
+  assert.equal(deliveredOn({ company: 'x', forwarded_at: null }), '');
+  assert.equal(deliveredOn(null), '');
 });
 
 // ── The order of an archive, and what a caller sees ──

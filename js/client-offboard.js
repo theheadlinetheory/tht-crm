@@ -186,7 +186,8 @@ async function runSteps(startIdx) {
       // Retry safe after a partial failure.
       const leadIds = _o.captured.leadsOnBoard.map(l => str(l.id));
       const done = await archiveDealsNow(leadIds, 'Client Offboarded');
-      state.deals = (state.deals || []).filter(d => !done.archivedIds.includes(str(d.id)));
+      const gone = [...done.archivedIds, ...done.otherwise.map(o => o.id)]; // already archived another way also counts
+      state.deals = (state.deals || []).filter(d => !gone.includes(str(d.id)));
       if (!done.ok) throw new Error(`${done.failed.length} of ${leadIds.length} lead${leadIds.length === 1 ? '' : 's'} could not be archived: ${done.failed[0].message}`);
       _o.leadsDone = true;
       setTask('leads', 'done');

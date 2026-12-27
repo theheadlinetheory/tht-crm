@@ -172,7 +172,7 @@ window.confirmNotALead = async (dealId) => {
     catch (e) { console.warn('[not-a-lead] Lost note not saved:', e); }
     overlay?.remove();
     // deleteDeal rejects when the lead was not archived (card put back, reason shown): no success message then.
-    try { await deleteDeal(dealId, why, deal.stage); } catch (e) { return; }
+    try { await deleteDeal(dealId, why, deal.stage, { checkVersion: true }); } catch (e) { return; }
     showToast('Archived as Lost. Smartlead is unchanged.', 'success');
     return;
   }
@@ -186,8 +186,8 @@ window.confirmNotALead = async (dealId) => {
     return;
   }
   overlay?.remove();
-  try { await deleteDeal(dealId, 'Not a real lead — ' + why, deal.stage); }
-  catch (e) { showToast('The reason was saved, but the lead is still on the board — archive it again.', 'error'); return; }
+  try { await deleteDeal(dealId, 'Not a real lead — ' + why, deal.stage, { checkVersion: true }); }
+  catch (e) { if (e.result !== 'archived_differently') showToast('The reason was saved, but the lead is still on the board — archive it again.', 'error'); return; }
   showToast('Removed. Smartlead is being updated (if the lead is still positive there).', 'success');
 };
 
@@ -204,7 +204,7 @@ async function confirmAcq(deal, overlay) {
     return;
   }
   overlay?.remove();
-  try { await deleteDeal(deal.id, 'Miscategorized'); }
-  catch (e) { showToast('The reason was saved, but the lead is still on the board — archive it again.', 'error'); return; }
+  try { await deleteDeal(deal.id, 'Miscategorized', undefined, { checkVersion: true }); }
+  catch (e) { if (e.result !== 'archived_differently') showToast('The reason was saved, but the lead is still on the board — archive it again.', 'error'); return; }
   showToast('Removed. Smartlead is being updated (if the lead is still positive there).', 'success');
 }

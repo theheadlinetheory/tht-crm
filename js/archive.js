@@ -3,8 +3,8 @@
 // ═══════════════════════════════════════════════════════════
 import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20261227230735';
 import { render } from './render.js?v=20261227230735';
-import { sbGetArchive, sbRestoreFromArchive, normalizeRow, supabase } from './api.js?v=20261227230735';
-import { snapshotToCard, restoreLanding } from './archive-core.js?v=20261227230735';
+import { sbGetArchive, sbGetArchiveSnapshots, sbRestoreFromArchive, normalizeRow, supabase } from './api.js?v=20261227230735';
+import { snapshotToCard, restoreClears, deliveredOn } from './archive-core.js?v=20261227230735';
 import { esc, str, fmtDate } from './utils.js?v=20261227230735';
 import { registerActions } from './delegate.js?v=20261227230735';
 import { openDeal } from './deal-modal.js?v=20261227230735';
@@ -174,16 +174,30 @@ export async function updateArchiveStatus(id,newStatus){
   finally { pendingWrites.value--; }
 }
 
+// The question before Restore. A lead that was already delivered can be delivered again once restored, so say when.
+export async function confirmRestore(ids){
+  const n = ids.length;
+  let warn = '';
+  try {
+    const dates = (await sbGetArchiveSnapshots(ids.map(String))).map(r => deliveredOn(r.original_data)).filter(Boolean).sort();
+    if (dates.length) {
+      const day = v => isNaN(new Date(v)) ? v : new Date(v).toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'});
+      warn = n === 1
+        ? `\n\nWARNING: this lead was delivered on ${day(dates[0])}. Restoring lets it be sent to the client again, so check before pressing Pass Off.`
+        : `\n\nWARNING: ${dates.length} of these were already delivered (${day(dates[0])} to ${day(dates[dates.length-1])}). Restoring lets them be sent again, so check before pressing Pass Off.`;
+    }
+  } catch(e) { warn = '\n\nCould not check whether it was already delivered. Look before pressing Pass Off.'; }
+  return confirm((n === 1 ? 'Restore this deal from archive?' : `Restore ${n} deals from archive?`) + warn);
+}
+
 // Restore: ONE server call (restore_deal). The deal row was never deleted, so it is switched back on in place
 // with its Timeline, notes and activities, in the column it was in. Nothing is deleted.
 export async function restoreFromArchive(id){
-  if(!confirm('Restore this deal from archive?')) return;
-  const row = state.archiveData.find(x => String(x.id) === String(id));
-  const { boardsNow } = await import('./deals.js?v=20261227230735');
+  if(!await confirmRestore([id])) return;
   let out;
   pendingWrites.value++;
   try {
-    out = await sbRestoreFromArchive(id, restoreLanding(row, boardsNow()));
+    out = await sbRestoreFromArchive(id, restoreClears());
   } catch(e) {
     // Still in the archive, untouched; sbRestoreFromArchive has said why.
     console.error('Restore failed:', e);

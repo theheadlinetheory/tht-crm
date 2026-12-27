@@ -282,7 +282,7 @@ window.showArchiveReasonPicker = function(dealId){
   // the reason decides level 02's denominator, so it cannot be skipped.
   if (isAcq) {
     showAcquisitionRemovalPicker([dealId], {
-      onPick: (label) => deleteDealFn(dealId, label),
+      onPick: (label) => deleteDealFn(dealId, label, undefined, { checkVersion: true }),
       onNurture: () => window.triggerNurtureFromArchive(dealId),
       onPurge: isAdmin() ? () => purgeDeal(dealId) : null,
     });
@@ -424,6 +424,11 @@ function rollbackDealFields(dealId, fields, prev, err){
 // casBase: per card, each field's value before this tab's unsaved edit — what "nobody else touched it" means.
 const casSeen=new Map();
 const casBase=new Map();
+// The card's lastUpdated follows, so archiving it can tell a colleague's edit from this tab's own save.
+function sawVersion(id, updatedAt){
+  casSeen.set(id, updatedAt);
+  for(const d of dealObjs(id)) d.lastUpdated=updatedAt;
+}
 function noteBase(dealId, key, prevVal){
   const id=String(dealId);
   if(!casBase.has(id)) casBase.set(id,{});
@@ -485,7 +490,7 @@ async function casWrite(dealId, fields){
     r=await casSave({ id, fields: r.fields, base: theirs, seen: r.fresh.updatedAt, update: casUpdateRow, read: casReadRow });
     if(!r.ok) throw new Error('the card changed again while saving — reopen it and retry');
   }
-  if(r.updatedAt) casSeen.set(id, r.updatedAt);
+  if(r.updatedAt) sawVersion(id, r.updatedAt);
   if(r.merged.includes('notes')) adoptMergedNotes(id, fields.notes, r.fields.notes);
   settleBase(id, { ...fields, ...r.fields });
 }
@@ -503,7 +508,7 @@ function startCardWatch(dealId){
       for(const k of Object.keys(casBase.get(id)||{})) dirty[k]=pendingDealFields[id]?.[k] ?? state.selectedDeal[k];
       const { apply, advance }=liveUpdate(state.selectedDeal, incoming, dirty, casBase.get(id)||{});
       for(const [k,v] of Object.entries(apply)) setCardField(id, k, v);
-      if(advance && raw.updated_at) casSeen.set(id, raw.updated_at);
+      if(advance && raw.updated_at) sawVersion(id, raw.updated_at);
       if(Object.keys(apply).some(k=>CARD_REDRAW_FIELDS.has(k) && !document.getElementById('deal-'+k))) redrawCardWhenIdle(id);
     });
   }catch(e){ console.warn('Open-card live updates unavailable:', e); }

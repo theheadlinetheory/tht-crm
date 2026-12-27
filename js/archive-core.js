@@ -76,10 +76,20 @@ const ARCHIVE_WHY = {
   forbidden: 'your login cannot archive leads',
 };
 
-/** { ok, already, result, message } for one archive_deal answer. ok = the lead IS archived now. */
+/**
+ * { ok, already, result, message } for one archive_deal answer. ok = the lead IS archived now, AS ASKED.
+ * "Already archived" as something else (a colleague got there first with another status) is not ok: the follow-ups
+ * of the requested status must not run. result is then 'archived_differently' — the lead is off the board, so the
+ * caller must not put the card back.
+ */
 export function archiveOutcome(res) {
   if (!res || typeof res !== 'object') return { ok: false, already: false, result: 'no_answer', message: 'the server gave no answer' };
   const result = String(res.result || '');
+  if (res.ok === true && result === 'already_archived' && res.same_status === false) {
+    const by = filled(res.archived_by) ? ` by ${res.archived_by}` : '';
+    return { ok: false, already: true, result: 'archived_differently',
+      message: `it was already archived as "${res.archive_status || 'unknown'}"${by}, so nothing was changed to "${res.requested_status}". Change its status in the Archive tab if that is wrong` };
+  }
   if (res.ok === true && (result === 'archived' || result === 'already_archived')) {
     return { ok: true, already: result === 'already_archived', result, message: '' };
   }
@@ -87,25 +97,51 @@ export function archiveOutcome(res) {
 }
 
 /**
+ * One archive call that notices a colleague's edit. expected = the card's updated_at as this tab knows it, or null.
+ * On 'conflict' the person is asked; yes repeats the call without the check. call(expected) → the server's answer.
+ */
+export async function archiveWithVersion(call, expected, confirmChanged) {
+  const res = await call(expected || null);
+  if (expected && res && res.result === 'conflict' && confirmChanged && confirmChanged()) return call(null);
+  return res;
+}
+
+/** A card's lastUpdated, only when it is the database's full timestamp (local edits write a bare date). */
+export function knownVersion(lastUpdated) {
+  return /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(String(lastUpdated || '')) ? String(lastUpdated) : null;
+}
+
+/** When the archived lead was delivered to the client (the stored stamp), or '' if it never was. */
+export function deliveredOn(snapshot) {
+  const c = snapshotToCard(snapshot) || {};
+  return String([c.forwardedAt, c.pushedToClientSheet, c.pushedToTracker].find(filled) || '');
+}
+
+/**
  * One archive_deals answer, against the ids that were sent:
- * { ok, archivedIds, failed: [{ id, message }], message }. An id the server did not answer for counts as failed —
- * a card must never be taken off the board on the strength of an answer that is not there.
+ * { ok, archivedIds, failed: [{ id, message }], otherwise: [{ id, message }], message }.
+ *   archivedIds  archived as asked
+ *   otherwise    already archived as something else: off the board, but the follow-ups must not run
+ *   failed       still on the board. An id the server did not answer for counts as failed — a card must never be
+ *                taken off the board on the strength of an answer that is not there.
+ * ok = every lead is archived (nothing to put back).
  */
 export function bulkArchiveOutcome(res, ids) {
   const want = [...new Set((ids || []).map(String))];
   const byId = new Map();
   for (const r of (res && Array.isArray(res.results) ? res.results : [])) if (r && r.deal_id != null) byId.set(String(r.deal_id), r);
-  const archivedIds = [], failed = [];
+  const archivedIds = [], failed = [], otherwise = [];
   const whole = res && res.ok === false && !byId.size ? archiveOutcome(res).message : '';
   for (const id of want) {
     const out = byId.has(id) ? archiveOutcome(byId.get(id)) : { ok: false, message: whole || 'the server gave no answer for this lead' };
-    if (out.ok) archivedIds.push(id); else failed.push({ id, message: out.message });
+    if (out.ok) archivedIds.push(id);
+    else (out.result === 'archived_differently' ? otherwise : failed).push({ id, message: out.message });
   }
-  const n = failed.length;
-  return {
-    ok: n === 0, archivedIds, failed,
-    message: n ? `${n} of ${want.length} lead${want.length === 1 ? '' : 's'} could not be archived and ${n === 1 ? 'is' : 'are'} back on the board: ${failed[0].message}` : '',
-  };
+  const n = failed.length, m = otherwise.length, of = `of ${want.length} lead${want.length === 1 ? '' : 's'}`;
+  const said = [];
+  if (n) said.push(`${n} ${of} could not be archived and ${n === 1 ? 'is' : 'are'} back on the board: ${failed[0].message}`);
+  if (m) said.push(`${m} ${of} ${m === 1 ? 'was' : 'were'} already archived as something else and ${m === 1 ? 'was' : 'were'} left as ${m === 1 ? 'it was' : 'they were'}: ${otherwise[0].message}`);
+  return { ok: n === 0, archivedIds, failed, otherwise, message: said.join('. ') };
 }
 
 const RESTORE_WHY = {
@@ -119,10 +155,13 @@ export function restoreOutcome(res) {
   if (!res || typeof res !== 'object') return { ok: false, already: false, result: 'no_answer', message: 'the server gave no answer', note: '' };
   const result = String(res.result || '');
   if (res.ok === true && (result === 'restored' || result === 'already_live')) {
-    // Re-created from the archived copy: it lands on the first column, so say where it was.
-    const moved = res.source === 'snapshot' && filled(res.snapshot_stage) && res.snapshot_stage !== res.stage;
-    return { ok: true, already: result === 'already_live', result, message: '',
-      note: moved ? `It was in "${res.snapshot_stage}" when it was archived; it is back in "${res.stage}".` : '' };
+    // The server moves a card whose column no board shows, and re-creates an old one at the first column: say so.
+    const was = res.source === 'snapshot' ? res.snapshot_stage : res.moved ? res.stage_was : '';
+    const notes = [];
+    if (filled(was) && was !== res.stage) notes.push(`It was in "${was}" when it was archived; it is back in "${res.stage}".`);
+    const lost = res.appointments && Array.isArray(res.appointments.not_restored) ? res.appointments.not_restored.length : 0;
+    if (lost) notes.push('Its calendar appointment could not be put back: book it again.');
+    return { ok: true, already: result === 'already_live', result, message: '', note: notes.join(' ') };
   }
   if (result === 'conflict') {
     return { ok: false, already: false, result, note: '',
@@ -132,28 +171,12 @@ export function restoreOutcome(res) {
 }
 
 /**
- * What Archive → Restore asks the server to change while it brings a card back (restore_deal's p_set):
- *   • the delivery stamps are cleared, as Restore always did, so the lead can be delivered again;
- *   • the card keeps the column it was in — unless no board shows that column any more (a client that has
- *     since left, a stage that was renamed or removed), in which case it goes to the first column of its
- *     pipeline rather than coming back invisible.
- * row: { pipeline, stage }. boards: { acquisition: [ids], nurture: [ids], renewal: [ids], activeClients: [names] }.
+ * What Archive → Restore asks the server to change while it brings a card back (restore_deal's p_set): the delivery
+ * stamps are cleared, as Restore always did, so the lead can be delivered again. No stage is sent: the server keeps
+ * the column the deal row holds, and moves it itself when no board shows that column (the archive list's stage can
+ * differ from the row's, so the browser must not decide).
  */
-export function restoreLanding(row, boards) {
-  const set = { forwarded_at: null, pushed_to_tracker: null, pushed_to_client_sheet: null };
-  const pipeline = String((row && row.pipeline) || '').trim();
-  const stage = String((row && row.stage) || '').trim();
-  const b = boards || {};
-  const has = (list) => (list || []).map(String).includes(stage);
-  let first = null;
-  if (!pipeline || !stage) return set; // not enough known here: the server keeps the card where its row says
-  if (pipeline === 'Acquisition') { if (!has(b.acquisition) && !has(b.nurture)) first = 'Initial Response'; }
-  else if (pipeline === 'Nurture') { if (!has(b.nurture) && !has(b.acquisition)) first = 'Not Now'; }
-  else if (pipeline === 'Renewal') { /* its own board; leave it where it was */ }
-  else if (stage !== 'Client Not Distributed' && stage !== 'Cold Call Callback' && !has(b.activeClients)) first = 'Client Not Distributed';
-  if (first) set.stage = first;
-  return set;
-}
+export const restoreClears = () => ({ forwarded_at: null, pushed_to_tracker: null, pushed_to_client_sheet: null });
 
 /** archiveOutcome, or an Error carrying .result when the lead was NOT archived. */
 export function requireArchived(res) {

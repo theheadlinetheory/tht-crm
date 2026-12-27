@@ -6,7 +6,7 @@ import { supabase } from './supabase-client.js?v=20261227230735';
 import { callEdgeFunction } from './edge-auth.js?v=20261227230735';
 import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261227230735';
 import { selectAllPages } from './paging.js?v=20261227230735';
-import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome } from './archive-core.js?v=20261227230735';
+import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20261227230735';
 import { dealsVersion } from './state.js?v=20261227230735';
 import { ghlSetUp } from './ghl-config.js?v=20261227230735';
 export { supabase };
@@ -1185,6 +1185,17 @@ export const sbGetArchive = () => sbCall(async () => {
   return selectAllPages(() => supabase.from('archive_list').select('*').order('id'));
 }, { label: 'Load archive' });
 
+// The stored copies of the archived leads about to be restored, to warn about one already delivered.
+export const sbGetArchiveSnapshots = (ids) => sbCall(async () => {
+  const rows = [];
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await supabase.from('archive').select('id,original_data').in('id', ids.slice(i, i + 150));
+    if (error) throw error;
+    rows.push(...(data || []));
+  }
+  return rows;
+}, { label: 'Check delivery dates' });
+
 // The full acquisition card for every client we closed Won. `archive.original_data`
 // is the entire deal as JSON (deleteDeal stores it there before deleting the row),
 // so this is the only place the second/third contacts, mobile and secondary
@@ -1209,14 +1220,16 @@ function refused(prefix, e) {
 
 /** Archive one deal. opts: { clientName, reason, expectedUpdatedAt }. Resolves { ok:true, already, result }. */
 export async function archiveDealNow(id, status, opts = {}) {
-  const res = await sbCall(async () => {
+  const call = (expected) => sbCall(async () => {
     const { data, error } = await supabase.rpc('archive_deal', {
       p_deal_id: String(id), p_status: status || 'Deleted/Lost', p_reason: opts.reason || null,
-      p_expected_updated_at: opts.expectedUpdatedAt || null, p_client_name: opts.clientName || null,
+      p_expected_updated_at: expected, p_client_name: opts.clientName || null,
     });
     if (error) throw error;
     return data;
   }, { label: 'Archive deal' });
+  const res = await archiveWithVersion(call, opts.expectedUpdatedAt, () => window.confirm(
+    `This card was changed after this tab loaded it (a colleague, an automation, or your own last edit).\n\nOK = archive it as "${status || 'Deleted/Lost'}" anyway.\nCancel = leave it on the board.`));
   try { return requireArchived(res); }
   catch (e) { throw refused('Not archived', e); }
 }
@@ -1254,7 +1267,7 @@ export async function sbArchiveDeal(id, originalData) {
 
 /**
  * Bring an archived deal back. set (optional): the few fields restore_deal may change in the same step
- * (see restoreLanding in archive-core.js). Resolves { ok:true, already, result, note, raw }.
+ * (see restoreClears in archive-core.js). Resolves { ok:true, already, result, note, raw }.
  */
 export async function sbRestoreFromArchive(id, set) {
   const res = await sbCall(async () => {
