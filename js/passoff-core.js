@@ -222,7 +222,7 @@ export function isAlreadySent(x) {
 
 /** send_to_client_thread (C2). The server answers 409 already_sent when the pass-off went out
  *  before; we ask, and only then send again with resend:true. Returns null when they say no. */
-export async function sendOnce(invoke, body, { confirm, clientName, sentAt }) {
+export async function sendOnce(invoke, body, { confirm, clientName, sentAt, canResend = true }) {
   let resp;
   try {
     resp = await invoke(body);
@@ -237,6 +237,7 @@ export async function sendOnce(invoke, body, { confirm, clientName, sentAt }) {
     const err = new Error('already_sent'); err.inProgress = true; throw err;
   }
   const when = s((resp && resp.sentAt) || sentAt) || 'an earlier time';
+  if (!canResend) throw new Error(`Already sent to ${clientName} at ${when}. Ask an admin in Slack if it needs sending again.`);
   if (!confirm(`Already sent to ${clientName} at ${when}. Send again?`)) return null;
   return invoke({ ...body, resend: true });
 }
@@ -270,10 +271,13 @@ export function forwardVerdict(x) {
 
 /** forward_to_client, asking once when the server can't tell whether an earlier attempt went out.
  *  Only an OK repeats it, with retryUnsure; 'declined' = they said no. */
-export async function forwardWithRetry(invoke, body, confirm) {
+export const ASK_ADMIN = 'Ask an admin in Slack to check it and send it again.';
+
+export async function forwardWithRetry(invoke, body, confirm, canResend = true) {
   const once = async b => { try { return forwardVerdict(await invoke(b)); } catch (e) { return forwardVerdict(e); } };
   const v = await once(body);
   if (v.kind !== 'unsure') return v;
+  if (!canResend) return { ...v, kind: 'ask_admin', message: `${v.message} ${ASK_ADMIN}` };
   if (!confirm(v.message)) return { ...v, kind: 'declined' };
   return once({ ...body, retryUnsure: true });
 }
@@ -300,7 +304,7 @@ export function passoffCardStatus(resp) {
   const needs = job.status === 'needs_attention';
   if (!needs && !resp.view?.needsPerson && !(unfinished(job) && !passoffDelivered(resp))) return null;
   const text = s(resp.view?.text);
-  return text ? { text, retry: needs } : null;
+  return text ? { text, retry: needs && !resp.view?.adminOnly } : null;
 }
 
 /** One answer from passoff-run (or the error it threw): { resp } | { refused, unsure } | { lost }.
@@ -317,7 +321,7 @@ function readAnswer(x) {
 
 /** start, then poll status for about a minute. One run per deal at a time.
  *  Ends as delivered / needs_attention / cancelled / still_running / refused / not_started / unknown / busy. */
-export function createPassoffRunner({ invoke, confirm, sleep, now = Date.now, running = passoffRunning }) {
+export function createPassoffRunner({ invoke, confirm, sleep, now = Date.now, running = passoffRunning, canResend = () => true }) {
   const ask = async body => { try { return readAnswer(await invoke(body)); } catch (e) { return readAnswer(e instanceof Error ? e : new Error(s(e))); } };
   async function follow(dealId, { onStatus, onLost }) {
     let cur = await ask({ action: 'start', dealId });
@@ -333,6 +337,7 @@ export function createPassoffRunner({ invoke, confirm, sleep, now = Date.now, ru
     if (cur.lost && onLost) onLost();
     for (;;) {
       if (cur.refused !== undefined) {
+        if (cur.unsure && !canResend()) return { kind: 'refused', text: `${cur.refused} ${ASK_ADMIN}` };
         if (cur.unsure && !asked && await resend()) continue;
         return { kind: 'refused', text: cur.refused };
       }
@@ -344,6 +349,7 @@ export function createPassoffRunner({ invoke, confirm, sleep, now = Date.now, ru
         // Delivered = the card is archived. `failed` = a step after that stopped, which the caller must show.
         if (passoffDelivered(resp)) return { kind: 'delivered', text, ...(resp.job.status === 'needs_attention' ? { failed: true } : {}) };
         if (!unfinished(resp.job)) {
+          if (resp.emailUnsure && !canResend()) return { kind: 'needs_attention', text: `${text} ${ASK_ADMIN}` };
           if (resp.emailUnsure && !asked && await resend()) continue;
           return { kind: resp.job.status === 'cancelled' ? 'cancelled' : 'needs_attention', text };
         }

@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════════════════
 // EMAIL — Forward to client, lead tracker push, send to thread
 // ═══════════════════════════════════════════════════════════
+import { isSdr } from './auth.js?v=20261228035945';
 import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20261228035945';
 import { render, refreshModal } from './render.js?v=20261228035945';
 import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api.js?v=20261228035945';
@@ -45,6 +46,7 @@ export async function forwardDealToClient(dealId){
   // send), and it wants to be told this is deliberate, with a reason it keeps next to the send.
   _forwardResend=null;
   if(deal.forwardedAt && str(deal.forwardedAt).trim()!==''){
+    if(isSdr()){ alert('Already forwarded. Ask an admin in Slack if it needs sending again.'); return; }
     if(!confirm('Already forwarded. Send again?')) return;
     const reason=prompt('Why does it need sending again? (kept with the send)','');
     if(reason===null) return;
@@ -161,7 +163,7 @@ export async function confirmForward(dealId){
     const body={action:'forward_to_client', dealId:dealId, clientId: client ? client.id : ''};
     if(_forwardResend && _forwardResend.dealId===dealId){ body.resend=true; body.resendReason=_forwardResend.reason; }
     // The server claims the send before it emails, so a refusal is an answer, not a crash (passoff-core.js).
-    const v=await forwardWithRetry(b=>invokeEdgeFunction('send-email',b), body, msg=>confirm(msg));
+    const v=await forwardWithRetry(b=>invokeEdgeFunction('send-email',b), body, msg=>confirm(msg), !isSdr());
     if(v.kind==='sent' || v.kind==='already_sent'){
       _forwardResend=null;
       if(deal) deal.forwardedAt=v.sentAt||deal.forwardedAt||new Date().toISOString();
@@ -388,6 +390,7 @@ export async function openPassOffPreview(dealId, clientName){
 const passoffRunner=createPassoffRunner({
   invoke: body=>invokeEdgeFunction('passoff-run', body, AbortSignal.timeout(body.action==='start'?30000:15000)),
   confirm: msg=>confirm(msg),
+  canResend: ()=>!isSdr(),
   sleep: ms=>new Promise(r=>setTimeout(r,ms)),
 });
 

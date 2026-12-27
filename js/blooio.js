@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════════════════
 // BLOOIO — In-CRM texting via Blooio API (thread viewer + send)
 // ═══════════════════════════════════════════════════════════
+import { isSdr } from './auth.js?v=20261228035945';
 import { state, pendingWrites } from './app.js?v=20261228035945';
 import { showToast, sbCreateActivity, sbUpdateDeal, camelToSnake } from './api.js?v=20261228035945';
 import { uid, getToday, esc, applyTemplate } from './utils.js?v=20261228035945';
@@ -117,7 +118,8 @@ export async function sendBlooioText(phone, message, claim){
     } catch(_){}
     if(res.status === 429 || /limit|quota|rate/i.test(errMsg)) errMsg = 'Daily new contact limit reached — try again tomorrow or upgrade Blooio plan';
     // An earlier attempt that did not finish cleanly: only a person says send again.
-    if(code === 'send_unsure' && claim && !claim.retryUnsure && confirm(errMsg + '\n\nSend it again?')){
+    if(code === 'send_unsure' && isSdr()) errMsg += ' Ask an admin in Slack to check it and send it again.';
+    else if(code === 'send_unsure' && claim && !claim.retryUnsure && confirm(errMsg + '\n\nSend it again?')){
       return sendBlooioText(phone, message, { ...claim, retryUnsure: true });
     }
     throw new Error(errMsg || 'Send failed (HTTP ' + res.status + '): ' + (errText||'').slice(0, 200));

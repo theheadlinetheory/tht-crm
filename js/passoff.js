@@ -6,7 +6,7 @@ import { state, pendingWrites } from './app.js?v=20261228035945';
 import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261228035945';
 import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261228035945';
 import { refreshModal } from './render.js?v=20261228035945';
-import { isAdmin, isEmployee } from './auth.js?v=20261228035945';
+import { isAdmin, isEmployee, isSdr } from './auth.js?v=20261228035945';
 import { renderCallPoints } from './call-points.js?v=20261228035945';
 import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261228035945'; // brief 7 B
 import { chooseCalls, callsBody, rememberCalls, renderCallsUsed } from './passoff-calls.js?v=20261228035945'; // several conversations, 2026-12-16
@@ -409,7 +409,7 @@ async function sendPassoffToClient(dealId, clientName) {
     // "Resend" is an explicit resend; "Send" on a pass-off someone already sent gets asked first (C2).
     if (sentBefore) body.resend = true;
     const resp = await sendOnce(b => invokeEdgeFunction('send-email', b), body, {
-      confirm: msg => confirm(msg), clientName, sentAt: sentBefore ? new Date(sentBefore).toLocaleString() : '',
+      confirm: msg => confirm(msg), canResend: !isSdr(), clientName, sentAt: sentBefore ? new Date(sentBefore).toLocaleString() : '',
     });
     if (resp === null) return; // they chose not to send again
     // send-email answers some refusals ("No email configured for client") with HTTP 200.
