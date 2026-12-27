@@ -19,23 +19,26 @@ function panel() {
   return el;
 }
 
-/** what = the thing that was being saved, in words ("Move card"). */
-export function notSaved(what, err, context) {
+/**
+ * what = the thing that was being saved, as a fixed operation name ("Move card"): it is what gets recorded.
+ * shown = the longer wording for the screen, which may name the company or person and is never recorded.
+ */
+export function notSaved(what, err, context, shown = what) {
   const why = (err && err.message) || String(err || 'unknown error');
   reportError('write_failed', err, { op: what, ...context });
   if (typeof document === 'undefined') return;
-  const key = what + '|' + why;
+  const key = shown + '|' + why;
   let item = items.get(key);
   if (item && item.el.isConnected) {
     item.n++;
-    item.el.querySelector('b').textContent = `Not saved: ${what} (×${item.n})`;
+    item.el.querySelector('b').textContent = `Not saved: ${shown} (×${item.n})`;
     return;
   }
   const el = document.createElement('div');
   el.style.cssText = 'background:#dc2626;color:#fff;padding:10px 12px;border-radius:8px;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.3);display:flex;gap:10px;align-items:flex-start';
   const text = document.createElement('div');
   const title = document.createElement('b');
-  title.textContent = 'Not saved: ' + what;
+  title.textContent = 'Not saved: ' + shown;
   const detail = document.createElement('div');
   detail.textContent = why;
   text.append(title, detail);

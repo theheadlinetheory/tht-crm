@@ -95,7 +95,10 @@ export async function moveCard({ id, from, to, update, read, waits = CONFIRM_WAI
   const e = new NotSavedError(!row ? 'The card is no longer there, or your login cannot see it'
     : !row.live ? 'The card has been archived'
     : row.stage !== from ? `Someone else already moved it to "${row.stage}"` : undefined);
-  if (row && row.live) e.stage = row.stage;
+  if (row && row.live) {
+    e.stage = row.stage;
+    if (row.stage !== from) e.reportAs = 'Someone else already moved it'; // a column can carry a client's name
+  }
   throw e;
 }
 

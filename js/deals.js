@@ -174,7 +174,7 @@ function saveMove(id, from, to){
     },
     onFail(e){
       const d = card();
-      notSaved('Move ' + ((d && (d.company || d.contact)) || 'card') + ' to ' + to, e, { deal: key });
+      notSaved('Move card', e, { deal: key }, 'Move ' + ((d && (d.company || d.contact)) || 'card') + ' to ' + to);
     },
   })).then(() => done);
 }

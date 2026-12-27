@@ -4,7 +4,7 @@
 // A failed save used to be one toast for 5 seconds and nothing else. reportError() writes a row to client_errors
 // (insert-only for signed-in CRM users; admins read it). It never throws and never blocks the caller.
 //
-// What goes in: the kind of failure, the error's message and code, the screen, and a small context of ids and
+// What goes in: the kind of failure, the error's message (its reportAs instead, when the message can name someone) and code, the screen, and a small context of ids and
 // operation names. What never goes in: tokens, email bodies, or a lead's contact details — scrub() removes anything
 // that looks like an email address, a phone number or a token, and long text is cut.
 // Limits per tab: MAX_PER_MINUTE a minute, MAX_PER_TAB in all, and the same failure only once a minute.
@@ -25,6 +25,8 @@ export function scrub(text, max = MAX_MESSAGE) {
     .replace(/\b(?:sk|pk|rk|sb|key)[_-][A-Za-z0-9_-]{12,}/gi, '[token]')
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]')
     .replace(/\+?\d[\d\s().-]{8,}\d/g, '[number]')
+    // Quoted text can be a company or person's name; a table or constraint name is kept.
+    .replace(/"(?![a-z0-9_.]+")[^"\n]*"/g, '"[value]"')
     .slice(0, max);
 }
 
@@ -43,7 +45,7 @@ export function cleanContext(context) {
 const messageOf = (err) => {
   if (err == null) return '';
   if (typeof err === 'string') return err;
-  return String(err.message || err.error_description || err.error || err);
+  return String(err.reportAs || err.message || err.error_description || err.error || err);
 };
 
 /**

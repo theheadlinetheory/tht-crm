@@ -1343,6 +1343,7 @@ export async function invokeEdgeFunction(fnName, body, signal) {
     // The body rides along on the error, so a caller can read e.g. a 409's sentAt / inProgress (round 2, C).
     const err = new Error(data.error || `Edge Function ${fnName} failed (${resp.status})`);
     err.body = data; err.status = resp.status;
+    err.reportAs = `Edge Function failed (HTTP ${resp.status})`; // the server's own wording can name a lead or client
     if (resp.status !== 409) reportError('edge_failed', err, { fn: fnName }); // 409 = "already sent", an answer
     throw err;
   }
