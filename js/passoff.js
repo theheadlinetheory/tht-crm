@@ -10,7 +10,7 @@ import { isAdmin, isEmployee } from './auth.js?v=20261226224505';
 import { renderCallPoints } from './call-points.js?v=20261226224505';
 import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261226224505'; // brief 7 B
 import { chooseCalls, callsBody, rememberCalls, renderCallsUsed } from './passoff-calls.js?v=20261226224505'; // several conversations, 2026-12-16
-import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS, bookingPhrases, fillAppointmentTime } from './passoff-core.js?v=20261226224505';
+import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS, bookingPhrases, fillAppointmentTime, passoffCardStatus, passoffRunning } from './passoff-core.js?v=20261226224505';
 
 // passoffInFlight (passoff-core.js): what is running per deal + action (generate / revise / send /
 // gmail-draft). Renders draw the buttons from it, so a re-render mid-request can no longer bring them
@@ -434,6 +434,43 @@ async function sendPassoffToClient(dealId, clientName) {
   }
 }
 
+// ─── Pass-off job status on the card ───
+// Read once each time the card is opened; re-renders draw from what was read.
+const jobStatus = new Map(); // deal id -> the last passoff-run answer
+let jobCardId = null;
+
+function jobStatusHtml(dealId) {
+  const line = passoffCardStatus(jobStatus.get(String(dealId)));
+  if (!line) return '';
+  return `<div style="margin:0 0 8px 0;padding:6px 10px;background:#fef3c7;border:1px solid #fde68a;border-radius:6px;font-size:11px;color:#92400e">${esc(line.text)}${line.retry
+    ? ` <button class="btn btn-ghost" style="font-size:11px;padding:2px 8px;margin-left:6px" onclick="retryPassoffClick(${jsArg(dealId)})"${passoffRunning.has(String(dealId)) ? ' disabled' : ''}>Retry pass-off</button>` : ''}</div>`;
+}
+
+const jobSlot = dealId => [...document.querySelectorAll('[data-passoff-job]')].find(el => el.dataset.passoffJob === String(dealId));
+
+/** A newer answer (or just a repaint) for this deal's status line. */
+export function notePassoffStatus(dealId, resp) {
+  if (resp) jobStatus.set(String(dealId), resp);
+  const el = jobSlot(dealId);
+  if (el) el.innerHTML = jobStatusHtml(dealId);
+}
+
+function renderJobStatus(deal) {
+  const id = String(deal.id);
+  // The slot is not on screen yet = the card has just been opened.
+  if (jobCardId !== id || !jobSlot(id)) {
+    jobCardId = id;
+    if (!passoffRunning.has(id)) {
+      jobStatus.delete(id);
+      setTimeout(async () => {
+        try { notePassoffStatus(deal.id, await invokeEdgeFunction('passoff-run', { action: 'status', dealId: deal.id })); }
+        catch { /* nothing to show */ }
+      }, 0);
+    }
+  }
+  return `<div data-passoff-job="${esc(id)}">${jobStatusHtml(deal.id)}</div>`;
+}
+
 // ─── Render ───
 
 function fmtSentDate(isoStr) {
@@ -461,6 +498,7 @@ export function renderPassoffSection(deal, clientName) {
       <div style="font-size:12px;font-weight:700;color:#7c3aed">Passoff Instructions</div>
       ${hasSent ? `<div style="font-size:10px;color:#059669;font-weight:600">✓ Sent ${fmtSentDate(deal.passoffSentAt)}</div>` : ''}
     </div>`;
+  h += renderJobStatus(deal);
   if (threadMissing.has(String(deal.id)) && hasInstructions) {
     h += `<div style="margin:0 0 8px 0;padding:6px 10px;background:#fef3c7;border:1px solid #fde68a;border-radius:6px;font-size:11px;color:#92400e">
       ⚠️ Smartlead's email thread could not be read, so this draft was written from the card only. Check the lead's reply before sending.</div>`;
@@ -554,6 +592,9 @@ window.reviseWithClaudeClick = function(dealId, clientName) {
 };
 window.sendPassoffClick = function(dealId, clientName) {
   sendPassoffToClient(dealId, clientName);
+};
+window.retryPassoffClick = function(dealId) {
+  window.executePassOff(dealId);
 };
 window.flushPassoffSaves = flushPassoffSaves;
 window.toggleTranscriptSection = function() {
