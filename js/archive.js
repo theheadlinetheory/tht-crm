@@ -4,6 +4,8 @@
 import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20261228034732';
 import { render } from './render.js?v=20261228034732';
 import { sbGetArchive, sbGetArchiveSnapshots, sbRestoreFromArchive, normalizeRow, supabase } from './api.js?v=20261228034732';
+import { checked } from './write-safety.js?v=20261228034732';
+import { notSaved } from './not-saved.js?v=20261228034732';
 import { snapshotToCard, restoreClears, deliveredOn } from './archive-core.js?v=20261228034732';
 import { esc, str, fmtDate } from './utils.js?v=20261228034732';
 import { registerActions } from './delegate.js?v=20261228034732';
@@ -167,10 +169,16 @@ export function archiveToggleAll(ids){
 
 export async function updateArchiveStatus(id,newStatus){
   const d=state.archiveData.find(x=>x.id===id);
+  const was=d?.archiveStatus;
   if(d) d.archiveStatus=newStatus;
   render();
   pendingWrites.value++;
-  try { const { error } = await supabase.from('archive').update({archive_status:newStatus}).eq('id',id); if(error) throw error; }
+  try { const { error } = await checked(supabase.from('archive').update({archive_status:newStatus}).eq('id',id)); if(error) throw error; }
+  catch(e){
+    if(d && d.archiveStatus===newStatus) d.archiveStatus=was;
+    render();
+    notSaved('Archive status', e, { deal: String(id) });
+  }
   finally { pendingWrites.value--; }
 }
 

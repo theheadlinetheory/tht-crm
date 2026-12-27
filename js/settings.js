@@ -23,6 +23,7 @@ import { setupBadge, setupBanner } from './client-setup-status.js?v=202612280347
 import { renderExternalAccessSettings, loadExternalAccess } from './external-access.js?v=20261228034732';
 import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20261228034732';
 import { checked } from './write-safety.js?v=20261228034732';
+import { notSaved } from './not-saved.js?v=20261228034732';
 
 export function getDefaultSettings(){
   return {
@@ -1644,7 +1645,8 @@ async function saveAIPassoffTemplate(){
   const status = document.getElementById('ai-save-status');
   if(status) status.textContent = 'Saving...';
   try {
-    await supabase.from('crm_settings').upsert({ key: 'passoff_template', value: val, updated_at: new Date().toISOString() });
+    const { error } = await checked(supabase.from('crm_settings').upsert({ key: 'passoff_template', value: val, updated_at: new Date().toISOString() }), 'key');
+    if(error) throw error;
     _aiPassoffTemplate = val;
     window._aiPassoffDirty = false;
     if(status) status.textContent = '✓ Saved';
@@ -1652,6 +1654,7 @@ async function saveAIPassoffTemplate(){
   } catch(e){
     if(status) status.textContent = 'Error saving';
     console.error('[AI Settings] save failed:', e);
+    notSaved('Pass-off template', e);
   }
 }
 

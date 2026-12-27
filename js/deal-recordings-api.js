@@ -6,6 +6,7 @@
 // Migration: tht-crm-backend/supabase/migrations/20261218190000_deal_recordings.sql
 
 import { supabase, sbCall } from './api.js?v=20261228034732';
+import { NotSavedError } from './write-safety.js?v=20261228034732';
 
 const BUCKET = 'deal-recordings';
 const TABLE = 'deal_recordings';
@@ -31,9 +32,10 @@ export const uploadDealRecording = (row, file) => sbCall(async () => {
   return data;
 }, { label: 'Upload recording', retries: 0 });
 
-export const deleteDealRecording = (rec) => sbCall(async () => {
-  const { error } = await supabase.from(TABLE).delete().eq('id', rec.id);
+export const deleteDealRecording = (rec) => sbCall(async (attempt) => {
+  const { data, error } = await supabase.from(TABLE).delete().eq('id', rec.id).select('id');
   if (error) throw error;
+  if (!data.length && !attempt) throw new NotSavedError();
   await supabase.storage.from(BUCKET).remove([rec.file_path]);
 }, { label: 'Delete recording' });
 

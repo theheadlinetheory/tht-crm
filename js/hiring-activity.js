@@ -8,6 +8,7 @@
 // ═══════════════════════════════════════════════════════════
 import { supabase } from './supabase-client.js?v=20261228034732';
 import { showToast } from './api.js?v=20261228034732';
+import { checked } from './write-safety.js?v=20261228034732';
 
 const TABLE = 'hiring_activities';
 const PAGE = 1000;
@@ -38,12 +39,12 @@ export async function addHiringActivity(candidateId, fields) {
 export async function updateHiringActivity(row, patch) {
   const before = { ...row };
   Object.assign(row, patch);
-  const { error } = await supabase.from(TABLE).update(patch).eq('id', row.id);
+  const { error } = await checked(supabase.from(TABLE).update(patch).eq('id', row.id));
   if (error) { Object.assign(row, before); showToast('Save failed: ' + error.message); }
 }
 
 export async function deleteHiringActivity(row) {
-  const { error } = await supabase.from(TABLE).delete().eq('id', row.id);
+  const { error } = await checked(supabase.from(TABLE).delete().eq('id', row.id));
   if (error) { showToast('Delete failed: ' + error.message); return; }
   const rows = _byCandidate.get(row.candidate_id);
   if (rows) _byCandidate.set(row.candidate_id, rows.filter(r => r.id !== row.id));

@@ -988,13 +988,13 @@ export const sbCreateFolder = (clientId, name, sortOrder = 0) => sbCall(async ()
 }, { label: 'Create folder' });
 
 export const sbUpdateFolder = (folderId, fields) => sbCall(async () => {
-  const { error } = await supabase.from('client_folders').update(fields).eq('id', folderId);
-  if (error) throw error;
+  requireRows(await supabase.from('client_folders').update(fields).eq('id', folderId).select('id'));
 }, { label: 'Update folder' });
 
-export const sbDeleteFolder = (folderId) => sbCall(async () => {
-  const { error } = await supabase.from('client_folders').delete().eq('id', folderId);
+export const sbDeleteFolder = (folderId) => sbCall(async (attempt) => {
+  const { data, error } = await supabase.from('client_folders').delete().eq('id', folderId).select('id');
   if (error) throw error;
+  if (!data.length && !attempt) throw new NotSavedError();
 }, { label: 'Delete folder' });
 
 // ─── Client Documents ───
@@ -1014,9 +1014,10 @@ export const sbCreateDocument = (fields) => sbCall(async () => {
   return data;
 }, { label: 'Create document record' });
 
-export const sbDeleteDocument = (docId) => sbCall(async () => {
-  const { error } = await supabase.from('client_documents').delete().eq('id', docId);
+export const sbDeleteDocument = (docId) => sbCall(async (attempt) => {
+  const { data, error } = await supabase.from('client_documents').delete().eq('id', docId).select('id');
   if (error) throw error;
+  if (!data.length && !attempt) throw new NotSavedError();
 }, { label: 'Delete document record' });
 
 export const sbUploadFile = (filePath, file) => sbCall(async () => {
@@ -1317,13 +1318,11 @@ export const sbCreateRetargetExport = (fields) => sbCall(async () => {
 }, { label: 'Create retarget export' });
 
 export const sbUpdateRetargetExport = (id, fields) => sbCall(async () => {
-  const { error } = await supabase.from('retarget_exports').update(fields).eq('id', id);
-  if (error) throw error;
+  requireRows(await supabase.from('retarget_exports').update(fields).eq('id', id).select('id'));
 }, { label: 'Update retarget export' });
 
 export const sbUpdateRetargetHistory = (id, fields) => sbCall(async () => {
-  const { error } = await supabase.from('retarget_history').update(fields).eq('id', id);
-  if (error) throw error;
+  requireRows(await supabase.from('retarget_history').update(fields).eq('id', id).select('id'));
 }, { label: 'Update retarget history' });
 
 export const sbBatchUpdateDeals = (ids, fields) => sbCall(async () => {
