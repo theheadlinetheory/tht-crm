@@ -1,20 +1,20 @@
 // ═══════════════════════════════════════════════════════════
 // NURTURE — Two-bucket nurture pipeline (Not Now + Service Area Taken)
 // ═══════════════════════════════════════════════════════════
-import { dealIndustry, INDUSTRIES } from './deal-industry.js?v=20261223162054';
-import { state, store, pendingWrites } from './app.js?v=20261223162054';
-import { render } from './render.js?v=20261223162054';
-import { sbGetRerunQueue, sbAddToRerun, sbUpdateRerunItem, sbUpdateRerunStatus, sbUpdateDeal, sbUpdateActivity, sbArchiveDeal, sbDeleteDeal, camelToSnake, normalizeRow, invokeEdgeFunction } from './api.js?v=20261223162054';
-import { esc, getToday, fmtDate, svgIcon } from './utils.js?v=20261223162054';
-import { registerActions } from './delegate.js?v=20261223162054';
-import { statCard, filterSelect, modalWrap, modalHeader, modalFooter } from './html-helpers.js?v=20261223162054';
-import { NURTURE_NOT_NOW_SEQUENCE, ACQUISITION_STAGES, MANUAL_OUTREACH_OWNER } from './config.js?v=20261223162054';
-import { isAdmin, getOwnerNameForDeal, getOwnerColor, loadAssignableUsers } from './auth.js?v=20261223162054';
-import { dealHadDemo } from './demo-tracker.js?v=20261223162054';
-import { loadJourneys, journeyFor } from './archive-journey.js?v=20261223162054';
-import { assignReactivationSequence } from './activities.js?v=20261223162054';
-import { renderManualReactivation } from './nurture-manual.js?v=20261223162054';
-import { requestTrackerRemoval } from './tracker-removal.js?v=20261223162054';
+import { dealIndustry, INDUSTRIES } from './deal-industry.js?v=20261227205331';
+import { state, store, pendingWrites } from './app.js?v=20261227205331';
+import { render } from './render.js?v=20261227205331';
+import { sbGetRerunQueue, sbAddToRerun, sbUpdateRerunItem, sbUpdateRerunStatus, sbUpdateDeal, sbUpdateActivity, archiveDealNow, camelToSnake, normalizeRow, invokeEdgeFunction } from './api.js?v=20261227205331';
+import { esc, getToday, fmtDate, svgIcon } from './utils.js?v=20261227205331';
+import { registerActions } from './delegate.js?v=20261227205331';
+import { statCard, filterSelect, modalWrap, modalHeader, modalFooter } from './html-helpers.js?v=20261227205331';
+import { NURTURE_NOT_NOW_SEQUENCE, ACQUISITION_STAGES, MANUAL_OUTREACH_OWNER } from './config.js?v=20261227205331';
+import { isAdmin, getOwnerNameForDeal, getOwnerColor, loadAssignableUsers } from './auth.js?v=20261227205331';
+import { dealHadDemo } from './demo-tracker.js?v=20261227205331';
+import { loadJourneys, journeyFor } from './archive-journey.js?v=20261227205331';
+import { assignReactivationSequence } from './activities.js?v=20261227205331';
+import { renderManualReactivation } from './nurture-manual.js?v=20261227205331';
+import { requestTrackerRemoval } from './tracker-removal.js?v=20261227205331';
 
 // ─── Data Loading ───
 
@@ -1002,9 +1002,9 @@ registerActions({
     if (deal) {
       pendingWrites.value++;
       try {
-        await sbArchiveDeal(deal.id, JSON.stringify(deal));
-        await sbDeleteDeal(deal.id);
-        requestTrackerRemoval(invokeEdgeFunction, deal.id, 'Deleted/Lost'); // archived above as Deleted/Lost (sbArchiveDeal default)
+        // One server call; it throws (after saying why) when the deal was not archived, and then the card stays.
+        await archiveDealNow(deal.id, 'Deleted/Lost');
+        requestTrackerRemoval(invokeEdgeFunction, deal.id, 'Deleted/Lost');
         store.removeDeal(deal.id, { silent: true });
       } catch (e) { console.error('Failed to archive deal:', e); }
       finally { pendingWrites.value--; }

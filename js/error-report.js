@@ -96,7 +96,7 @@ function appVersion() {
 }
 let _client = null;
 async function sendRow(row) {
-  if (!_client) _client = (await import('./supabase-client.js?v=20261223162054')).supabase;
+  if (!_client) _client = (await import('./supabase-client.js?v=20261227205331')).supabase;
   // user_id, role and the time are stamped by the database, never taken from the browser.
   const { error } = await _client.from('client_errors').insert(row);
   if (error) console.warn('[error report] not recorded:', error.message);

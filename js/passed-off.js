@@ -6,20 +6,20 @@
 // for cold-call leads; both use bringBackDeal() below.
 //
 // Delivering a lead archives it: an `archive` row, and the deal soft-cancelled (lead_status 'cancelled', same id).
-// bringBackDeal re-activates that SAME row, so the card keeps its Timeline, notes and activities — unlike
-// Archive → Restore, which deletes and re-inserts the deal (crm-restore-wipes-timeline) and lands it in Not
-// Distributed. It then adds a reminder + note and deletes the archive row (a later archive re-inserts it).
+// bringBackDeal re-activates that SAME row (one server call, restore_deal), so the card keeps its Timeline,
+// notes and activities, and leaves the archive in the same step (a later archive re-inserts it). It then adds
+// a reminder + note. Archive → Restore uses the same call.
 //   email lead     → back in its client's column (Not Distributed if the client is no longer active)
 //   cold-call lead → Cold Calling → Callbacks under its client (it never shows on Client Leads)
 // The meeting it was delivered for stays counted; a new booking counts again (Tim, 2026-11-17).
-// A few old archives have no deal row left: those fall back to the normal Restore.
-import { state } from './app.js?v=20261223162054';
-import { render } from './render.js?v=20261223162054';
-import { supabase } from './supabase-client.js?v=20261223162054';
-import { esc, str, getToday } from './utils.js?v=20261223162054';
-import { currentUser } from './auth.js?v=20261223162054';
-import { registerActions } from './delegate.js?v=20261223162054';
-import { selectAllPages } from './paging.js?v=20261223162054';
+// A few old archives have no deal row left: restore_deal re-creates those from the archived copy.
+import { state } from './app.js?v=20261227205331';
+import { render } from './render.js?v=20261227205331';
+import { supabase } from './supabase-client.js?v=20261227205331';
+import { esc, str, getToday } from './utils.js?v=20261227205331';
+import { currentUser } from './auth.js?v=20261227205331';
+import { registerActions } from './delegate.js?v=20261227205331';
+import { selectAllPages } from './paging.js?v=20261227205331';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
 export const DELIVERED = new Set(['Meeting Booked', 'Passed Off']);
@@ -32,38 +32,33 @@ export async function bringBackDeal(r) {
   if (!due) return false;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || isNaN(new Date(due + 'T12:00:00'))) { alert('Use a date like ' + today + '.'); return false; }
   const who = (currentUser && (currentUser.name || currentUser.email)) || 'CRM';
-  const { deletedDealIds } = await import('./app.js?v=20261223162054');
+  const { deletedDealIds } = await import('./app.js?v=20261227205331');
   deletedDealIds.delete(String(r.id));
   try { localStorage.setItem('tht_deletedDeals', JSON.stringify([...deletedDealIds])); } catch {}
-  const api = await import('./api.js?v=20261223162054');
+  const api = await import('./api.js?v=20261227205331');
 
-  const { data: row, error: readErr } = await supabase.from('deals').select('id').eq('id', r.id).maybeSingle();
-  if (readErr) { alert('Could not bring it back: ' + readErr.message); return false; }
   const active = state.clients.some(c => c.name === r.client && c.status !== 'inactive');
   const stage = r.coldCall ? CALLBACK_STAGE : active ? r.client : 'Client Not Distributed';
-  if (!row) {
-    // No deal row left (archived before soft-delete): the normal Restore re-creates it in Not Distributed.
-    try { await api.sbRestoreFromArchive(r.id); } catch (e) { return false; }
-    if (stage !== 'Client Not Distributed') await supabase.from('deals').update({ stage, ...(r.coldCall ? { cold_call_client: r.client || null } : {}) }).eq('id', r.id);
-  } else {
-    // 1. Re-activate the deal first: if this fails the lead is still archived and still listed, to retry.
-    const { error } = await supabase.from('deals').update({
-      lead_status: 'active', stage, ...(r.coldCall ? { cold_call_client: r.client || null } : {}),
+  // 1. ONE server call (restore_deal): the deal is switched back on in place — or, for the few old archives
+  //    with no deal row left, re-created from its archived copy — lands in `stage` with its delivery stamps
+  //    cleared, and leaves the archive, all together. If it fails nothing has changed: the lead is still
+  //    archived and still listed, to retry. sbRestoreFromArchive says why.
+  let restored;
+  try {
+    restored = await api.sbRestoreFromArchive(r.id, {
+      stage, ...(r.coldCall ? { cold_call_client: r.client || null } : {}),
       pushed_to_tracker: null, pushed_to_client_sheet: null, forwarded_at: null,
-    }).eq('id', r.id);
-    if (error) { alert('Could not bring it back: ' + error.message); return false; }
-  }
-  // 2. The reminder and note are best effort; 3. the archive row must go, or the lead shows in both places.
+    });
+  } catch (e) { return false; }
+  // 2. The reminder and note are best effort.
   const after = r.archive_status === 'Meeting Booked' || r.archive_status === 'Passed Off' ? 'pass-off' : str(r.archive_status).toLowerCase();
   try { await api.sbCreateActivity({ id: crypto.randomUUID(), deal_id: r.id, type: r.coldCall ? 'Call' : 'Follow-up', subject: `${r.coldCall ? 'Call back' : 'Follow up'} — brought back after ${after}`, due_date: due, done: false }); }
   catch (e) { console.warn('[bringBack] reminder not saved', e && e.message); }
   try { await api.sbCreateInteraction({ deal_id: r.id, type: 'Note', content: `Brought back into the pipeline from Passed off (${r.archive_status}) · ${who} · ${r.coldCall ? 'call back' : 'follow up'} ${due}` }); }
   catch (e) { console.warn('[bringBack] note not saved', e && e.message); }
-  if (row) {
-    const { error: archErr } = await supabase.from('archive').delete().eq('id', r.id);
-    if (archErr) alert('It is back on the board, but its archive row could not be removed: ' + archErr.message);
-  }
   if (!r.coldCall && !active) alert(`${r.client || 'Its client'} is not an active client, so the lead went to Not Distributed.`);
+  // What the server could not carry over (an appointment to book again) has to reach the person.
+  if (restored.note) alert(restored.note);
   await api.initialSync();
   return true;
 }
