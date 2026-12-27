@@ -403,6 +403,13 @@ console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
   assert.equal(t.asked.length, 0);
   assert.equal(t.calls.some(c => c.confirmResend), false);
 
+  // A job that stopped is never reported as a clean pass-off, archived or not.
+  const trackerStuck = job('needs_attention', {}, { archive: { status: 'done' } });
+  t = rig([trackerStuck]);
+  assert.deepEqual(await t.runner.run('d1'), { kind: 'delivered', failed: true, text: 'needs_attention text' });
+  t = rig([job('needs_attention', {}, { ghl: { status: 'failed' }, sheet_and_billing: { status: 'done' } })]);
+  assert.equal((await t.runner.run('d1')).kind, 'needs_attention');
+
   assert.equal(passoffCardStatus(none), null);
   assert.equal(passoffCardStatus(job('done')), null);
   assert.deepEqual(passoffCardStatus(job('running')), { text: 'running text', retry: false });

@@ -419,7 +419,8 @@ export async function executePassOff(dealId){
   if(out.kind==='delivered'){
     overlay?.remove();
     dropPassedOffCard(dealId);
-    showToast(out.text||'Passed off.','success');
+    if(out.failed) alert(out.text||'The lead was passed off, but a step failed.');
+    else showToast(out.text||'Passed off.','success');
     return;
   }
   if(out.kind==='still_running' || out.kind==='unknown'){

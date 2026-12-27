@@ -341,7 +341,8 @@ export function createPassoffRunner({ invoke, confirm, sleep, now = Date.now, ru
         last = resp;
         if (onStatus) onStatus(resp);
         const text = s(resp.view?.text);
-        if (passoffDelivered(resp)) return { kind: 'delivered', text };
+        // Delivered = the card is archived. `failed` = a step after that stopped, which the caller must show.
+        if (passoffDelivered(resp)) return { kind: 'delivered', text, ...(resp.job.status === 'needs_attention' ? { failed: true } : {}) };
         if (!unfinished(resp.job)) {
           if (resp.emailUnsure && !asked && await resend()) continue;
           return { kind: resp.job.status === 'cancelled' ? 'cancelled' : 'needs_attention', text };
