@@ -11,13 +11,13 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20261223162054';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261223162054';
-import { supabase } from './supabase-client.js?v=20261223162054';
-import { registerActions } from './delegate.js?v=20261223162054';
-import { lookupClientInfo } from './client-info.js?v=20261223162054';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261223162054';
-import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261223162054';
+import { state } from './app.js?v=20261226223812';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20261226223812';
+import { supabase } from './supabase-client.js?v=20261226223812';
+import { registerActions } from './delegate.js?v=20261226223812';
+import { lookupClientInfo } from './client-info.js?v=20261226223812';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20261226223812';
+import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20261226223812';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
@@ -341,6 +341,8 @@ function calendarHtml(cl) {
     + `<div style="font-size:12px;font-weight:700;color:#b91c1c;background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:8px 12px;margin:-4px 0 12px">Don't book a meeting within 1.5 hours of another meeting.</div>`
     // Aidan 2026-12-21: a booking made in this embed never reaches the deal card, so the client sheet push refuses it.
     + (usesCalendly(cl) ? `<div style="font-size:12px;font-weight:700;color:#b91c1c;background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:8px 12px;margin:-4px 0 12px">Use this Calendar only as reference. Don't book through this calendar, only book through the one in the deal card.</div>` : '')
+    // Lars 2026-12-26: the hand-off needs all five, and the lead is gone once the call ends.
+    + `<div style="font-size:12px;font-weight:700;color:#b91c1c;background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:8px 12px;margin:-4px 0 12px">Collect the following information BEFORE hanging up:<ul style="margin:6px 0 0;padding-left:20px;font-weight:600"><li>Best phone number to reach the lead at</li><li>Best email to send the confirmation to and correct spelling</li><li>Name of the decision-maker</li><li>Type of work/frequency to be quoted</li><li>Address of the property or properties to be quoted</li></ul></div>`
     + bookingDayNote(cl);
   if (!usesCalendly(cl)) {
     const lines = availabilitySummary(cl.availabilityRules);
@@ -422,6 +424,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20261223162054').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20261226223812').then(m => m.openDeal(id));
   },
 });
