@@ -1,51 +1,19 @@
 // ═══════════════════════════════════════════════════════════
-// API — API layer (Google Sheets calls + Supabase CRUD)
+// API — API layer (Supabase CRUD)
 // ═══════════════════════════════════════════════════════════
-import { API_URL } from './config.js?v=20261227205331';
-import { supabase } from './supabase-client.js?v=20261227205331';
-import { callEdgeFunction } from './edge-auth.js?v=20261227205331';
-import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261227205331';
-import { selectAllPages } from './paging.js?v=20261227205331';
-import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20261227205331';
-import { dealsVersion } from './state.js?v=20261227205331';
-import { ghlSetUp } from './ghl-config.js?v=20261227205331';
+import { supabase } from './supabase-client.js?v=20261228041245';
+import { callEdgeFunction } from './edge-auth.js?v=20261228041245';
+import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261228041245';
+import { selectAllPages } from './paging.js?v=20261228041245';
+import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20261228041245';
+import { dealsVersion } from './state.js?v=20261228041245';
+import { ghlSetUp } from './ghl-config.js?v=20261228041245';
 export { supabase };
-import { state, store, pendingWrites, failedWriteQueue, pendingDealFields, deletedDealIds, deletedActivityIds, completedActivityIds, deletedClientIds, inFlightActivityIds } from './app.js?v=20261227205331';
-import { render, refreshModal } from './render.js?v=20261227205331';
+import { state, store, pendingWrites, pendingDealFields, deletedDealIds, deletedActivityIds, completedActivityIds, deletedClientIds, inFlightActivityIds } from './app.js?v=20261228041245';
+import { render, refreshModal } from './render.js?v=20261228041245';
 
 // Cached auth check — populated lazily on first initialSync to avoid circular import
 let _cachedIsAdmin = null;
-
-/** @deprecated Use Supabase CRUD helpers (sb*) for data operations. Kept for server-side operations that will become Edge Functions. */
-export async function apiGet(action){
-  try {
-    const r=await fetch(API_URL+"?action="+action, {redirect:"follow"});
-    const text=await r.text();
-    try { return JSON.parse(text); } catch(e) { console.warn("Parse error:",text.slice(0,200)); return null; }
-  }
-  catch(e){ console.warn("API GET error:",e); return null; }
-}
-
-/** @deprecated Use Supabase CRUD helpers (sb*) for data operations. Kept for server-side operations that will become Edge Functions. */
-export async function apiPost(action,data,retries=2){
-  for(let attempt=0; attempt<=retries; attempt++){
-    try {
-      const r=await fetch(API_URL,{method:"POST",redirect:"follow",headers:{"Content-Type":"text/plain"},body:JSON.stringify({action,data})});
-      const text=await r.text();
-      try {
-        const parsed=JSON.parse(text);
-        if(parsed && parsed.error) return parsed;
-        if(parsed) return parsed;
-      } catch(e) {}
-      if(attempt<retries){ await new Promise(ok=>setTimeout(ok,800*(attempt+1))); continue; }
-      return null;
-    } catch(e){
-      console.warn("API POST error (attempt "+(attempt+1)+"):",e);
-      if(attempt<retries){ await new Promise(ok=>setTimeout(ok,800*(attempt+1))); continue; }
-      return null;
-    }
-  }
-}
 
 // ─── Centralized Error Handling ───
 
@@ -84,150 +52,9 @@ async function sbCall(fn, { retries = 1, label = 'Operation' } = {}) {
 
 export { sbCall };
 
-export async function retryFailedWrites(){
-  if(failedWriteQueue.length===0) return;
-  const batch=[...failedWriteQueue];
-  failedWriteQueue.length=0;
-  for(const item of batch){
-    try {
-      const res=await apiPost(item.action,item.data);
-      if(!res||res.error){
-        if(Date.now()-item.ts < 300000) failedWriteQueue.push(item);
-        else console.error('Dropping failed write after 5min:',item);
-      }
-    } catch(e){ if(Date.now()-item.ts < 300000) failedWriteQueue.push(item); }
-  }
-}
-
-export async function syncFromSheet(){
-  if(state.selectedDeal) return;
-  if(state.showNew) return;
-  if(state.showAddClient) return;
-  if(pendingWrites.value > 0) return;
-  await retryFailedWrites();
-  state.syncing=true; render();
-  const data=await apiGet("get_all");
-  if(data && !data.error){
-    if(data.deals && Array.isArray(data.deals)) {
-      state.deals=data.deals.filter(d=>!deletedDealIds.has(String(d.id)));
-      state.deals.forEach(d=>{
-        Object.keys(d).forEach(k=>{
-          if(d[k]!=null && typeof d[k]!=='string') d[k]=String(d[k]);
-        });
-        if(d.phone && (d.phone.includes('#ERROR') || d.phone.includes('ERROR'))) d.phone='';
-        if(d.pipeline==='Client Leads') d.pipeline='Client';
-        if(d.value==='0') d.value='';
-        if(d.bookedDate && !/^\d{4}-\d{2}-\d{2}$/.test(d.bookedDate)) d.bookedDate='';
-        const pending=pendingDealFields[String(d.id)];
-        if(pending) Object.assign(d, pending);
-      });
-    }
-    if(data.activities && Array.isArray(data.activities)) {
-      state.activities=data.activities.filter(a=>!deletedActivityIds.has(String(a.id)));
-      state.activities.forEach(a=>{
-        Object.keys(a).forEach(k=>{
-          if(k==='done'){ a[k]=(a[k]===true||a[k]==='true'||a[k]==='TRUE'); return; }
-          if(a[k]!=null && typeof a[k]!=='string') a[k]=String(a[k]);
-        });
-        if(completedActivityIds.has(String(a.id)) && !a.done){
-          a.done=true;
-          if(!a.completedAt) a.completedAt=new Date().toISOString();
-        }
-      });
-    }
-    if(data.clients && Array.isArray(data.clients) && data.clients.length>0){
-      state.clients=data.clients.filter(c => !deletedClientIds.has(String(c.id)));
-    }
-    if(data.appointments && Array.isArray(data.appointments)){
-      const { getToday } = await import('./utils.js?v=20261227205331');
-      state.appointments=data.appointments;
-      state.appointments.forEach(a=>{
-        Object.keys(a).forEach(k=>{ if(a[k]!=null && typeof a[k]!=='string') a[k]=String(a[k]); });
-        if(a.apptDate && !/^\d{4}-\d{2}-\d{2}$/.test(a.apptDate)){
-          try{
-            const isoMatch=a.apptDate.match(/^(\d{4}-\d{2}-\d{2})/);
-            if(isoMatch){ a.apptDate=isoMatch[1]; }
-            else { const d=new Date(a.apptDate); if(!isNaN(d.getTime())) a.apptDate=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); else a.apptDate=''; }
-          }catch(e){ a.apptDate=''; }
-        }
-        if(a.apptTime && !/^\d{2}:\d{2}$/.test(a.apptTime)){
-          const tmMatch=a.apptTime.match(/(\d{2}):(\d{2})/);
-          if(tmMatch){ a.apptTime=tmMatch[1]+':'+tmMatch[2]; }
-          else { a.apptTime=''; }
-        }
-      });
-      state.appointments=state.appointments.filter(a=>a.apptDate && /^\d{4}-\d{2}-\d{2}$/.test(a.apptDate));
-      const todayStr=getToday();
-      const past=state.appointments.filter(a=>a.apptDate && a.apptDate<todayStr);
-      for(const p of past){
-        state.appointments=state.appointments.filter(a=>a.id!==p.id);
-        sbDeleteAppointment(p.id).catch(()=>{});
-      }
-    }
-    // Settings now loaded from Supabase in initialSync() — skip Apps Script settings
-    // Prune deleted-ID caches
-    if(data.deals && deletedDealIds.size){
-      const serverDealIds=new Set(data.deals.map(d=>String(d.id)));
-      for(const id of deletedDealIds){ if(!serverDealIds.has(id)) deletedDealIds.delete(id); }
-      localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
-    }
-    if(data.activities && deletedActivityIds.size){
-      const serverActIds=new Set(data.activities.map(a=>String(a.id)));
-      for(const id of deletedActivityIds){ if(!serverActIds.has(id)) deletedActivityIds.delete(id); }
-      localStorage.setItem('tht_deletedActs',JSON.stringify([...deletedActivityIds]));
-    }
-    if(data.activities && completedActivityIds.size){
-      for(const id of completedActivityIds){
-        const serverAct=data.activities.find(a=>String(a.id)===id);
-        if(serverAct && (serverAct.done===true||serverAct.done==='true'||serverAct.done==='TRUE')){
-          completedActivityIds.delete(id);
-        }
-        if(!serverAct && deletedActivityIds.has(id)) completedActivityIds.delete(id);
-      }
-      localStorage.setItem('tht_completedActs',JSON.stringify([...completedActivityIds]));
-    }
-    if(data.clients && deletedClientIds.size){
-      const serverClientIds=new Set(data.clients.map(c=>String(c.id)));
-      for(const id of deletedClientIds){ if(!serverClientIds.has(id)) deletedClientIds.delete(id); }
-    }
-    state.synced=true;
-    state.loadFailed=false;
-    // Run service area checks in background (all roles — clients need maps too)
-    // Re-render after checks complete to show badges/maps
-    const { runServiceAreaChecks } = await import('./maps.js?v=20261227205331');
-    runServiceAreaChecks().then(() => render()).catch(e => console.warn('Service area checks failed:', e));
-    // Pre-load archive
-    if((isAdmin()||isEmployee()) && !state.archiveLoaded){
-      const { loadArchive } = await import('./archive.js?v=20261227205331');
-      loadArchive(true);
-    }
-  } else {
-    if(state.deals.length===0){
-      const { getTestData } = await import('./config.js?v=20261227205331');
-      const { TEST_DEALS, TEST_ACTIVITIES, TEST_CLIENTS } = getTestData();
-      state.deals=[...TEST_DEALS];
-      state.activities=[...TEST_ACTIVITIES];
-      state.clients=[...TEST_CLIENTS];
-      state.loadFailed=true;
-    }
-  }
-  state.syncing=false;
-  if(state.selectedDeal){
-    const freshDeal=state.deals.find(d=>String(d.id)===String(state.selectedDeal.id));
-    if(freshDeal) state.selectedDeal=freshDeal;
-    refreshModal();
-  } else {
-    render();
-  }
-}
-
-// ─── Reply Polling ───
-// Reply detection: edge function checks SmartLead message history for new replies.
-// Supabase realtime propagates has_new_reply changes to the frontend.
-// openDeal() clears the flag via sbUpdateDeal.
-export async function pollReplyStatus(){}
-// The check-replies edge function is invoked by pg_cron on the CRM project
-// (every 5 min, with a job lock), never from the browser — see app.js.
+// ─── Reply detection ───
+// The check-replies edge function is invoked by pg_cron on the CRM project (every 5 min, with a job lock),
+// never from the browser. Realtime propagates has_new_reply to this tab; openDeal() clears the flag.
 
 // ─── Field Normalization (snake_case ↔ camelCase) ───
 
@@ -483,7 +310,7 @@ export async function initialSync(isStartup) {
     }
     // Apply settings from Supabase if available
     if (savedSettings && Object.keys(savedSettings).length > 0) {
-      const { applySettings } = await import('./settings.js?v=20261227205331');
+      const { applySettings } = await import('./settings.js?v=20261228041245');
       applySettings(savedSettings);
     }
     state.deals = (deals || []).map(normalizeRow);
@@ -501,7 +328,7 @@ export async function initialSync(isStartup) {
     _lastSyncAt = Date.now();
     // Cache isAdmin for use in synchronous realtime handler
     if (!_cachedIsAdmin) {
-      const { isAdmin: _isAdmin } = await import('./auth.js?v=20261227205331');
+      const { isAdmin: _isAdmin } = await import('./auth.js?v=20261228041245');
       _cachedIsAdmin = _isAdmin;
     }
     // Strip sensitive GHL credentials for non-admin users but preserve a flag
@@ -566,7 +393,7 @@ export async function initialSync(isStartup) {
 
     // Replay any pending activities from write-ahead log
     if (isStartup) {
-      import('./activities.js?v=20261227205331').then(m => m.replayPendingActivities && m.replayPendingActivities()).catch(() => {});
+      import('./activities.js?v=20261228041245').then(m => m.replayPendingActivities && m.replayPendingActivities()).catch(() => {});
     }
 
     // Realtime events received before these reads started are already in this snapshot.
@@ -579,7 +406,7 @@ export async function initialSync(isStartup) {
     if (isStartup || !selfManagedTabActive()) render();
 
     // Run service area checks in background, re-render when done
-    const { runServiceAreaChecks } = await import('./maps.js?v=20261227205331');
+    const { runServiceAreaChecks } = await import('./maps.js?v=20261228041245');
     runServiceAreaChecks().then(() => { if (isStartup || !selfManagedTabActive()) render(); }).catch(e => console.warn('Service area checks failed:', e));
   } catch (e) {
     console.error('Initial sync failed:', e);
@@ -696,12 +523,12 @@ export async function subscribeRealtime() {
   watch('demo-tracker-changes', 'demo_tracker');
 
   // Hiring tab's unread bubble (admin-only; its own table, no deal/activity counts).
-  import('./hiring-unread.js?v=20261227205331').then(m => m.watchHiringUnread(rid)).catch(e => console.warn('Hiring unread watch failed:', e));
+  import('./hiring-unread.js?v=20261228041245').then(m => m.watchHiringUnread(rid)).catch(e => console.warn('Hiring unread watch failed:', e));
 
   watch('pass-offs-changes', 'pass_offs');
 
   // Cold Calling tab's who's-dialing dot (managers only; polls today's calls, not realtime).
-  import('./calling-nav.js?v=20261227205331').then(m => m.watchCallingTab()).catch(e => console.warn('Calling tab watch failed:', e));
+  import('./calling-nav.js?v=20261228041245').then(m => m.watchCallingTab()).catch(e => console.warn('Calling tab watch failed:', e));
 }
 
 // Heavy fields to strip from realtime payloads to save memory
@@ -890,7 +717,7 @@ async function clientsWithCachedMaps() {
   if (!_lightCols) return null;
   try {
     const rows = await selectAllPages(() => supabase.rpc('clients_visible').select(_lightCols).order('id'));
-    const { attachMaps } = await import('./map-cache.js?v=20261227205331');
+    const { attachMaps } = await import('./map-cache.js?v=20261228041245');
     return await attachMaps(rows, async (ids) => {
       const { data, error } = await supabase.rpc('clients_visible')
         .select('id,service_area_version,service_area_polygons,service_area_variants').in('id', ids);

@@ -12,7 +12,7 @@
      are what Google Maps JS needs. The real protection is connect-src: an injected script can
      no longer fetch()/XHR/WebSocket a stolen session to a host outside this list.
      Adding a new API host? Add it to connect-src or the call fails with a CSP error in the console. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://unpkg.com https://esm.sh https://assets.calendly.com https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com https://assets.calendly.com; font-src 'self' data: https://fonts.gstatic.com https://assets.calendly.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://api.theheadlinetheory.com wss://api.theheadlinetheory.com https://zrmobsgcfcloufajemxj.supabase.co https://email-infra.vercel.app https://script.google.com https://script.googleusercontent.com https://api.geocod.io https://nominatim.openstreetmap.org https://photon.komoot.io https://router.project-osrm.org https://esm.sh https://unpkg.com https://*.googleapis.com https://maps.gstatic.com https://calendly.com https://*.calendly.com; frame-src https://calendly.com https://*.calendly.com https://app.justcall.io https://docs.google.com blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://unpkg.com https://esm.sh https://assets.calendly.com https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com https://assets.calendly.com; font-src 'self' data: https://fonts.gstatic.com https://assets.calendly.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://api.theheadlinetheory.com wss://api.theheadlinetheory.com https://zrmobsgcfcloufajemxj.supabase.co https://email-infra.vercel.app https://nominatim.openstreetmap.org https://photon.komoot.io https://router.project-osrm.org https://esm.sh https://unpkg.com https://*.googleapis.com https://maps.gstatic.com https://calendly.com https://*.calendly.com; frame-src https://calendly.com https://*.calendly.com https://app.justcall.io https://docs.google.com blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>The Headline Theory — CRM</title>
 <!-- Version auto-reload: GitHub Pages caches index.html and ignores ?v= tokens,
      so a token bump alone needs a hard-refresh. This checks version.json (fetched
@@ -24,7 +24,7 @@
      again every 5s (Tim, 2026-11-12). -->
 <script>
 (function(){
-  window.__APP_V='20261227205331';
+  window.__APP_V='20261228041245';
   var waiting=null;
   function reloadWhenIdle(k){
     waiting=null;
@@ -56,7 +56,7 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <link href="https://assets.calendly.com/assets/external/widget.css" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261227205331">
+<link rel="stylesheet" href="css/styles.css?v=20261228041245">
 </head>
 <body>
 
@@ -108,7 +108,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="https://unpkg.com/@turf/turf@7/turf.min.js"></script>
 <script src="https://assets.calendly.com/assets/external/widget.js" async></script>
-<script src="service_area_data.min.js?v=20261227205331"></script>
+<script src="service_area_data.min.js?v=20261228041245"></script>
 <script>
 // Catch module load/syntax/runtime errors that would cause infinite loading
 function showCrashScreen(msg) {
@@ -138,6 +138,6 @@ setTimeout(function() {
 </script>
 <!-- Same URL every module imports app.js under (?v=<deploy token>, rewritten by bump-tokens.mjs).
      A different query here (it was ?t=<now>) loads a second copy of the app — ci-check fails it. -->
-<script type="module">import('./js/app.js?v=20261227205331')</script>
+<script type="module">import('./js/app.js?v=20261228041245')</script>
 </body>
 </html>
