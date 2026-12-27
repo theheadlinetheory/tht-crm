@@ -193,22 +193,13 @@ export async function autoPushToTracker(deal){
 
   // Generate date strings
   const now = new Date();
-  const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   const dateAdded = `${now.getMonth()+1}/${now.getDate()}/${String(now.getFullYear()).slice(-2)}`;
 
-  // Look up lead cost — county-based pricing takes priority
-  let leadCost = '$0';
-  if (client) {
-    const baseCost = str(client.leadCost).trim() ? `$${str(client.leadCost).replace(/[^0-9.]/g,'')}` : '$0';
-    const countyPricing = client.countyPricing;
-    const address = deal.location || deal.address || '';
-    if (countyPricing && address) {
-      const countyRate = await resolveCountyPrice(address, countyPricing);
-      leadCost = countyRate !== null ? `$${countyRate}` : baseCost;
-    } else {
-      leadCost = baseCost;
-    }
-  }
+  // The database sets the price and the billing month of a new row (lead_tracker_money_guard, tht-crm-backend).
+  // Only a county price is sent: it needs a map lookup the database cannot do, and it accepts one that is on
+  // the client's own list.
+  const address = deal.location || deal.address || '';
+  const countyRate = client?.countyPricing && address ? await resolveCountyPrice(address, client.countyPricing) : null;
 
   // Build appointment date and time from deal's booked date/time
   let apptTime = '';
@@ -222,20 +213,15 @@ export async function autoPushToTracker(deal){
     apptDate = `${dt.getMonth()+1}/${dt.getDate()}/${String(dt.getFullYear()).slice(-2)}`;
   }
 
-  // Billing month = appointment month if available, else push month
-  const billingDate = apptDate ? new Date(deal.bookedDate + 'T12:00') : now;
-  const month = `${months[billingDate.getMonth()]}/${String(billingDate.getFullYear()).slice(-2)}`;
-
   // Insert into lead_tracker table
   const { sbCreateTrackerEntry, normalizeRow } = await import('./api.js?v=20261227205331');
   const entry = await sbCreateTrackerEntry({
     deal_id: deal.id,
     client_name: clientName,
-    month: month,
     lead_name: leadName,
     lead_email: leadEmail,
     date_added: dateAdded,
-    lead_cost: leadCost,
+    ...(countyRate !== null ? { lead_cost: `$${countyRate}` } : {}),
     appt_time: apptTime,
     appt_date: apptDate,
     lead_source: deal.leadSource || null, // channel → setter pay rate (lead-payout.js)
