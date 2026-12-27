@@ -1,16 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // API — API layer (Supabase CRUD)
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261228041245';
-import { callEdgeFunction } from './edge-auth.js?v=20261228041245';
-import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261228041245';
-import { selectAllPages } from './paging.js?v=20261228041245';
-import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20261228041245';
-import { dealsVersion } from './state.js?v=20261228041245';
-import { ghlSetUp } from './ghl-config.js?v=20261228041245';
+import { supabase } from './supabase-client.js?v=20261228041359';
+import { callEdgeFunction } from './edge-auth.js?v=20261228041359';
+import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261228041359';
+import { selectAllPages } from './paging.js?v=20261228041359';
+import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20261228041359';
+import { dealsVersion } from './state.js?v=20261228041359';
+import { ghlSetUp } from './ghl-config.js?v=20261228041359';
 export { supabase };
-import { state, store, pendingWrites, pendingDealFields, deletedDealIds, deletedActivityIds, completedActivityIds, deletedClientIds, inFlightActivityIds } from './app.js?v=20261228041245';
-import { render, refreshModal } from './render.js?v=20261228041245';
+import { state, store, pendingWrites, pendingDealFields, deletedDealIds, deletedActivityIds, completedActivityIds, deletedClientIds, inFlightActivityIds } from './app.js?v=20261228041359';
+import { render, refreshModal } from './render.js?v=20261228041359';
 
 // Cached auth check — populated lazily on first initialSync to avoid circular import
 let _cachedIsAdmin = null;
@@ -310,7 +310,7 @@ export async function initialSync(isStartup) {
     }
     // Apply settings from Supabase if available
     if (savedSettings && Object.keys(savedSettings).length > 0) {
-      const { applySettings } = await import('./settings.js?v=20261228041245');
+      const { applySettings } = await import('./settings.js?v=20261228041359');
       applySettings(savedSettings);
     }
     state.deals = (deals || []).map(normalizeRow);
@@ -328,7 +328,7 @@ export async function initialSync(isStartup) {
     _lastSyncAt = Date.now();
     // Cache isAdmin for use in synchronous realtime handler
     if (!_cachedIsAdmin) {
-      const { isAdmin: _isAdmin } = await import('./auth.js?v=20261228041245');
+      const { isAdmin: _isAdmin } = await import('./auth.js?v=20261228041359');
       _cachedIsAdmin = _isAdmin;
     }
     // Strip sensitive GHL credentials for non-admin users but preserve a flag
@@ -393,7 +393,7 @@ export async function initialSync(isStartup) {
 
     // Replay any pending activities from write-ahead log
     if (isStartup) {
-      import('./activities.js?v=20261228041245').then(m => m.replayPendingActivities && m.replayPendingActivities()).catch(() => {});
+      import('./activities.js?v=20261228041359').then(m => m.replayPendingActivities && m.replayPendingActivities()).catch(() => {});
     }
 
     // Realtime events received before these reads started are already in this snapshot.
@@ -406,7 +406,7 @@ export async function initialSync(isStartup) {
     if (isStartup || !selfManagedTabActive()) render();
 
     // Run service area checks in background, re-render when done
-    const { runServiceAreaChecks } = await import('./maps.js?v=20261228041245');
+    const { runServiceAreaChecks } = await import('./maps.js?v=20261228041359');
     runServiceAreaChecks().then(() => { if (isStartup || !selfManagedTabActive()) render(); }).catch(e => console.warn('Service area checks failed:', e));
   } catch (e) {
     console.error('Initial sync failed:', e);
@@ -523,12 +523,12 @@ export async function subscribeRealtime() {
   watch('demo-tracker-changes', 'demo_tracker');
 
   // Hiring tab's unread bubble (admin-only; its own table, no deal/activity counts).
-  import('./hiring-unread.js?v=20261228041245').then(m => m.watchHiringUnread(rid)).catch(e => console.warn('Hiring unread watch failed:', e));
+  import('./hiring-unread.js?v=20261228041359').then(m => m.watchHiringUnread(rid)).catch(e => console.warn('Hiring unread watch failed:', e));
 
   watch('pass-offs-changes', 'pass_offs');
 
   // Cold Calling tab's who's-dialing dot (managers only; polls today's calls, not realtime).
-  import('./calling-nav.js?v=20261228041245').then(m => m.watchCallingTab()).catch(e => console.warn('Calling tab watch failed:', e));
+  import('./calling-nav.js?v=20261228041359').then(m => m.watchCallingTab()).catch(e => console.warn('Calling tab watch failed:', e));
 }
 
 // Heavy fields to strip from realtime payloads to save memory
@@ -717,7 +717,7 @@ async function clientsWithCachedMaps() {
   if (!_lightCols) return null;
   try {
     const rows = await selectAllPages(() => supabase.rpc('clients_visible').select(_lightCols).order('id'));
-    const { attachMaps } = await import('./map-cache.js?v=20261228041245');
+    const { attachMaps } = await import('./map-cache.js?v=20261228041359');
     return await attachMaps(rows, async (ids) => {
       const { data, error } = await supabase.rpc('clients_visible')
         .select('id,service_area_version,service_area_polygons,service_area_variants').in('id', ids);
