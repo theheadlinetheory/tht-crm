@@ -172,7 +172,7 @@ export function restoreOutcome(res) {
     const notes = [];
     if (filled(was) && was !== res.stage) notes.push(`It was in "${was}" when it was archived; it is back in "${res.stage}".`);
     const lost = res.appointments && Array.isArray(res.appointments.not_restored) ? res.appointments.not_restored.length : 0;
-    if (lost) notes.push('Its calendar appointment could not be put back: book it again.');
+    if (lost) notes.push('Its calendar appointment could not be put back: check the booking and book it again if needed.');
     return { ok: true, already: result === 'already_live', result, message: '', note: notes.join(' ') };
   }
   if (result === 'conflict') {

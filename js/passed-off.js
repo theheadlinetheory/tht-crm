@@ -43,8 +43,9 @@ export async function bringBackDeal(r) {
   //    with no deal row left, re-created from its archived copy — lands in `stage` with its delivery stamps
   //    cleared, and leaves the archive, all together. If it fails nothing has changed: the lead is still
   //    archived and still listed, to retry. sbRestoreFromArchive says why.
+  let restored;
   try {
-    await api.sbRestoreFromArchive(r.id, {
+    restored = await api.sbRestoreFromArchive(r.id, {
       stage, ...(r.coldCall ? { cold_call_client: r.client || null } : {}),
       pushed_to_tracker: null, pushed_to_client_sheet: null, forwarded_at: null,
     });
@@ -56,6 +57,8 @@ export async function bringBackDeal(r) {
   try { await api.sbCreateInteraction({ deal_id: r.id, type: 'Note', content: `Brought back into the pipeline from Passed off (${r.archive_status}) · ${who} · ${r.coldCall ? 'call back' : 'follow up'} ${due}` }); }
   catch (e) { console.warn('[bringBack] note not saved', e && e.message); }
   if (!r.coldCall && !active) alert(`${r.client || 'Its client'} is not an active client, so the lead went to Not Distributed.`);
+  // What the server could not carry over (an appointment to book again) has to reach the person.
+  if (restored.note) alert(restored.note);
   await api.initialSync();
   return true;
 }
