@@ -10,7 +10,7 @@ import { isAdmin, isEmployee } from './auth.js?v=20261228035945';
 import { renderCallPoints } from './call-points.js?v=20261228035945';
 import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261228035945'; // brief 7 B
 import { chooseCalls, callsBody, rememberCalls, renderCallsUsed } from './passoff-calls.js?v=20261228035945'; // several conversations, 2026-12-16
-import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS, bookingPhrases, fillAppointmentTime, passoffCardStatus, passoffRunning } from './passoff-core.js?v=20261228035945';
+import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS, bookingPhrases, fillAppointmentTime, passoffCardStatus, passoffRunning, noteStoppedPassoff } from './passoff-core.js?v=20261228035945';
 
 // passoffInFlight (passoff-core.js): what is running per deal + action (generate / revise / send /
 // gmail-draft). Renders draw the buttons from it, so a re-render mid-request can no longer bring them
@@ -451,6 +451,7 @@ const jobSlot = dealId => [...document.querySelectorAll('[data-passoff-job]')].f
 /** A newer answer (or just a repaint) for this deal's status line. */
 export function notePassoffStatus(dealId, resp) {
   if (resp) jobStatus.set(String(dealId), resp);
+  noteStoppedPassoff(state.stoppedPassoffs, dealId, resp);
   const el = jobSlot(dealId);
   if (el) el.innerHTML = jobStatusHtml(dealId);
 }

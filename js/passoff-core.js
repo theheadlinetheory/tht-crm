@@ -387,3 +387,26 @@ export function zonedDateTime(iso, ianaTz) {
     time: pad(dt.getHours()) + ':' + pad(dt.getMinutes()),
   };
 }
+
+// ─── Stopped pass-offs on the board ───
+// One read per sync for every card: the ids of the deals whose pass-off stopped and needs a person.
+/** Never throws. No table yet = none; any other failed read keeps what was known. */
+export async function readStoppedPassoffs(client, previous) {
+  try {
+    const { data, error } = await client.from('passoff_jobs').select('deal_id').eq('status', 'needs_attention');
+    if (error) return error.code === 'PGRST205' || error.code === '42P01' ? new Set() : previous;
+    return new Set((data || []).map(r => String(r.deal_id)));
+  } catch { return previous; }
+}
+
+/** Keeps the set current with an answer about one deal, between syncs. */
+export function noteStoppedPassoff(ids, dealId, resp) {
+  if (!resp || resp.job === undefined) return;
+  if (resp.job?.status === 'needs_attention') ids.add(String(dealId));
+  else ids.delete(String(dealId));
+}
+
+export function stoppedPassoffBadge(ids, dealId, staff) {
+  if (!staff || !ids.has(String(dealId))) return '';
+  return '<span class="passoff-stopped-badge" title="Open the card to see what happened" style="font-size:9px;font-weight:700;color:#92400e;background:#fde68a;padding:1px 5px;border-radius:3px;letter-spacing:.3px;white-space:nowrap">PASS-OFF STOPPED</span>';
+}

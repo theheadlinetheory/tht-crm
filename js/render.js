@@ -21,6 +21,7 @@ import { serviceAreaResults } from './maps.js?v=20261228035945';
 import { lookupClientInfo, isRetainerClient, deriveTimezone } from './client-info.js?v=20261228035945';
 import { openClientInfoPanel } from './client-panel.js?v=20261228035945';
 import { openCalendlyEmbed, removeAppointment, addManualAppointment } from './calendly.js?v=20261228035945';
+import { stoppedPassoffBadge } from './passoff-core.js?v=20261228035945';
 import { capturePreserve, restorePreserve } from './render-preserve.js?v=20261228035945';
 import { doDragOver, doDragLeave, clearAllDragOver, doDrop } from './deals.js?v=20261228035945';
 import { loadDiscoOutcomes, renderDiscoOutcomeBanner } from './disco-outcome.js?v=20261228035945';
@@ -880,6 +881,7 @@ function renderInternal(){
           <div class="deal-bottom">
             <span style="display:flex;align-items:center;gap:4px">
               ${(()=>{const sa=serviceAreaResults[deal.id];if(!sa||sa.inArea===undefined)return'';if(sa.inArea===true)return'<span class="sa-badge sa-in" title="In service area">&#10003;</span>';if(sa.inArea===false)return'<span class="sa-badge sa-out" title="Outside service area">&#10007;</span>';return'<span class="sa-badge sa-unknown" title="Service area unknown">?</span>';})()}
+              ${stoppedPassoffBadge(state.stoppedPassoffs, deal.id, isAdmin()||(isEmployee()&&!isSdr()))}
               ${leadAgeBadge(deal)}
               ${deal.autoFollowupStartedAt?`<span style="font-size:9px;font-weight:700;color:#6d28d9;background:#f3e8ff;padding:1px 5px;border-radius:3px;letter-spacing:.3px;white-space:nowrap">AUTO F/U</span>`:''}
               ${deal.leadCategory?`<span class="deal-tag">${esc(deal.leadCategory)}</span>`:''}

@@ -109,6 +109,7 @@ export const state = {
   trackerBulkValue: '',
   passOffs: [],
   passOffsLoaded: false,
+  stoppedPassoffs: new Set(), // deal ids whose pass-off needs a person (board badge)
   passOffsFilters: { client: '', dateFrom: '', dateTo: '' },
   passOffsSort: { field: 'datePassed', dir: 'desc' },
   invoiceModal: null,

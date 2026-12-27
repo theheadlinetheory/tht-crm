@@ -7,6 +7,7 @@ import { callEdgeFunction } from './edge-auth.js?v=20261228035945';
 import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261228035945';
 import { selectAllPages } from './paging.js?v=20261228035945';
 import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20261228035945';
+import { readStoppedPassoffs } from './passoff-core.js?v=20261228035945';
 import { dealsVersion } from './state.js?v=20261228035945';
 import { ghlSetUp } from './ghl-config.js?v=20261228035945';
 export { supabase };
@@ -471,8 +472,8 @@ export async function initialSync(isStartup) {
   try {
     state.syncing = true;
     if (isStartup || !selfManagedTabActive()) render(); // background sync must not rebuild the weekly tab
-    const [deals, activities, clients, appointments, trackerEntries, demoEntries, passOffs, savedSettings] = await Promise.all([
-      sbGetDeals(), sbGetActivities(), sbGetClients({ light: !isStartup }), sbGetAppointments(), sbGetTrackerEntries(), sbGetDemoEntries(), sbGetPassOffs(), sbLoadSettings()
+    const [deals, activities, clients, appointments, trackerEntries, demoEntries, passOffs, savedSettings, stoppedPassoffs] = await Promise.all([
+      sbGetDeals(), sbGetActivities(), sbGetClients({ light: !isStartup }), sbGetAppointments(), sbGetTrackerEntries(), sbGetDemoEntries(), sbGetPassOffs(), sbLoadSettings(), sbGetStoppedPassoffs()
     ]);
     // Guard: if background sync returns drastically fewer deals, keep old data
     if (!isStartup && state.deals.length > 10 && (!deals || deals.length < state.deals.length * 0.5)) {
@@ -517,6 +518,7 @@ export async function initialSync(isStartup) {
     state.demoEntries = (demoEntries || []).map(normalizeRow);
     state.passOffs = (passOffs || []).map(normalizeRow);
     state.passOffsLoaded = true;
+    state.stoppedPassoffs = stoppedPassoffs;
 
     // Normalize deal fields
     for (const d of state.deals) {
@@ -1145,6 +1147,13 @@ export const sbDeleteDemoEntry = (id) => sbCall(async () => {
 }, { label: 'Delete demo entry' });
 
 // ─── Pass-Offs CRUD ───
+// Admin and employee only: the board badge is theirs.
+async function sbGetStoppedPassoffs() {
+  const { isAdmin, isEmployee, isSdr } = await import('./auth.js?v=20261228035945');
+  if (!(isAdmin() || (isEmployee() && !isSdr()))) return new Set();
+  return readStoppedPassoffs(supabase, state.stoppedPassoffs);
+}
+
 export const sbGetPassOffs = () => sbCall(async () => {
   return selectAllPages(() => supabase.from('pass_offs').select('*').order('date_passed', { ascending: false }).order('id'));
 }, { label: 'Load pass-offs' });
