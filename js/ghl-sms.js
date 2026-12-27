@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════
 // GHL SMS — cold-SMS reply cards (created by the ghl-sms-webhook edge fn)
 // ═══════════════════════════════════════════════════════════
-import { esc } from './utils.js?v=20261227205331';
+import { esc } from './utils.js?v=20261228050557';
 
 const SMS_GREEN = '#16a34a';
 // THT's own GoHighLevel sub-account — the one the cold-SMS workflows run in.
