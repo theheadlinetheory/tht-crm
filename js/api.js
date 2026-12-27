@@ -1,16 +1,17 @@
 // ═══════════════════════════════════════════════════════════
 // API — API layer (Google Sheets calls + Supabase CRUD)
 // ═══════════════════════════════════════════════════════════
-import { API_URL } from './config.js?v=20261223162054';
-import { supabase } from './supabase-client.js?v=20261223162054';
-import { callEdgeFunction } from './edge-auth.js?v=20261223162054';
-import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261223162054';
-import { selectAllPages } from './paging.js?v=20261223162054';
-import { dealsVersion } from './state.js?v=20261223162054';
-import { ghlSetUp } from './ghl-config.js?v=20261223162054';
+import { API_URL } from './config.js?v=20261227205331';
+import { supabase } from './supabase-client.js?v=20261227205331';
+import { callEdgeFunction } from './edge-auth.js?v=20261227205331';
+import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261227205331';
+import { selectAllPages } from './paging.js?v=20261227205331';
+import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20261227205331';
+import { dealsVersion } from './state.js?v=20261227205331';
+import { ghlSetUp } from './ghl-config.js?v=20261227205331';
 export { supabase };
-import { state, store, pendingWrites, failedWriteQueue, pendingDealFields, deletedDealIds, deletedActivityIds, completedActivityIds, deletedClientIds, inFlightActivityIds } from './app.js?v=20261223162054';
-import { render, refreshModal } from './render.js?v=20261223162054';
+import { state, store, pendingWrites, failedWriteQueue, pendingDealFields, deletedDealIds, deletedActivityIds, completedActivityIds, deletedClientIds, inFlightActivityIds } from './app.js?v=20261227205331';
+import { render, refreshModal } from './render.js?v=20261227205331';
 
 // Cached auth check — populated lazily on first initialSync to avoid circular import
 let _cachedIsAdmin = null;
@@ -138,7 +139,7 @@ export async function syncFromSheet(){
       state.clients=data.clients.filter(c => !deletedClientIds.has(String(c.id)));
     }
     if(data.appointments && Array.isArray(data.appointments)){
-      const { getToday } = await import('./utils.js?v=20261223162054');
+      const { getToday } = await import('./utils.js?v=20261227205331');
       state.appointments=data.appointments;
       state.appointments.forEach(a=>{
         Object.keys(a).forEach(k=>{ if(a[k]!=null && typeof a[k]!=='string') a[k]=String(a[k]); });
@@ -193,16 +194,16 @@ export async function syncFromSheet(){
     state.loadFailed=false;
     // Run service area checks in background (all roles — clients need maps too)
     // Re-render after checks complete to show badges/maps
-    const { runServiceAreaChecks } = await import('./maps.js?v=20261223162054');
+    const { runServiceAreaChecks } = await import('./maps.js?v=20261227205331');
     runServiceAreaChecks().then(() => render()).catch(e => console.warn('Service area checks failed:', e));
     // Pre-load archive
     if((isAdmin()||isEmployee()) && !state.archiveLoaded){
-      const { loadArchive } = await import('./archive.js?v=20261223162054');
+      const { loadArchive } = await import('./archive.js?v=20261227205331');
       loadArchive(true);
     }
   } else {
     if(state.deals.length===0){
-      const { getTestData } = await import('./config.js?v=20261223162054');
+      const { getTestData } = await import('./config.js?v=20261227205331');
       const { TEST_DEALS, TEST_ACTIVITIES, TEST_CLIENTS } = getTestData();
       state.deals=[...TEST_DEALS];
       state.activities=[...TEST_ACTIVITIES];
@@ -482,7 +483,7 @@ export async function initialSync(isStartup) {
     }
     // Apply settings from Supabase if available
     if (savedSettings && Object.keys(savedSettings).length > 0) {
-      const { applySettings } = await import('./settings.js?v=20261223162054');
+      const { applySettings } = await import('./settings.js?v=20261227205331');
       applySettings(savedSettings);
     }
     state.deals = (deals || []).map(normalizeRow);
@@ -500,7 +501,7 @@ export async function initialSync(isStartup) {
     _lastSyncAt = Date.now();
     // Cache isAdmin for use in synchronous realtime handler
     if (!_cachedIsAdmin) {
-      const { isAdmin: _isAdmin } = await import('./auth.js?v=20261223162054');
+      const { isAdmin: _isAdmin } = await import('./auth.js?v=20261227205331');
       _cachedIsAdmin = _isAdmin;
     }
     // Strip sensitive GHL credentials for non-admin users but preserve a flag
@@ -565,7 +566,7 @@ export async function initialSync(isStartup) {
 
     // Replay any pending activities from write-ahead log
     if (isStartup) {
-      import('./activities.js?v=20261223162054').then(m => m.replayPendingActivities && m.replayPendingActivities()).catch(() => {});
+      import('./activities.js?v=20261227205331').then(m => m.replayPendingActivities && m.replayPendingActivities()).catch(() => {});
     }
 
     // Realtime events received before these reads started are already in this snapshot.
@@ -578,7 +579,7 @@ export async function initialSync(isStartup) {
     if (isStartup || !selfManagedTabActive()) render();
 
     // Run service area checks in background, re-render when done
-    const { runServiceAreaChecks } = await import('./maps.js?v=20261223162054');
+    const { runServiceAreaChecks } = await import('./maps.js?v=20261227205331');
     runServiceAreaChecks().then(() => { if (isStartup || !selfManagedTabActive()) render(); }).catch(e => console.warn('Service area checks failed:', e));
   } catch (e) {
     console.error('Initial sync failed:', e);
@@ -695,12 +696,12 @@ export async function subscribeRealtime() {
   watch('demo-tracker-changes', 'demo_tracker');
 
   // Hiring tab's unread bubble (admin-only; its own table, no deal/activity counts).
-  import('./hiring-unread.js?v=20261223162054').then(m => m.watchHiringUnread(rid)).catch(e => console.warn('Hiring unread watch failed:', e));
+  import('./hiring-unread.js?v=20261227205331').then(m => m.watchHiringUnread(rid)).catch(e => console.warn('Hiring unread watch failed:', e));
 
   watch('pass-offs-changes', 'pass_offs');
 
   // Cold Calling tab's who's-dialing dot (managers only; polls today's calls, not realtime).
-  import('./calling-nav.js?v=20261223162054').then(m => m.watchCallingTab()).catch(e => console.warn('Calling tab watch failed:', e));
+  import('./calling-nav.js?v=20261227205331').then(m => m.watchCallingTab()).catch(e => console.warn('Calling tab watch failed:', e));
 }
 
 // Heavy fields to strip from realtime payloads to save memory
@@ -804,6 +805,9 @@ export const sbUpdateDeal = (id, fields) => sbCall(async () => {
   if (error) throw error;
 }, { label: 'Update deal' });
 
+// Kept only so an older import still resolves. archiveDealNow / sbArchiveDeal already cancel the deal in the same
+// step as the archive row; cancelling here again is a harmless repeat. Do not use it on its own: a cancelled
+// deal with no archive row shows on no board and in no archive.
 export const sbDeleteDeal = (id) => sbCall(async () => {
   const { error } = await supabase.from('deals').update({ lead_status: 'cancelled' }).eq('id', id);
   if (error) throw error;
@@ -886,7 +890,7 @@ async function clientsWithCachedMaps() {
   if (!_lightCols) return null;
   try {
     const rows = await selectAllPages(() => supabase.rpc('clients_visible').select(_lightCols).order('id'));
-    const { attachMaps } = await import('./map-cache.js?v=20261223162054');
+    const { attachMaps } = await import('./map-cache.js?v=20261227205331');
     return await attachMaps(rows, async (ids) => {
       const { data, error } = await supabase.rpc('clients_visible')
         .select('id,service_area_version,service_area_polygons,service_area_variants').in('id', ids);
@@ -1181,6 +1185,17 @@ export const sbGetArchive = () => sbCall(async () => {
   return selectAllPages(() => supabase.from('archive_list').select('*').order('id'));
 }, { label: 'Load archive' });
 
+// The stored copies of the archived leads about to be restored, to warn about one already delivered.
+export const sbGetArchiveSnapshots = (ids) => sbCall(async () => {
+  const rows = [];
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await supabase.from('archive').select('id,original_data').in('id', ids.slice(i, i + 150));
+    if (error) throw error;
+    rows.push(...(data || []));
+  }
+  return rows;
+}, { label: 'Check delivery dates' });
+
 // The full acquisition card for every client we closed Won. `archive.original_data`
 // is the entire deal as JSON (deleteDeal stores it there before deleting the row),
 // so this is the only place the second/third contacts, mobile and secondary
@@ -1189,89 +1204,80 @@ export const sbGetWonAcquisitionCards = () => sbCall(async () => {
   return selectAllPages(() => supabase.from('archive').select('id,original_data').eq('archive_status', 'Closed Won').order('id'));
 }, { label: 'Load acquisition cards' });
 
-export const sbArchiveDeal = (id, originalData) => sbCall(async () => {
-  let status = 'Deleted/Lost';
-  try { const parsed = JSON.parse(originalData); status = parsed.archiveStatus || 'Deleted/Lost'; } catch(e) {}
-  const { error } = await supabase.from('archive').insert({ id, original_data: originalData, archive_status: status });
-  if (error) throw error;
-}, { label: 'Archive deal' });
+// ─── Archive / restore: one database call each ───
+// archive_deal, archive_deals and restore_deal (tht-crm-backend, migration 20261227300010) each run as one
+// transaction on the server and never delete a deal: archiving cancels the deal and stores a full copy of the
+// row taken there; restoring un-cancels the same row, so the Timeline, notes and activities are still on it.
+// A second call (double click, retry, a colleague who got there first) changes nothing and says so.
+// Each function below resolves only when the lead IS archived / live, and throws otherwise, after saying why
+// in a toast — so no caller can mistake a failure for success.
 
-export const sbRestoreFromArchive = (id) => sbCall(async () => {
-  const { data: rows, error } = await supabase.from('archive').select('*').eq('id', id).limit(1);
-  if (error) throw error;
-  const data = rows && rows[0];
-  if (!data) throw new Error('Archived deal not found');
+// The server answered, and the answer is "no": say why, then pass the error on.
+function refused(prefix, e) {
+  showToast(`${prefix}: ${e.message}`, 'error');
+  return e;
+}
 
-  // Parse original deal data and re-insert into deals table
-  let dealData = {};
-  try {
-    dealData = typeof data.original_data === 'string' ? JSON.parse(data.original_data) : (data.original_data || {});
-  } catch(e) { throw new Error('Failed to parse archived deal data'); }
+/** Archive one deal. opts: { clientName, reason, expectedUpdatedAt }. Resolves { ok:true, already, result }. */
+export async function archiveDealNow(id, status, opts = {}) {
+  const call = (expected) => sbCall(async () => {
+    const { data, error } = await supabase.rpc('archive_deal', {
+      p_deal_id: String(id), p_status: status || 'Deleted/Lost', p_reason: opts.reason || null,
+      p_expected_updated_at: expected, p_client_name: opts.clientName || null,
+    });
+    if (error) throw error;
+    return data;
+  }, { label: 'Archive deal' });
+  const res = await archiveWithVersion(call, opts.expectedUpdatedAt, () => window.confirm(
+    `This card was changed after this tab loaded it (a colleague, an automation, or your own last edit).\n\nOK = archive it as "${status || 'Deleted/Lost'}" anyway.\nCancel = leave it on the board.`));
+  try { return requireArchived(res); }
+  catch (e) { throw refused('Not archived', e); }
+}
 
-  // Remove archive-specific and non-column fields before inserting
-  const exclude = new Set(['archivedAt','archiveStatus','clientName','done','dealId','dayLabel','scheduledTime','completedAt','createdDate']);
-  // Valid deals table columns — every column of public.deals (read from the live schema,
-  // 2026-11-12). The old hand-written list had drifted: a restore silently dropped the second and
-  // third contacts, pass-off drafts, call points, vertical, transcript and retarget history (Tim).
-  const DEAL_COLS = new Set(DEALS_ALL_COLS);
-  // Typed columns the wider list brings in that NULLABLE_COLS does not cover: '' would fail the insert.
-  const RESTORE_NULLABLE = new Set(['passoff_sent_at','suggested_updates','enriched_at','retarget_date','retarget_count','has_new_text']);
-  const insert = {};
-  for (const [key, value] of Object.entries(dealData)) {
-    if (exclude.has(key)) continue;
-    const snakeKey = REVERSE_FIELD_MAP[key] || key;
-    if (!DEAL_COLS.has(snakeKey)) continue; // Skip unknown columns
-    // Empty strings must be null for non-text columns (numeric, timestamp, date, time)
-    if (value === '' && (NULLABLE_COLS.has(snakeKey) || RESTORE_NULLABLE.has(snakeKey))) {
-      insert[snakeKey] = null;
-    } else if (typeof value === 'boolean') {
-      insert[snakeKey] = String(value);
-    } else {
-      insert[snakeKey] = value != null ? value : null;
+/** Archive many deals with one status. Never throws for a per-deal refusal: resolves { ok, archivedIds, failed, message }. */
+export async function archiveDealsNow(ids, status, reason) {
+  const want = [...new Set((ids || []).map(String))];
+  const results = [];
+  let whole = null;
+  for (let i = 0; i < want.length; i += 200) { // the server takes at most 500 per call
+    const chunk = want.slice(i, i + 200);
+    try {
+      const res = await sbCall(async () => {
+        const { data, error } = await supabase.rpc('archive_deals', { p_ids: chunk, p_status: status || 'Deleted/Lost', p_reason: reason || null });
+        if (error) throw error;
+        return data;
+      }, { label: 'Archive deals' });
+      if (res && Array.isArray(res.results) && res.results.length) results.push(...res.results);
+      else if (res && res.ok === false) whole = res;
+    } catch (e) {
+      // sbCall has shown the error; these ids simply have no answer and are reported as not archived.
+      console.error('[archive] bulk chunk failed:', e && e.message || e);
     }
   }
+  return bulkArchiveOutcome(results.length || !whole ? { ok: true, results } : whole, want);
+}
 
-  // Reset to first stage of the pipeline
-  const pipeline = insert.pipeline || dealData.pipeline || '';
-  if (pipeline === 'Acquisition') {
-    insert.stage = 'Initial Response';
-  } else if (pipeline === 'Nurture') {
-    insert.stage = 'Not Now';
-  } else {
-    insert.stage = 'Client Not Distributed';
-  }
-  // Clear tracking fields on restore
-  insert.pushed_to_tracker = null;
-  insert.pushed_to_client_sheet = null;
-  insert.forwarded_at = null;
-  insert.lead_status = 'active';
+// The old two-step archive (insert the browser's copy, then cancel the deal) is gone. The name stays for any
+// caller not yet moved: the JSON it passes is read only for the status and client name; the copy that is
+// stored is taken on the server.
+export async function sbArchiveDeal(id, originalData) {
+  const { status, clientName } = legacyArchiveArgs(originalData);
+  return archiveDealNow(id, status, { clientName });
+}
 
-  // Remove any stale deal row with same ID (prevents duplicate key error)
-  // Every step checks its error, and the archive row goes only once the deal is confirmed back —
-  // a failed insert used to leave the lead in neither place (Tim, 2026-11-12).
-  const dealId = insert.id || id;
-  // Archives made before deals.sdr_email existed carry no rep: keep the one on the row being replaced.
-  if (!insert.sdr_email) {
-    const { data: stale } = await supabase.from('deals').select('sdr_email').eq('id', dealId).maybeSingle();
-    if (stale && stale.sdr_email) insert.sdr_email = stale.sdr_email;
-  }
-  const { error: staleErr } = await supabase.from('deals').delete().eq('id', dealId);
-  if (staleErr) throw staleErr;
-  const { error: insertErr } = await supabase.from('deals').insert(insert);
-  if (insertErr) throw insertErr;
-  const { data: back, error: checkErr } = await supabase.from('deals').select('id').eq('id', dealId).limit(1);
-  if (checkErr) throw checkErr;
-  if (!back || !back.length) throw new Error('Restored deal did not save — it is still in the archive');
-
-  // Delete any existing activities for this deal (clean slate)
-  const { error: actErr } = await supabase.from('activities').delete().eq('deal_id', dealId);
-  if (actErr) throw actErr;
-
-  // Delete from archive after successful restore
-  const { error: archErr } = await supabase.from('archive').delete().eq('id', id);
-  if (archErr) throw new Error(`Deal restored, but its archive row could not be removed: ${archErr.message}`);
-  return data;
-}, { label: 'Restore from archive' });
+/**
+ * Bring an archived deal back. set (optional): the few fields restore_deal may change in the same step
+ * (see restoreClears in archive-core.js). Resolves { ok:true, already, result, note, raw }.
+ */
+export async function sbRestoreFromArchive(id, set) {
+  const res = await sbCall(async () => {
+    const { data, error } = await supabase.rpc('restore_deal', { p_deal_id: String(id), p_set: set || null });
+    if (error) throw error;
+    return data;
+  }, { label: 'Restore from archive' });
+  try { return { ...requireRestored(res), raw: res }; }
+  catch (e) { throw refused('Not restored', e); }
+}
 
 // Webhook Log
 export const sbGetWebhookLog = () => sbCall(async () => {
