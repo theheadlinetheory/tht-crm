@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════
 import { state } from './app.js?v=20261223162054';
 import { refreshModal } from './render.js?v=20261223162054';
-import { apiPost, invokeEdgeFunction } from './api.js?v=20261223162054';
+import { invokeEdgeFunction } from './api.js?v=20261223162054';
 import { esc, unfilledPlaceholders, confirmNoPlaceholders, jsArg } from './utils.js?v=20261223162054';
 
 // ─── SmartLead Thread Viewer ───
@@ -14,16 +14,17 @@ export async function loadSmartleadThread(dealId) {
   if(!deal||!deal.slLeadId||!deal.slCampaignId){ resetThreadBtn(dealId,'No SmartLead data'); return false; }
   if(slThreadCache[dealId]) return true;
   try {
-    const resp=await apiPost('get_smartlead_thread',{slLeadId:deal.slLeadId,slCampaignId:deal.slCampaignId});
+    // The thread loads through the CRM's own function, which looks the deal up by its id.
+    const resp=await invokeEdgeFunction('smartlead-thread',{dealId});
     const messages=resp?.messages||resp;
     if(Array.isArray(messages) && messages.length){
       slThreadCache[dealId]=messages;
       refreshModal();
       return true;
     }
-    // Backend reached but returned no thread (e.g. {"error":"SmartLead API returned 401"})
+    // The function answered, but there is no thread to show.
     console.warn('No SmartLead thread for deal', dealId, resp);
-    resetThreadBtn(dealId,'No thread found');
+    resetThreadBtn(dealId,resp?.reason==='no-smartlead-data'?'No SmartLead data':'No thread found');
     return false;
   } catch(e){
     console.warn('Failed to load SmartLead thread:', e);
