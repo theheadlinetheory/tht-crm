@@ -33,19 +33,19 @@ export async function saveDeal(updated){
 // first). REJECTS when it was not archived: the card is put back on the board and a toast says why. A caller
 // that archives as its last step (pass-off, Won, remove-lead) must not report success unless this resolved.
 export async function deleteDeal(id, archiveStatus, clientName, opts){
-  const deal=state.deals.find(d=>d.id===id);
+  const onBoard=state.deals.find(d=>d.id===id);
   const status=archiveStatus||'Deleted/Lost';
-  const cName=clientName||(deal?deal.stage:'');
+  const cName=clientName||(onBoard?onBoard.stage:'');
   // The Won wizard passes the card it opened (opts.deal): on a Retry, or after a colleague archived it first, it has
   // already left the board, and the Won follow-ups still need it.
-  const card=deal||opts?.deal;
-  const wonAcq=status==='Closed Won' && card && card.pipeline==='Acquisition';
+  const deal=onBoard||opts?.deal;
+  const wonAcq=status==='Closed Won' && deal && deal.pipeline==='Acquisition';
   const acts=state.activities.filter(a=>String(a.dealId)===String(id));
   // The card as it is now: the Won mark reads its stage after it has left the board.
-  const before=card?{...card}:null;
+  const before=deal?{...deal}:null;
   // checkVersion (a person archiving from a card): ask before archiving over a change this tab has not seen. Not for
   // the automated flows (pass-off, Won wizard, booked routing), which write to the deal themselves just before.
-  const expectedUpdatedAt=opts&&opts.checkVersion&&deal?knownVersion(deal.lastUpdated):null;
+  const expectedUpdatedAt=opts&&opts.checkVersion&&onBoard?knownVersion(onBoard.lastUpdated):null;
   pendingWrites.value++;
   try {
     return await archiveCard({
@@ -65,8 +65,8 @@ export async function deleteDeal(id, archiveStatus, clientName, opts){
         if(e && e.result==='archived_differently'){ render(); return; }
         deletedDealIds.delete(id);
         localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
-        if(deal && !state.deals.some(d=>d.id===id)){
-          store.addDeal(deal, {silent: true});
+        if(onBoard && !state.deals.some(d=>d.id===id)){
+          store.addDeal(onBoard, {silent: true});
           for(const a of acts) if(!state.activities.some(x=>x.id===a.id)) store.addActivity(a, {silent: true});
           render();
         }
@@ -79,7 +79,7 @@ export async function deleteDeal(id, archiveStatus, clientName, opts){
         // … and the won client moves on to the Renewal board. The archive row records the win (every won
         // metric reads it); the Renewal card is a new deal (renewal-pipeline.js). Both skip what already exists.
         if(wonAcq){
-          import('./renewal-pipeline.js?v=20261227205301').then(m=>m.createRenewalCard(card, clientName||card.company))
+          import('./renewal-pipeline.js?v=20261227205301').then(m=>m.createRenewalCard(deal, clientName||deal.company))
             .catch(e=>console.error('[deleteDeal] renewal card not created:', e));
         }
         requestTrackerRemoval(invokeEdgeFunction, id, status); // never for a delivered lead (A1#1, 2026-11-13)
