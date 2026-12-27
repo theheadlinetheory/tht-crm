@@ -111,6 +111,18 @@ export function knownVersion(lastUpdated) {
   return /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(String(lastUpdated || '')) ? String(lastUpdated) : null;
 }
 
+/**
+ * A write that must not make this tab look out of date afterwards (clearing the unread flags on opening a card).
+ * It is tried against the version the tab holds (seen), so the new version is adopted only when nothing else had
+ * changed the card; otherwise it is written plainly and the old version kept, so archiving still asks.
+ * writeIfUnchanged(seen) → the new updated_at, or null when the row is no longer at that version.
+ */
+export async function writeKeepingVersion({ seen, writeIfUnchanged, write, saw }) {
+  let version = null;
+  if (seen) { try { version = await writeIfUnchanged(seen); } catch { version = null; } }
+  if (version) saw(version); else await write();
+}
+
 /** When the archived lead was delivered to the client (the stored stamp), or '' if it never was. */
 export function deliveredOn(snapshot) {
   const c = snapshotToCard(snapshot) || {};

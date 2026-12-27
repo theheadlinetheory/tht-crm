@@ -12,6 +12,7 @@ import { ACQUISITION_STAGES, NURTURE_STAGES, SOP_DAYS, REACTIVATION_DAYS, ACTIVI
 import { INDUSTRY_CHOICES, industryChoice } from './deal-industry.js?v=20261227203309';
 import { CHANNEL_SOURCE_OPTIONS } from './acquisition-channel.js?v=20261227203309';
 import { render, refreshModal } from './render.js?v=20261227203309';
+import { writeKeepingVersion, knownVersion } from './archive-core.js?v=20261227203309';
 import { apiGet, invokeEdgeFunction, sbUpdateDeal, sbGetDealHeavyFields, camelToSnake, normalizeRow } from './api.js?v=20261227203309';
 import { supabase } from './supabase-client.js?v=20261227203309';
 import { casSave, liveUpdate, watchDeal } from './deal-cas.js?v=20261227203309';
@@ -206,7 +207,13 @@ export function openDeal(id){
   if(deal.hasNewReply){ deal.hasNewReply=false; clearFlags.has_new_reply=false; }
   if(deal.hasNewText){ deal.hasNewText=false; clearFlags.has_new_text=false; }
   // sbCall already toasts the failure; put the dot back so it isn't silently lost.
-  if(Object.keys(clearFlags).length) sbUpdateDeal(id, clearFlags).catch(()=>{
+  // The write moves updated_at: keep the card's version in step, or archiving it says someone else changed it.
+  if(Object.keys(clearFlags).length) writeKeepingVersion({
+    seen: knownVersion(deal.lastUpdated),
+    writeIfUnchanged: seen => casUpdateRow(String(id), clearFlags, seen),
+    write: () => sbUpdateDeal(id, clearFlags),
+    saw: v => sawVersion(String(id), v),
+  }).catch(()=>{
     if('has_new_reply' in clearFlags) deal.hasNewReply=true;
     if('has_new_text' in clearFlags) deal.hasNewText=true;
   });
