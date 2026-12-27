@@ -4,7 +4,7 @@
 import { state } from './app.js?v=20261228120000';
 import { refreshModal } from './render.js?v=20261228120000';
 import { invokeEdgeFunction } from './api.js?v=20261228120000';
-import { esc, unfilledPlaceholders, confirmNoPlaceholders, jsArg } from './utils.js?v=20261228120000';
+import { esc, stripHtml, unfilledPlaceholders, confirmNoPlaceholders, jsArg } from './utils.js?v=20261228120000';
 
 // ─── SmartLead Thread Viewer ───
 let slThreadCache = {};
@@ -61,7 +61,7 @@ export function renderSmartleadThread(dealId, messages) {
 export function renderThreadMessage(msg, isLatest) {
   const from=msg.from||'';
   const date=msg.time||msg.date||'';
-  const body=msg.text||msg.body||'';
+  const body=msg.text||msg.body||stripHtml(msg.email_body); // Smartlead's history uses email_body (HTML)
   const isReply=from.toLowerCase().includes(msg.leadEmail||'');
   return `<div style="padding:8px 10px;margin-bottom:4px;background:${isReply?'#f0fdf4':'#f8fafc'};border:1px solid ${isReply?'#bbf7d0':'#e2e8f0'};border-radius:6px;${isReply?'border-left:3px solid #22c55e':''}">
     <div style="display:flex;justify-content:space-between;margin-bottom:4px">
