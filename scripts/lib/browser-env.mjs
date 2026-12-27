@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 const loader = `
 export async function resolve(spec, ctx, next) {
   if (/supabase-client\\.js(\\?|$)/.test(spec)) return { url: 'data:text/javascript,export const supabase = globalThis.__db;', shortCircuit: true };
+  if (/\\/delegate\\.js(\\?|$)/.test(spec)) return { url: 'data:text/javascript,export const registerActions = m => Object.assign(globalThis.__actions ||= {}, m); export const initDelegation = () => {};', shortCircuit: true };
   return next(spec, ctx);
 }`;
 register('data:text/javascript,' + encodeURIComponent(loader));

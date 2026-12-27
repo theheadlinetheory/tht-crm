@@ -2095,13 +2095,20 @@ registerActions({
     cc.capEdit = '';
     const std = Number(cc.quotas.capPerClient) || 2;
     if ((n < 1 ? std : n) === (Number(cc.capByClient[name]) || std)) { render(); return; } // nothing changed
+    const had = name in cc.capByClient, was = cc.capByClient[name];
     const next = { ...cc.capByClient };
     if (n < 1 || n === std) delete next[name]; else next[name] = n;
     cc.capByClient = next;
     render();
     // Only this client's cap is written (or removed): another manager's cap for another client stays.
     const saved = name in next ? await patchSetting('cold_call_cap_by_client', { [name]: next[name] }) : await patchSetting('cold_call_cap_by_client', {}, [name]);
-    if (saved) { cc.capByClient = saved; render(); }
+    if (saved) cc.capByClient = saved;
+    else if (cc.capByClient === next) { // refused: show the cap the database still has, so saving again sends it again
+      const back = { ...next };
+      if (had) back[name] = was; else delete back[name];
+      cc.capByClient = back;
+    }
+    render();
   },
   // Manager → click a client's name: that client's cold calling numbers and JustCall campaigns, in a pop-up.
   async ccClientData(el) {
@@ -2131,7 +2138,9 @@ registerActions({
     const changed = Object.fromEntries(Object.entries(q).filter(([k, v]) => v !== was[k]));
     if (!Object.keys(changed).length) return;
     const saved = await patchSetting('cold_call_quotas', changed);
-    if (saved) { cc.quotas = { ...DEFAULT_QUOTAS, ...saved }; render(); }
+    if (saved) cc.quotas = { ...DEFAULT_QUOTAS, ...saved };
+    else if (cc.quotas === q) cc.quotas = was; // refused: show what the database still has, so saving again sends it again
+    render();
   },
   async ccToggleClient(el, e) {
     if (e.type !== 'change') return;
