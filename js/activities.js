@@ -5,27 +5,22 @@ import { state, store, pendingWrites, completedActivityIds, deletedActivityIds, 
 import { SOP_DAYS, CLIENT_SOP_DAYS, PRE_CALL_SEQUENCE, NO_SHOW_SEQUENCE, REACTIVATION_DAYS } from './config.js?v=20261228034732';
 import { render, refreshModal } from './render.js?v=20261228034732';
 import { sbCreateActivity, sbUpdateActivity, sbDeleteActivity, camelToSnake } from './api.js?v=20261228034732';
+import { notSaved } from './not-saved.js?v=20261228034732';
 import { uid, getToday, isValidDate, fmtTime12, esc, jsArg } from './utils.js?v=20261228034732';
 import { findClientForDeal } from './client-info.js?v=20261228034732';
 import { isDay1EmailTask, askEmailTemplate } from './email-template-pick.js?v=20261228034732';
 import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261228034732';
 
-async function retryActivityWrite(fn, label, undo, maxRetries=3){
+// One retry loop, inside sbCall: it raises the "Not saved" notice only after the last try.
+const ACTIVITY_RETRIES = { retries: 3 };
+async function writeActivity(fn, label, undo){
   pendingWrites.value++;
-  for(let attempt=0;attempt<=maxRetries;attempt++){
-    try{
-      await fn();
-      pendingWrites.value--;
-      return;
-    }catch(e){
-      console.error(`${label} failed (attempt ${attempt+1}):`,e);
-      if(e.notSaved) break; // nothing matched: trying again changes nothing
-      if(attempt<maxRetries) await new Promise(r=>setTimeout(r,1000*(attempt+1)));
-    }
+  try{ await fn(); }
+  catch(e){
+    console.error(`${label} failed:`,e);
+    if(undo){ undo(); if(state.selectedDeal) refreshModal(); else render(); }
   }
-  pendingWrites.value--;
-  console.error(`${label} failed`);
-  if(undo){ undo(); if(state.selectedDeal) refreshModal(); else render(); } // sbCall has put up the "Not saved" notice
+  finally{ pendingWrites.value--; }
 }
 
 const WAL_KEY='tht_pendingActivities';
@@ -80,7 +75,7 @@ async function persistActivity(a, attempt=0){
   const maxRetries=4;
   pendingWrites.value++;
   try{
-    await sbCreateActivity(camelToSnake(a));
+    await sbCreateActivity(camelToSnake(a), { retries: 1, quiet: true });
     setTimeout(()=>inFlightActivityIds.delete(String(a.id)),5000);
     removePendingActivity(a.id);
   }catch(e){
@@ -103,7 +98,7 @@ async function persistActivity(a, attempt=0){
       setTimeout(()=>persistActivity(a,attempt+1),delay);
       return;
     }
-    alert('Activity failed to save after multiple attempts. Please check your connection and try again.'+(e&&e.message?'\n\nError: '+e.message:''));
+    notSaved('Create activity', e, { activity: String(a.id) }); // kept on this computer and sent again at the next load
     inFlightActivityIds.delete(String(a.id));
   }finally{
     pendingWrites.value--;
@@ -177,7 +172,7 @@ export function updateActivityDate(actId, newDate){
   act.dueDate=newDate;
   act.updatedAt=new Date().toISOString();
   refreshModal();
-  retryActivityWrite(() => sbUpdateActivity(actId, camelToSnake({dueDate:newDate})), 'Update activity date',
+  writeActivity(() => sbUpdateActivity(actId, camelToSnake({dueDate:newDate}), ACTIVITY_RETRIES), 'Update activity date',
     () => { const a=state.activities.find(x=>x.id===actId); if(a && a.dueDate===newDate) a.dueDate=before; });
 }
 
@@ -196,7 +191,7 @@ export async function toggleActivity(actId){
   }
   if(state.selectedDeal) refreshModal();
   else render();
-  retryActivityWrite(() => sbUpdateActivity(actId, camelToSnake({done:act.done,completedAt:act.completedAt})), 'Toggle activity', () => {
+  writeActivity(() => sbUpdateActivity(actId, camelToSnake({done:act.done,completedAt:act.completedAt}), ACTIVITY_RETRIES), 'Toggle activity', () => {
     completedActivityIds.delete(String(actId));
     const a=state.activities.find(x=>x.id===actId);
     if(a && a.done===wanted) Object.assign(a, before);
@@ -210,7 +205,7 @@ export async function deleteActivity(actId){
   store.removeActivity(actId, {silent: true});
   if(state.selectedDeal) refreshModal();
   else render();
-  retryActivityWrite(() => sbDeleteActivity(actId), 'Delete activity', () => {
+  writeActivity(() => sbDeleteActivity(actId, ACTIVITY_RETRIES), 'Delete activity', () => {
     deletedActivityIds.delete(String(actId));
     if(gone && !state.activities.some(a=>a.id===actId)) store.addActivity(gone, {silent: true});
   });

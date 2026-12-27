@@ -70,7 +70,8 @@ function showToast(msg, type = 'error') {
 export { showToast };
 export const showSaveError = (msg) => showToast(msg, 'error');
 
-async function sbCall(fn, { retries = 1, label = 'Operation' } = {}) {
+// quiet: the caller retries further and raises the notice itself after its last try.
+async function sbCall(fn, { retries = 1, label = 'Operation', quiet = false } = {}) {
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       return await fn(attempt);
@@ -82,7 +83,7 @@ async function sbCall(fn, { retries = 1, label = 'Operation' } = {}) {
       }
       // A failed save stays on screen until dismissed; a failed load is a passing toast.
       if (label.startsWith('Load')) { showToast(`${label} failed: ${e.message}`, 'error'); reportError('load_failed', e, { op: label }); }
-      else notSaved(label, e);
+      else if (!quiet) notSaved(label, e);
       throw e;
     }
   }
@@ -834,21 +835,21 @@ export const sbGetActivities = () => sbCall(async () => {
   return selectAllPages(() => supabase.from('activities').select('*').not('deal_id', 'is', null).order('id'));
 }, { label: 'Load activities' });
 
-export const sbCreateActivity = (fields) => sbCall(async () => {
+export const sbCreateActivity = (fields, opts) => sbCall(async () => {
   const { error } = await supabase.from('activities').upsert(fields, { onConflict: 'id' });
   if (error) throw error;
-}, { label: 'Create activity', retries: 3 });
+}, { label: 'Create activity', retries: 3, ...opts });
 
-export const sbUpdateActivity = (id, fields) => sbCall(async () => {
+export const sbUpdateActivity = (id, fields, opts) => sbCall(async () => {
   requireRows(await supabase.from('activities').update(fields).eq('id', id).select('id'));
-}, { label: 'Update activity' });
+}, { label: 'Update activity', ...opts });
 
-export const sbDeleteActivity = (id) => sbCall(async (attempt) => {
+export const sbDeleteActivity = (id, opts) => sbCall(async (attempt) => {
   const { data, error } = await supabase.from('activities').delete().eq('id', id).select('id');
   if (error) throw error;
   // On a retry, nothing to delete means the first try did it and its answer was lost.
   if (!data.length && !attempt) throw new NotSavedError();
-}, { label: 'Delete activity' });
+}, { label: 'Delete activity', ...opts });
 
 // Interactions (loaded per-deal, not at startup)
 export const sbGetInteractions = (dealId) => sbCall(async () => {
