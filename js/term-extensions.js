@@ -27,7 +27,7 @@ export async function loadTermExtensions() {
     const rows = [];
     for (let off = 0; ; off += PAGE) {
       const { data, error } = await supabase.from('client_term_extensions')
-        .select('*').order('created_at').range(off, off + PAGE - 1);
+        .select('*').order('created_at').order('id').range(off, off + PAGE - 1);
       if (error) throw new Error(error.message);
       rows.push(...data);
       if (data.length < PAGE) break;

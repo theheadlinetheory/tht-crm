@@ -1065,14 +1065,8 @@ export const sbUpdateRerunItem = (id, fields) => sbCall(async () => {
 
 export const sbGetDueNurtureItems = () => sbCall(async () => {
   const today = new Date().toISOString().split('T')[0];
-  const { data, error } = await supabase
-    .from('rerun_queue')
-    .select('*')
-    .eq('status', 'active')
-    .eq('bucket', 'not_now')
-    .lte('follow_up_date', today);
-  if (error) throw error;
-  return data;
+  return selectAllPages(() => supabase.from('rerun_queue').select('*')
+    .eq('status', 'active').eq('bucket', 'not_now').lte('follow_up_date', today).order('id'));
 }, { label: 'Load due nurture items' });
 
 // ─── Lead Tracker ───

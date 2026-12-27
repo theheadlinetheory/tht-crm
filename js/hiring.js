@@ -99,7 +99,7 @@ async function loadCandidates() {
     let all = [];
     for (let off = 0; ; off += PAGE) {
       const { data, error } = await supabase.from('hiring_candidates').select('*')
-        .order('applied_at', { ascending: false, nullsFirst: false }).range(off, off + PAGE - 1);
+        .order('applied_at', { ascending: false, nullsFirst: false }).order('id').range(off, off + PAGE - 1);
       if (error) throw error;
       all = all.concat(data);
       if (data.length < PAGE) break;

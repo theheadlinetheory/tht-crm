@@ -38,7 +38,7 @@ async function load() {
     const [calls, time, profiles] = await Promise.all([
       selectAllPages(() => supabase.from('acq_cold_calls').select('call_id,campaign_name,company,phone10,agent_email,called_at,call_date,duration_sec,outcome,disposition')
         .gte('call_date', since).order('call_id', { ascending: true })),
-      selectAllPages(() => supabase.from('sdr_time_daily').select('*').eq('kind', 'acquisition').gte('day', since).order('day', { ascending: true })),
+      selectAllPages(() => supabase.from('sdr_time_daily').select('*').eq('kind', 'acquisition').gte('day', since).order('day', { ascending: true }).order('agent_id')),
       supabase.from('profiles').select('email,name'),
     ]);
     // Days are Eastern everywhere (call_date is the rep's local date); worked out once here, not per render.

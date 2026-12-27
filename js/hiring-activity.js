@@ -20,7 +20,7 @@ export async function loadActivities(candidateId) {
   let all = [];
   for (let off = 0; ; off += PAGE) {
     const { data, error } = await supabase.from(TABLE).select('*').eq('candidate_id', candidateId)
-      .order('created_at', { ascending: true }).range(off, off + PAGE - 1);
+      .order('created_at', { ascending: true }).order('id').range(off, off + PAGE - 1);
     if (error) { showToast('Could not load the timeline: ' + error.message); return; }
     all = all.concat(data);
     if (data.length < PAGE) break;

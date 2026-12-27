@@ -50,7 +50,7 @@ async function load(fromDay) {
       selectAllPages(() => supabase.from('cold_calls').select('call_id,agent_email,called_at,duration_sec,outcome')
         .gte('called_at', sinceUtc).order('call_id')),
       // Time put in, from JustCall's own dialer record (sdr-time-sync); both kinds — this view is admin-only.
-      selectAllPages(() => supabase.from('sdr_time_daily').select('*').gte('day', fromDay).order('day')),
+      selectAllPages(() => supabase.from('sdr_time_daily').select('*').gte('day', fromDay).order('day').order('agent_id').order('kind')),
       // Acquisition dials: only for the estimate and timeline of time put in — never counted as dials here.
       selectAllPages(() => supabase.from('acq_cold_calls').select('call_id,agent_email,called_at,duration_sec')
         .gte('called_at', sinceUtc).order('call_id')),

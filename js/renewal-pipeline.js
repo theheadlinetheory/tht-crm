@@ -102,7 +102,7 @@ export async function loadRenewalDates() {
   try {
     const rows = [];
     for (let off = 0; ; off += 1000) { // PostgREST caps a response at 1000 rows
-      const { data, error } = await supabase.from('renewal_stage_dates').select('*').range(off, off + 999);
+      const { data, error } = await supabase.from('renewal_stage_dates').select('*').order('deal_id').range(off, off + 999);
       if (error) throw new Error(error.message);
       rows.push(...data);
       if (data.length < 1000) break;
