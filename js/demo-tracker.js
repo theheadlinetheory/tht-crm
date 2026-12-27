@@ -1,12 +1,12 @@
 // ═══════════════════════════════════════════════════════════
 // DEMO TRACKER — SDR commission tracking for acquisition calls
 // ═══════════════════════════════════════════════════════════
-import { state, pendingWrites, pendingDealFields } from './app.js?v=20261228035945';
-import { sbCreateDemoEntry, sbUpdateDemoEntry, sbDeleteDemoEntry, sbUpdateDeal, camelToSnake, normalizeRow, showToast } from './api.js?v=20261228035945';
-import { render, refreshModal } from './render.js?v=20261228035945';
-import { isAdmin, isEmployee } from './auth.js?v=20261228035945';
-import { markDemo } from './disco-outcome.js?v=20261228035945';
-import { esc, str, svgIcon } from './utils.js?v=20261228035945';
+import { state, pendingWrites, pendingDealFields } from './app.js?v=20261228041140';
+import { sbCreateDemoEntry, sbUpdateDemoEntry, sbDeleteDemoEntry, sbUpdateDeal, camelToSnake, normalizeRow, showToast } from './api.js?v=20261228041140';
+import { render, refreshModal } from './render.js?v=20261228041140';
+import { isAdmin, isEmployee } from './auth.js?v=20261228041140';
+import { markDemo } from './disco-outcome.js?v=20261228041140';
+import { esc, str, svgIcon } from './utils.js?v=20261228041140';
 
 // Comp change agreed with Ioannis on the Dec 8 2026 call: a qualified show
 // pays $200 flat and the close bonus ends. Demos held before that keep the old
