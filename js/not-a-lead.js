@@ -26,12 +26,12 @@
 // Dragging a client lead onto the board's Lost / Delete zone opens this same
 // menu with Lost preselected (deal-modal.js doLostDrop). Only before any call: a lead that had a
 // discovery call or a demo is told to use Archive, which asks how that ended.
-import { state } from './app.js?v=20261228041359';
-import { esc, jsArg } from './utils.js?v=20261228041359';
-import { sbCreateInteraction, showToast } from './api.js?v=20261228041359';
-import { isAdmin, isEmployee, currentUser } from './auth.js?v=20261228041359';
-import { deleteDeal } from './deals.js?v=20261228041359';
-import { REMOVAL_PREFIX, writeRemovalNote, leadStage } from './removal-reason.js?v=20261228041359';
+import { state } from './app.js?v=20261228120000';
+import { esc, jsArg } from './utils.js?v=20261228120000';
+import { sbCreateInteraction, showToast } from './api.js?v=20261228120000';
+import { isAdmin, isEmployee, currentUser } from './auth.js?v=20261228120000';
+import { deleteDeal } from './deals.js?v=20261228120000';
+import { REMOVAL_PREFIX, writeRemovalNote, leadStage } from './removal-reason.js?v=20261228120000';
 
 const REASONS = [
   { label: 'Not actually interested',        hint: 'the AI tagged a no / an auto-reply / a question as positive' },
