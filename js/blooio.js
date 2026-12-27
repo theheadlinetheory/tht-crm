@@ -108,13 +108,18 @@ export async function sendBlooioText(phone, message, claim){
   if(!res.ok){
     const errText = await res.text().catch(() => '');
     console.error('[Blooio] Send failed:', res.status, errText);
-    let errMsg = '';
+    let errMsg = '', code = '';
     try {
       const parsed = JSON.parse(errText);
+      code = parsed.code || '';
       errMsg = parsed.message || parsed.error || parsed.detail || '';
       if(parsed.error && parsed.message && parsed.error !== parsed.message) errMsg = parsed.error + ': ' + parsed.message;
     } catch(_){}
     if(res.status === 429 || /limit|quota|rate/i.test(errMsg)) errMsg = 'Daily new contact limit reached — try again tomorrow or upgrade Blooio plan';
+    // An earlier attempt that did not finish cleanly: only a person says send again.
+    if(code === 'send_unsure' && claim && !claim.retryUnsure && confirm(errMsg + '\n\nSend it again?')){
+      return sendBlooioText(phone, message, { ...claim, retryUnsure: true });
+    }
     throw new Error(errMsg || 'Send failed (HTTP ' + res.status + '): ' + (errText||'').slice(0, 200));
   }
   // A claimed send also says whether the text went out now or had already gone (nothing sent this time).

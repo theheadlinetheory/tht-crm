@@ -54,7 +54,11 @@ export async function openEmailBox(ids, stage, onConfirm = null) {
 }
 
 async function sendOne(c, cfg, subject, body) {
-  const { data, error } = await supabase.functions.invoke(cfg.fn, { body: { candidateId: c.id, subject, body } });
+  const send = (extra) => supabase.functions.invoke(cfg.fn, { body: { candidateId: c.id, subject, body, ...extra } });
+  let { data, error } = await send();
+  // An earlier attempt that did not finish cleanly: only a person says send again.
+  const answer = error?.context ? await error.context.clone().json().catch(() => null) : data;
+  if (answer?.code === 'send_unsure' && confirm(`${c.name || c.email}: ${answer.error}\n\nSend it again?`)) ({ data, error } = await send({ retryUnsure: true }));
   if (error || data?.error) { showToast(`${cfg.label} NOT sent to ${c.name || c.email}: ${error?.message || data.error}`); return false; }
   c[cfg.column] = data.sentAt;
   if (data.alreadySent) return false;
