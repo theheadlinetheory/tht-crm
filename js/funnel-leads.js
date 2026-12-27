@@ -9,16 +9,16 @@
 // the events of the period for leads from any cohort. Temporary by intent —
 // the tables stay small while the window is a week.
 
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261226224505';
-import { esc, escAttr, jsArg } from './utils.js?v=20261226224505';
-import { state } from './app.js?v=20261226224505';
-import { openDeal } from './deal-modal.js?v=20261226224505';
-import { openArchivedDeal } from './archive.js?v=20261226224505';
-import { markDisco, markDemo, DISCO_OUTCOMES, DEMO_OUTCOMES, DEMO_RESCHEDULING } from './disco-outcome.js?v=20261226224505';
-import { writeRemovalNote, showAcquisitionRemovalPicker, DESK_DQ_REASONS, deskDqNote, lostNote, SAID_NO_REASONS, saidNoNote } from './removal-reason.js?v=20261226224505';
-import { deleteDeal } from './deals.js?v=20261226224505';
-import { showClientEndPicker } from './client-end.js?v=20261226224505';
-import { authedFetch } from './edge-auth.js?v=20261226224505'; // session token, not the anon key (A2#2, S1, 2026-11-13)
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261227205331';
+import { esc, escAttr, jsArg } from './utils.js?v=20261227205331';
+import { state } from './app.js?v=20261227205331';
+import { openDeal } from './deal-modal.js?v=20261227205331';
+import { openArchivedDeal } from './archive.js?v=20261227205331';
+import { markDisco, markDemo, DISCO_OUTCOMES, DEMO_OUTCOMES, DEMO_RESCHEDULING } from './disco-outcome.js?v=20261227205331';
+import { writeRemovalNote, showAcquisitionRemovalPicker, DESK_DQ_REASONS, deskDqNote, lostNote, SAID_NO_REASONS, saidNoNote } from './removal-reason.js?v=20261227205331';
+import { deleteDeal } from './deals.js?v=20261227205331';
+import { showClientEndPicker } from './client-end.js?v=20261227205331';
+import { authedFetch } from './edge-auth.js?v=20261227205331'; // session token, not the anon key (A2#2, S1, 2026-11-13)
 
 // ── Record the outcome from the list (Lars, 2026-09-10) ──
 // A flagged row gets the same options the reps use live, and writes through the
@@ -128,7 +128,7 @@ window.funnelSetOutcome = async (level, dealId, value, rowId, asOf) => {
       const onBoard = state.deals.some(d => String(d.id) === String(dealId));
       if (onBoard) {
         // Still on the board: the normal archive flow, which asks the reason and archives.
-        showAcquisitionRemovalPicker([dealId], { onPick: (label) => { deleteDeal(dealId, label); remember(level, dealId, label); markRecorded(rowId, label); syncLedger(2000); } });
+        showAcquisitionRemovalPicker([dealId], { onPick: (label) => { deleteDeal(dealId, label).catch(() => {}); remember(level, dealId, label); markRecorded(rowId, label); syncLedger(2000); } });
         return;
       }
       let note = value;
@@ -141,7 +141,7 @@ window.funnelSetOutcome = async (level, dealId, value, rowId, asOf) => {
       else {
         if (value === 'Other…') { const r = prompt('Reason:'); if (!r || !r.trim()) return; note = 'Other: ' + r.trim(); }
         if (await writeRemovalNote(dealId, note, opts) === false) return; // the note did not save: no green, no memory
-        if (state.deals.some(d => String(d.id) === String(dealId))) deleteDeal(dealId, note); // still on the board: archive it, as level 02 does
+        if (state.deals.some(d => String(d.id) === String(dealId))) deleteDeal(dealId, note).catch(() => {}); // still on the board: archive it, as level 02 does (deleteDeal reports a failure itself)
       }
       remember(level, dealId, dated(note)); markRecorded(rowId, dated(note)); syncLedger(2000);
     } else if (level === '03') {

@@ -11,11 +11,11 @@
 // What this does NOT do, by decision: pause campaigns, detach inboxes (Tim and
 // Lars finish those), touch Stripe (the retainer cron already skips inactive
 // clients), or delete Smartlead tags (they cannot be deleted).
-import { state, pendingWrites } from './app.js?v=20261226224505';
-import { esc, str, getToday } from './utils.js?v=20261226224505';
-import { supabase, showToast, sbArchiveDeal, sbDeleteDeal, sbUpdateClient, invokeEdgeFunction } from './api.js?v=20261226224505';
-import { SUPABASE_ANON_KEY } from './config.js?v=20261226224505';
-import { render } from './render.js?v=20261226224505';
+import { state, pendingWrites } from './app.js?v=20261227205331';
+import { esc, str, getToday } from './utils.js?v=20261227205331';
+import { supabase, showToast, archiveDealsNow, sbUpdateClient, invokeEdgeFunction } from './api.js?v=20261227205331';
+import { SUPABASE_ANON_KEY } from './config.js?v=20261227205331';
+import { render } from './render.js?v=20261227205331';
 
 const FULFILLMENT_FN = 'https://zrmobsgcfcloufajemxj.supabase.co/functions/v1/crm-client-offboard-record';
 
@@ -181,15 +181,14 @@ async function runSteps(startIdx) {
     // orphaned, and individually restorable. lead_tracker is never touched.
     if (startIdx <= 3 && !_o.leadsDone) {
       setTask('leads', 'run');
-      for (const lead of _o.captured.leadsOnBoard) {
-        const deal = (state.deals || []).find(d => str(d.id) === str(lead.id));
-        await sbArchiveDeal(lead.id, JSON.stringify({
-          ...(deal || lead), archiveStatus: 'Client Offboarded', pipeline: 'Client', clientName: str(c.name),
-        }));
-        await sbDeleteDeal(lead.id);
-      }
-      state.deals = (state.deals || []).filter(
-        d => !_o.captured.leadsOnBoard.some(l => str(l.id) === str(d.id)));
+      // One server call for all of them (archive_deals): each lead's full copy is taken there, filed under
+      // this client (its column), and a lead that is already archived just says so — which is what makes
+      // Retry safe after a partial failure.
+      const leadIds = _o.captured.leadsOnBoard.map(l => str(l.id));
+      const done = await archiveDealsNow(leadIds, 'Client Offboarded');
+      const gone = [...done.archivedIds, ...done.otherwise.map(o => o.id)]; // already archived another way also counts
+      state.deals = (state.deals || []).filter(d => !gone.includes(str(d.id)));
+      if (!done.ok) throw new Error(`${done.failed.length} of ${leadIds.length} lead${leadIds.length === 1 ? '' : 's'} could not be archived: ${done.failed[0].message}`);
       _o.leadsDone = true;
       setTask('leads', 'done');
     }
