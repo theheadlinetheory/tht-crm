@@ -7,6 +7,7 @@ import { render } from './render.js?v=20261226224505';
 import { getVisiblePipelinesWithArchive } from './search.js?v=20261226224505';
 import { esc, svgIcon } from './utils.js?v=20261226224505';
 import { resolveRoutingOwner } from './routing-rules.js?v=20261226224505';
+import { mergeSetting } from './settings-merge.js?v=20261226224505';
 
 export let currentUser = null;
 
@@ -204,25 +205,20 @@ export async function loadCampaignAssignments(){
     if(data && data.value) state.campaignAssignments = JSON.parse(data.value);
   } catch(e){ console.warn('Failed to load campaign assignments:', e); }
 }
-// Re-read the current blob and change ONLY this campaign's key. Writing back the whole of
-// state.campaignAssignments overwrote anyone else's assignment made since this tab loaded —
-// and the live listener that kept it fresh was being torn down by api.js (Tim, 2026-11-12).
-// userName empty = remove the assignment. Errors are shown, not swallowed.
+// Change ONLY this campaign's key, on the server, in one step (crm_settings_merge locks the row there). The
+// old re-read-then-write still wrote the whole blob back, so two people assigning different campaigns within
+// the same second lost one of them. userName empty = remove the assignment. The answer is the whole current
+// value, colleagues' changes included. A failed save is shown, and the screen goes back to what is stored.
 async function persistAssignment(campaignName, userName){
   try {
-    const { data, error: readErr } = await supabase.from('crm_settings').select('value').eq('key','campaign_assignments').maybeSingle();
-    if(readErr) throw readErr;
-    const current = data && data.value ? JSON.parse(data.value) : {};
-    if(!userName) delete current[campaignName];
-    else current[campaignName] = userName;
-    const { error } = await supabase.from('crm_settings').upsert(
-      { key:'campaign_assignments', value: JSON.stringify(current), updated_at: new Date().toISOString() },
-      { onConflict: 'key' });
-    if(error) throw error;
-    state.campaignAssignments = current;
+    const current = await mergeSetting(supabase, 'campaign_assignments',
+      userName ? { [campaignName]: userName } : {}, userName ? [] : [campaignName]);
+    if(current) state.campaignAssignments = current;
   } catch(e){
     console.warn('Failed to save campaign assignment:', e);
     import('./api.js?v=20261226224505').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
+    await loadCampaignAssignments(); // undo the optimistic change on screen
+    render();
   }
 }
 export async function saveCampaignAssignment(campaignName, userName){

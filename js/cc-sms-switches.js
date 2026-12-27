@@ -8,6 +8,7 @@
 import { supabase } from './supabase-client.js?v=20261226224505';
 import { esc } from './utils.js?v=20261226224505';
 import { isAdmin } from './auth.js?v=20261226224505';
+import { mergeSetting } from './settings-merge.js?v=20261226224505';
 
 const KEY = 'cc_sms_texts';
 let cfg = null;      // last value read from / written to the database
@@ -29,14 +30,13 @@ async function load() {
 }
 
 async function save(patch) {
-  // Re-read first so two admins flipping different switches never undo each other.
-  const { data, error: readErr } = await supabase.from('crm_settings').select('value').eq('key', KEY).maybeSingle();
-  if (readErr) return notify(readErr.message);
-  const next = { ...(data?.value ? JSON.parse(data.value) : {}), ...patch };
-  const { error } = await supabase.from('crm_settings').upsert(
-    { key: KEY, value: JSON.stringify(next), updated_at: new Date().toISOString() }, { onConflict: 'key' });
-  if (error) return notify(error.message);
-  cfg = { ...cfg, ...next };
+  // Only the switch that was flipped is sent; the server changes that key under a row lock and answers with
+  // the whole current value, so two admins flipping different switches at the same moment both keep theirs
+  // (re-reading first still wrote the whole object back and could lose one).
+  let next;
+  try { next = await mergeSetting(supabase, KEY, patch); }
+  catch (e) { notify(e.message || String(e)); return load(); } // show what is really stored again
+  if (next) cfg = { ...cfg, ...next };
   redraw();
 }
 
