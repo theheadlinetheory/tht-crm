@@ -241,6 +241,31 @@ export async function sendOnce(invoke, body, { confirm, clientName, sentAt }) {
   return invoke({ ...body, resend: true });
 }
 
+/** What the server said about a forward_to_client call. `x` is the answer, or the error invokeEdgeFunction threw
+ *  (its .body carries the server's JSON). The server claims the send before emailing, so:
+ *    sent          the email went out now
+ *    already_sent  it went out earlier (another tab, a retry, the automatic pass-off): nothing was sent again
+ *    in_progress   someone else is sending it this second
+ *    cooldown      a resend was asked within 30 minutes of the last send
+ *    admin_only    an SDR asked for a resend
+ *    failed        anything else: not sent
+ *  `message` is the server's own sentence, ready to show. */
+export function forwardVerdict(x) {
+  if (!x) return { kind: 'failed', sentAt: null, message: 'No response from the server' };
+  const body = (x instanceof Error || x.body) ? (x.body || {}) : x;
+  const code = s(body.code);
+  const message = s(body.error) || s(x.message) || 'The server refused the forward';
+  const sentAt = s(body.sentAt) || null;
+  if (!(x instanceof Error) && body.ok !== false && !body.error) {
+    return { kind: 'sent', sentAt, message: '', warning: s(body.warning) };
+  }
+  if (code === 'already_sent' || body.alreadySent === true) return { kind: 'already_sent', sentAt, message };
+  if (code === 'send_in_progress' || body.inProgress === true) return { kind: 'in_progress', sentAt, message };
+  if (code === 'resend_cooldown') return { kind: 'cooldown', sentAt, message };
+  if (code === 'resend_admin_only') return { kind: 'admin_only', sentAt, message };
+  return { kind: 'failed', sentAt: null, message };
+}
+
 /** Calendly's start_time as the date + time on the client's clock (their Calendly is in their zone),
  *  not the caller's browser clock. Falls back to the browser clock without a zone. */
 export function zonedDateTime(iso, ianaTz) {

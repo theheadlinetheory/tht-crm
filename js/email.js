@@ -7,6 +7,7 @@ import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api
 import { esc, str, svgIcon, stripHtml, applyTemplate, jsArg } from './utils.js?v=20261226224505';
 import { DEFAULT_DELIVERY_TEMPLATE } from './settings.js?v=20261226224505';
 import { findClientForDeal, lookupClientInfo, getClientThreadId } from './client-info.js?v=20261226224505';
+import { forwardVerdict } from './passoff-core.js?v=20261226224505';
 import { CRM_BASE_URL, GEOCODIO_KEY } from './config.js?v=20261226224505';
 
 function formatEmailBody(html){
@@ -39,9 +40,20 @@ export async function forwardDealToClient(dealId){
   if(!deal) return;
   const client=findClientForDeal(deal) || state.clients.find(c=>c.name===deal.stage);
   if(!client){alert('No client matched for this campaign. Add campaign keywords in Settings \u2192 Clients.');return;}
-  if(deal.forwardedAt && str(deal.forwardedAt).trim()!=='' && !confirm('Already forwarded. Send again?')) return;
+  // A second send is the server's decision now (it refuses SDRs and anything within 30 minutes of the last
+  // send), and it wants to be told this is deliberate, with a reason it keeps next to the send.
+  _forwardResend=null;
+  if(deal.forwardedAt && str(deal.forwardedAt).trim()!==''){
+    if(!confirm('Already forwarded. Send again?')) return;
+    const reason=prompt('Why does it need sending again? (kept with the send)','');
+    if(reason===null) return;
+    _forwardResend={dealId:deal.id,reason:str(reason).trim()};
+  }
   showForwardPreview(deal, client);
 }
+
+// The deliberate resend the user just confirmed for one deal, read by confirmForward.
+let _forwardResend=null;
 
 function showForwardPreview(deal, client){
   const overlay=document.createElement('div');
@@ -145,17 +157,23 @@ export async function confirmForward(dealId){
   try{
     const deal=state.deals.find(d=>d.id===dealId);
     const client=deal ? (findClientForDeal(deal) || state.clients.find(c=>c.name===deal.stage)) : null;
-    const resp=await invokeEdgeFunction('send-email',{action:'forward_to_client', dealId:dealId, clientId: client ? client.id : ''});
-    // send-email can answer a refusal as {ok:false} with no error text (Tim, 2026-11-12).
-    if(!resp || resp.error || resp.ok===false){
-      const errMsg=resp?(resp.error||'send-email refused the forward'):'No response from server \u2014 check Apps Script deployment';
-      alert('Forward failed: '+errMsg);
-      if(btn){btn.innerHTML=svgIcon('mail',14)+' Retry';btn.disabled=false;}
+    const body={action:'forward_to_client', dealId:dealId, clientId: client ? client.id : ''};
+    if(_forwardResend && _forwardResend.dealId===dealId){ body.resend=true; body.resendReason=_forwardResend.reason; }
+    // The server claims the send before it emails, so a refusal is an answer, not a crash (passoff-core.js).
+    let v;
+    try{ v=forwardVerdict(await invokeEdgeFunction('send-email',body)); }
+    catch(e){ v=forwardVerdict(e); }
+    if(v.kind==='sent' || v.kind==='already_sent'){
+      _forwardResend=null;
+      if(deal) deal.forwardedAt=v.sentAt||deal.forwardedAt||new Date().toISOString();
+      document.getElementById('fwd-preview-overlay')?.remove();
+      refreshModal();
+      if(v.kind==='already_sent') alert(v.message);
+      else if(v.warning) showToast(v.warning,'error');
       return;
     }
-    if(deal) deal.forwardedAt=new Date().toISOString();
-    document.getElementById('fwd-preview-overlay')?.remove();
-    refreshModal();
+    alert('Forward failed: '+v.message);
+    if(btn){btn.innerHTML=svgIcon('mail',14)+' Retry';btn.disabled=false;}
   }catch(e){
     alert('Forward failed: '+e.message);
     if(btn){btn.innerHTML=svgIcon('mail',14)+' Retry';btn.disabled=false;}
@@ -380,9 +398,13 @@ export async function executePassOff(dealId, clientName){
   try{
     if(!deal.forwardedAt || str(deal.forwardedAt).trim()===''){
       if(btn) btn.textContent='Forwarding...';
-      const resp=await invokeEdgeFunction('send-email',{action:'forward_to_client',dealId:dealId,clientId:client.id||''});
-      if(!resp||resp.error||resp.ok===false) throw new Error('Forward failed: '+(resp?.error||(resp?'send-email refused the forward':'No response')));
-      deal.forwardedAt=new Date().toISOString();
+      // "Already sent" (another tab, or the automatic pass-off, got there first) is not a failure: the lead is
+      // with the client, so carry on with the rest of the pass-off. Anything else stops here.
+      let v;
+      try{ v=forwardVerdict(await invokeEdgeFunction('send-email',{action:'forward_to_client',dealId:dealId,clientId:client.id||''})); }
+      catch(fwdErr){ v=forwardVerdict(fwdErr); }
+      if(v.kind!=='sent' && v.kind!=='already_sent') throw new Error('Forward failed: '+v.message);
+      deal.forwardedAt=v.sentAt||new Date().toISOString();
     }
 
     const ghlConfigured=client.ghlConfigured||(str(client.ghlLocationId).trim()&&str(client.ghlApiKey).trim());

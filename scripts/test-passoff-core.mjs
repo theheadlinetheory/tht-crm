@@ -5,7 +5,7 @@ import {
   createInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft,
   mayHaveFinished, recoveredDrafts, isAlreadySent, sendOnce, zonedDateTime, BUSY_LABELS,
   leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS,
-  appointmentPhrase, bookingPhrases, fillAppointmentTime,
+  appointmentPhrase, bookingPhrases, fillAppointmentTime, forwardVerdict,
 } from '../js/passoff-core.js';
 // utils.js hangs its click handlers on window; passoff-core.js above is already loaded without one.
 globalThis.window = globalThis;
@@ -310,4 +310,30 @@ console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);
   assert.equal(asked, false);
   assert.equal(calls, 1);
   console.log('  ok  in-progress send → no "send again?" prompt, no second call');
+}
+
+// forward_to_client answers (hardening D.1, 2026-12-27): the server claims the lead email before sending it, and
+// the browser only has to read the verdict. invokeEdgeFunction throws on a non-2xx with the JSON on err.body.
+{
+  const thrown = (status, body) => Object.assign(new Error(body.error || 'failed'), { status, body });
+  assert.deepEqual(forwardVerdict({ ok: true, sentTo: 'x@y.z', threadId: 't', sentAt: '2026-12-27T10:00:00Z' }),
+    { kind: 'sent', sentAt: '2026-12-27T10:00:00Z', message: '', warning: '' });
+  assert.equal(forwardVerdict({ ok: true, sentTo: 'x@y.z', warning: 'Sent, but recording it failed' }).warning, 'Sent, but recording it failed');
+  const dup = forwardVerdict(thrown(409, { ok: false, code: 'already_sent', alreadySent: true, sentAt: '2026-12-27T09:00:00Z', error: 'This lead already went to Acme (12/27/26, 4:00 AM ET). It was not sent again.' }));
+  assert.equal(dup.kind, 'already_sent');
+  assert.equal(dup.sentAt, '2026-12-27T09:00:00Z');
+  assert.match(dup.message, /already went to Acme/);
+  assert.equal(forwardVerdict(thrown(409, { ok: false, code: 'send_in_progress', inProgress: true, error: 'being sent right now' })).kind, 'in_progress');
+  assert.equal(forwardVerdict(thrown(429, { ok: false, code: 'resend_cooldown', error: 'under 30 minutes ago' })).kind, 'cooldown');
+  assert.equal(forwardVerdict(thrown(403, { ok: false, code: 'resend_admin_only', error: "SDRs can't send it again" })).kind, 'admin_only');
+  // the old server's shapes still read correctly: a plain success, an {ok:false} with no text, a thrown 500, nothing at all
+  assert.equal(forwardVerdict({ ok: true, sentTo: 'x@y.z', threadId: 't' }).kind, 'sent');
+  assert.equal(forwardVerdict({ ok: false }).kind, 'failed');
+  assert.equal(forwardVerdict({ error: 'No notify email for client: Acme' }).message, 'No notify email for client: Acme');
+  const boom = forwardVerdict(thrown(500, { error: 'Gmail send failed (500)' }));
+  assert.equal(boom.kind, 'failed');
+  assert.equal(boom.message, 'Gmail send failed (500)');
+  assert.equal(forwardVerdict(new TypeError('Failed to fetch')).kind, 'failed');
+  assert.equal(forwardVerdict(null).kind, 'failed');
+  console.log('  ok  forward verdicts: sent / already sent / in progress / cooldown / admin only / failed, old and new server shapes');
 }
