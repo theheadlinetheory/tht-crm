@@ -6,6 +6,7 @@ import { supabase } from './supabase-client.js?v=20261226224505';
 import { callEdgeFunction } from './edge-auth.js?v=20261226224505';
 import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261226224505';
 import { selectAllPages } from './paging.js?v=20261226224505';
+import { snapshotHasLead, completeSnapshot } from './archive-core.js?v=20261226224505';
 import { dealsVersion } from './state.js?v=20261226224505';
 import { ghlSetUp } from './ghl-config.js?v=20261226224505';
 export { supabase };
@@ -1191,7 +1192,17 @@ export const sbGetWonAcquisitionCards = () => sbCall(async () => {
 
 export const sbArchiveDeal = (id, originalData) => sbCall(async () => {
   let status = 'Deleted/Lost';
-  try { const parsed = JSON.parse(originalData); status = parsed.archiveStatus || 'Deleted/Lost'; } catch(e) {}
+  let parsed = null;
+  try { parsed = JSON.parse(originalData); status = (parsed && parsed.archiveStatus) || 'Deleted/Lost'; } catch(e) {}
+  // Never store a snapshot with no lead in it. Bulk archive did (it read each card after dropping it from
+  // memory), and so did archiving a card this tab had not loaded; Restore on such a row deleted the real
+  // lead and had nothing to put back. Read the card from the database instead, and refuse when there is none.
+  if (!snapshotHasLead(parsed)) {
+    const { data: row, error: readErr } = await supabase.from('deals').select('*').eq('id', id).maybeSingle();
+    if (readErr) throw readErr;
+    if (!row) throw new Error('this lead could not be read, so it was not archived');
+    originalData = JSON.stringify(completeSnapshot(normalizeRow(row), parsed));
+  }
   const { error } = await supabase.from('archive').insert({ id, original_data: originalData, archive_status: status });
   if (error) throw error;
 }, { label: 'Archive deal' });
@@ -1207,6 +1218,9 @@ export const sbRestoreFromArchive = (id) => sbCall(async () => {
   try {
     dealData = typeof data.original_data === 'string' ? JSON.parse(data.original_data) : (data.original_data || {});
   } catch(e) { throw new Error('Failed to parse archived deal data'); }
+  // A snapshot with no lead in it must stop here: the steps below delete the deal row and re-insert the
+  // snapshot, so there would be nothing to put back.
+  if (!snapshotHasLead(dealData)) throw new Error('this archive entry holds no card data, so it was left as it is (nothing was deleted)');
 
   // Remove archive-specific and non-column fields before inserting
   const exclude = new Set(['archivedAt','archiveStatus','clientName','done','dealId','dayLabel','scheduledTime','completedAt','createdDate']);

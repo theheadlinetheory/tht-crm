@@ -204,6 +204,9 @@ export async function bulkArchive(){
 
 async function executeBulkArchive(reason){
   const ids=[...state.bulkSelected];
+  // Keep each card BEFORE it leaves state.deals: the loop below used to look it up afterwards, found
+  // nothing, and archived {"archiveStatus": reason} — a snapshot with no lead in it.
+  const cards=new Map(ids.map(id=>[id, state.deals.find(x=>String(x.id)===String(id))]));
   for(const id of ids){
     deletedDealIds.add(String(id));
     store.removeDeal(id, {silent: true});
@@ -213,7 +216,7 @@ async function executeBulkArchive(reason){
   store.set({bulkSelected: new Set(), bulkMode: false});
   pendingWrites.value++;
   try{
-    for(const id of ids){ const d=state.deals.find(x=>x.id===id); await sbArchiveDeal(id, JSON.stringify({...d, archiveStatus:reason})); await sbDeleteDeal(id); requestTrackerRemoval(invokeEdgeFunction, id, reason); }
+    for(const id of ids){ const d=cards.get(id); await sbArchiveDeal(id, JSON.stringify({...d, archiveStatus:reason})); await sbDeleteDeal(id); requestTrackerRemoval(invokeEdgeFunction, id, reason); }
   }finally{ pendingWrites.value--; }
 }
 window.doBulkArchiveWithReason = (reason) => executeBulkArchive(reason);
