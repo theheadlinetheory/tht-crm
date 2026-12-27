@@ -61,6 +61,7 @@ import { allMeetingsThisWeek } from './meetings-scorecard.js?v=20261227205331';
 import { isEmailMeeting, resolveClientName } from './dashboard.js?v=20261227205331';
 import { renderDollarsPerDial } from './cc-dollars-per-dial.js?v=20261227205331';
 import { renderMyPay, resetMyPay } from './my-pay.js?v=20261227205331';
+import { clearPayPlansError } from './pay-plans.js?v=20261227205331';
 import { renderAcquisitionTab, ensureAcqData, reloadAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261227205331';
 import { leadCardId, matchLeadCards } from './lead-card.js?v=20261227205331';
 import { linkMeetings } from './cc-meetings.js?v=20261227205331';
@@ -1727,6 +1728,7 @@ registerActions({
     if (el.dataset.tab === 'tracker') cc.passed = null;
     if (el.dataset.tab === 'feedback') cc.feedback = null;
     if (el.dataset.tab === 'mypay') resetMyPay();
+    if (el.dataset.tab === 'mypay' || el.dataset.tab === 'manager') clearPayPlansError();
     render();
   },
   ccBoardPeriod(el) { if (boardPeriods(today()).some(p => p.key === el.dataset.val)) board.period = el.dataset.val; render(); },

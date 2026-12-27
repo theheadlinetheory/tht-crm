@@ -8,6 +8,7 @@ import { getVisiblePipelinesWithArchive } from './search.js?v=20261227205331';
 import { esc, svgIcon } from './utils.js?v=20261227205331';
 import { resolveRoutingOwner } from './routing-rules.js?v=20261227205331';
 import { mergeSetting } from './settings-merge.js?v=20261227205331';
+import { resetPayPlans } from './pay-plans.js?v=20261227205331';
 
 export let currentUser = null;
 
@@ -139,6 +140,7 @@ export function setupAuthListener(onLogin){
     } else {
       _bootedUid = null;
       currentUser = null;
+      resetPayPlans();
       const app = document.getElementById('app');
       if(app){ app.style.display='none'; }
       const login = document.getElementById('login-screen');
@@ -311,6 +313,8 @@ export function resetAppState(){
   state.showSop = false;
   state.viewMode = 'board';
   location.hash = '';
+  resetPayPlans(); // also forgets the My Pay rows
+  localStorage.removeItem('tht_settings');
 }
 
 export function showTransitionScreen(msg){
