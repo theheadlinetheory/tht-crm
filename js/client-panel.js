@@ -27,7 +27,7 @@
 
 import { state } from './app.js?v=20261227205331';
 import { esc, escAttr, safeUrl, str, getToday, isValidDate, svgIcon, availabilitySummary } from './utils.js?v=20261227205331';
-import { isAdmin, isEmployee } from './auth.js?v=20261227205331';
+import { isAdmin, isStaff } from './auth.js?v=20261227205331';
 import { lookupClientInfo } from './client-info.js?v=20261227205331';
 import { sbUpdateClient, sbGetWonAcquisitionCards } from './api.js?v=20261227205331';
 import { registerActions } from './delegate.js?v=20261227205331';
@@ -404,7 +404,7 @@ export function openClientInfoPanel(clientName, mode = 'client_leads') {
   h += editableBlock('location', cl) + `<div id="cp-loc-hint" style="margin:-12px 0 16px"></div>`;
   h += editableBlock('warmCallNotesText', cl, { tone: { wrap: 'padding:12px;background:#f0fdf4;border-radius:8px;border:1px solid #bbf7d0', label: '#166534' } });
   h += editableBlock('managedProperties', cl, { tone: { wrap: 'padding:12px;background:#f0fdfa;border-radius:8px;border:1px solid #99f6e4', label: '#0f766e' } });
-  if (isAdmin() || isEmployee()) h += editableBlock('otherContacts', cl);
+  if (isStaff()) h += editableBlock('otherContacts', cl);
   h += renderCallSheetLink(cl);
 
   h += questionsBlock + calendlyHtml;

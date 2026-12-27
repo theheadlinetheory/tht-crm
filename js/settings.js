@@ -9,7 +9,7 @@ import { apiPost, apiGet, sbBatchUpdateClients, sbUpdateClient, sbSaveSettings, 
 import { renderRoutingRules } from './routing-rules.js?v=20261227205331';
 import { renderCcSmsSwitches } from './cc-sms-switches.js?v=20261227205331';
 import { esc, jsArg, str, svgIcon } from './utils.js?v=20261227205331';
-import { isAdmin, isEmployee, currentUser, loadAllUsers, updateUserRole, updateUserName, updateUserTagColor, updateUserPhoto, deleteUser, getOwnerColor as authGetOwnerColor, TAG_PALETTE } from './auth.js?v=20261227205331';
+import { isAdmin, isStaff, currentUser, loadAllUsers, updateUserRole, updateUserName, updateUserTagColor, updateUserPhoto, deleteUser, getOwnerColor as authGetOwnerColor, TAG_PALETTE } from './auth.js?v=20261227205331';
 import { lookupClientInfo } from './client-info.js?v=20261227205331';
 import { findPolygonForClient, invalidateServiceAreaCache } from './maps.js?v=20261227205331';
 import { renderDocumentsSection, initDocumentHandlers } from './documents.js?v=20261227205331';
@@ -34,9 +34,9 @@ export function getDefaultSettings(){
 }
 
 export function openSettings(defaultTab){
-  if(!isAdmin() && !isEmployee()) return;
+  if(!isStaff()) return;
   if(defaultTab) setSettingsTab(defaultTab);
-  else if(isEmployee() && !isAdmin()) setSettingsTab('pipeline');
+  else if(isStaff() && !isAdmin()) setSettingsTab('pipeline');
   const draft = getDefaultSettings();
   if(state.savedSettings){
     for(const k of Object.keys(draft)){
@@ -278,12 +278,12 @@ export function renderSettingsPanel(){
     <button class="modal-close" onclick="closeSettings()">\u00D7</button>
   </div>
   <div class="settings-tab-bar">
-    ${isAdmin()||isEmployee()?`<button class="settings-tab ${settingsTab==='pipeline'?'active':''}" onclick="settingsTab='pipeline';refreshSettingsBody()">Pipeline Config</button>
+    ${isStaff()?`<button class="settings-tab ${settingsTab==='pipeline'?'active':''}" onclick="settingsTab='pipeline';refreshSettingsBody()">Pipeline Config</button>
     <button class="settings-tab ${settingsTab==='clients'?'active':''}" onclick="settingsTab='clients';refreshSettingsBody()">Clients</button>`:''}
     ${isAdmin()?`<button class="settings-tab ${settingsTab==='users'?'active':''}" onclick="settingsTab='users';refreshSettingsBody()">Users</button>`:''}
-    ${isAdmin()||isEmployee()?`<button class="settings-tab ${settingsTab==='campaigns'?'active':''}" onclick="settingsTab='campaigns';refreshSettingsBody()">Campaigns</button>
+    ${isStaff()?`<button class="settings-tab ${settingsTab==='campaigns'?'active':''}" onclick="settingsTab='campaigns';refreshSettingsBody()">Campaigns</button>
     <button class="settings-tab ${settingsTab==='dialer'?'active':''}" onclick="settingsTab='dialer';refreshSettingsBody()">Dialer</button>`:''}
-    ${isAdmin()||isEmployee()?`<button class="settings-tab ${settingsTab==='ai'?'active':''}" onclick="settingsTab='ai';refreshSettingsBody()">AI</button>`:''}
+    ${isStaff()?`<button class="settings-tab ${settingsTab==='ai'?'active':''}" onclick="settingsTab='ai';refreshSettingsBody()">AI</button>`:''}
     <button class="settings-tab ${settingsTab==='templates'?'active':''}" onclick="settingsTab='templates';refreshSettingsBody()">Templates</button>
   </div>
   <div class="settings-body">`;

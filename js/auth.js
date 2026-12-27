@@ -12,9 +12,12 @@ import { mergeSetting } from './settings-merge.js?v=20261227205331';
 export let currentUser = null;
 
 export function isAdmin(){ return currentUser && currentUser.role === 'admin'; }
-// An SDR (cold caller) works like an employee on the cards they can reach, but their whole CRM is the
-// Cold Calling tab — search.js gives them no other tab.
-export function isEmployee(){ return currentUser && (currentUser.role === 'employee' || currentUser.role === 'sdr'); }
+export function isEmployee(){ return currentUser && currentUser.role === 'employee'; }
+// Everyone on the team: admin, employee or SDR. An SDR (cold caller) works like an employee on the cards they
+// can reach, but their whole CRM is the Cold Calling tab — search.js gives them no other tab.
+export function isStaff(){ return isAdmin() || isEmployee() || isSdr(); }
+// Admin or employee, not an SDR.
+export function isStaffNonSdr(){ return isAdmin() || isEmployee(); }
 export function isSdr(){ return currentUser && currentUser.role === 'sdr'; }
 // A company Google Workspace login. An approved personal-Gmail SDR has the same CRM access, but the features that
 // act on the caller's OWN Workspace account (their inbox's email history, their Google Tasks) can't reach a

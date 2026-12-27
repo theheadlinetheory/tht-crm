@@ -27,7 +27,7 @@ import { JUSTCALL_DISPOSITIONS, applyDisposition, isCallTouchpoint } from './cal
 import { HELD, NO_SHOW, OUTCOME_PREFIX, DEMO_OUTCOME_PREFIX, markDisco, markDemo, outcomeSelect, demoOutcomeSelect } from './disco-outcome.js?v=20261227205331';
 import { thirdCallSlotToMark, thirdCallOutcomeSelect, markThirdCall } from './third-call.js?v=20261227205331';
 import { renderDealInvoiceButton } from './deal-invoice.js?v=20261227205331';
-import { isAdmin, isEmployee, isSdr, loadAssignableUsers, currentUser, hasCompanyGoogle } from './auth.js?v=20261227205331';
+import { isAdmin, isStaff, isStaffNonSdr, isSdr, loadAssignableUsers, currentUser, hasCompanyGoogle } from './auth.js?v=20261227205331';
 import { createDeal, moveDeal, deleteDeal as deleteDealFn, purgeDeal } from './deals.js?v=20261227205331';
 import { showAcquisitionRemovalPicker } from './removal-reason.js?v=20261227205331';
 import { renderNotALeadButton, isClientLead, openNotALead } from './not-a-lead.js?v=20261227205331';
@@ -714,7 +714,7 @@ export function doLostDrop(){
     return;
   }
   // A client lead (staff) asks why too: the Not a real lead menu, Lost preselected (Ioannis, 2026-11-18).
-  if(deal && isClientLead(deal) && (isAdmin() || isEmployee())){
+  if(deal && isClientLead(deal) && isStaff()){
     openNotALead(id, {preselectLost: true});
     return;
   }
@@ -1606,14 +1606,14 @@ export function renderDealModal(deal){
           </div>
           `;
   p.pipelineStage=h;
-  h=`${(deal.pipeline==='Acquisition'||deal.pipeline==='Nurture')&&(isAdmin()||isEmployee())?`<div class="form-group">
+  h=`${(deal.pipeline==='Acquisition'||deal.pipeline==='Nurture')&&isStaff()?`<div class="form-group">
             <label>Owner</label>
             <select id="deal-owner" onchange="changeDealOwner(this.value)">
               <option value="" ${!deal.ownerOverride?'selected':''}>Campaign Default${(()=>{const o=state.campaignAssignments[deal.campaignName];return o?' ('+o+')':'';})()}</option>
               ${state.assignableUsers.map(u=>`<option value="${esc(u.name)}" ${deal.ownerOverride===u.name?'selected':''}>${esc(u.name)}</option>`).join('')}
             </select>
           </div>`:''}
-          ${(deal.pipeline==='Acquisition'||deal.pipeline==='Nurture')&&(isAdmin()||isEmployee())&&!isSdr()?(()=>{
+          ${(deal.pipeline==='Acquisition'||deal.pipeline==='Nurture')&&isStaffNonSdr()?(()=>{
             const src=deal.leadSource||'smartlead';
             const opts=src==='unknown'?[['unknown','? Not set — pick one'],...CHANNEL_SOURCE_OPTIONS]:[...CHANNEL_SOURCE_OPTIONS];
             if(!opts.some(o=>o[0]===src)) opts.push([src,src]);
@@ -1731,7 +1731,7 @@ export function renderDealModal(deal){
   h+=`</div>`;
 
   // SmartLead Email Thread — on-demand viewer (admin + employee only)
-  if((isAdmin()||isEmployee()) && str(deal.slLeadId).trim() && str(deal.slCampaignId).trim()){
+  if(isStaff() && str(deal.slLeadId).trim() && str(deal.slCampaignId).trim()){
     const _tc = getThreadCache();
     if(_tc[deal.id]){
       h+=renderSmartleadThread(deal.id, _tc[deal.id]);
@@ -1744,7 +1744,7 @@ export function renderDealModal(deal){
 
   // Gmail history — the conversation after it left SmartLead and moved into a
   // staff inbox. Read live, never stored. Admin + employee only.
-  if(isAdmin()||isEmployee()){
+  if(isStaff()){
     h+=renderGmailSection(deal);
   }
   // Call recordings (Voice Memos of Aidan's own phone calls) — acquisition cards, staff only.
@@ -2015,7 +2015,7 @@ export function renderDealModal(deal){
   }
 
   // ACQUISITION — Push to Demo Tracker (admin only)
-  if(deal.pipeline==='Acquisition' && (isAdmin()||isEmployee())){
+  if(deal.pipeline==='Acquisition' && isStaff()){
     const demoPushed = deal.pushedToDemoTracker;
     h+=`<div style="margin:0 0 8px 0">
       <button id="push-demo-btn" class="btn ${demoPushed?'btn-ghost':'btn-primary'}" style="width:100%;justify-content:center;gap:6px;font-size:13px;display:flex"
@@ -2213,7 +2213,7 @@ export function renderDealModal(deal){
   h+=`
     <div class="modal-footer">
       <div style="display:flex;gap:8px;align-items:center">
-        ${(isAdmin()||isEmployee())&&!deal._archived?`<button class="btn btn-danger" onclick="showArchiveReasonPicker('${deal.id}')">Archive</button>`:''}
+        ${isStaff()&&!deal._archived?`<button class="btn btn-danger" onclick="showArchiveReasonPicker('${deal.id}')">Archive</button>`:''}
         <button class="btn" style="background:#eff6ff;color:#2563eb;border:1px solid #bfdbfe;font-size:12px" onclick="markDealUnread('${deal.id}')" title="Mark as unread so the blue highlight comes back">${svgIcon('mail',12,'#2563eb')} Mark Unread</button>
       </div>
       <div style="display:flex;gap:8px">

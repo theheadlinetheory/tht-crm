@@ -15,7 +15,7 @@
 
 import { esc, escAttr, jsArg, str } from './utils.js?v=20261227205331';
 import { invokeEdgeFunction, showToast } from './api.js?v=20261227205331';
-import { isAdmin, isEmployee, isSdr } from './auth.js?v=20261227205331';
+import { isAdmin, isStaffNonSdr } from './auth.js?v=20261227205331';
 
 const POLL_MS = 4000;
 const _cache = {};   // dealId → { row, suggest, docName, source, recordingUrl, fathomUrl, top, thread, busy }
@@ -23,7 +23,7 @@ const _timers = {};
 
 export function demoHandoffVisible(deal) {
   if (!deal || deal.pipeline !== 'Acquisition') return false;
-  if (!(isAdmin() || isEmployee()) || isSdr()) return false;
+  if (!isStaffNonSdr()) return false;
   return deal.stage === 'Demo Scheduled' || !!_cache[deal.id]?.row?.top_message;
 }
 

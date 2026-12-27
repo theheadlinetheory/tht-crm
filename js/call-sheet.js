@@ -15,7 +15,7 @@
 
 import { state } from './app.js?v=20261227205331';
 import { esc, str, svgIcon } from './utils.js?v=20261227205331';
-import { isAdmin, isEmployee } from './auth.js?v=20261227205331';
+import { isAdmin, isStaff } from './auth.js?v=20261227205331';
 import { sbUpdateClient, showToast } from './api.js?v=20261227205331';
 import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261227205331';
 import { findClientForDeal } from './client-info.js?v=20261227205331';
@@ -178,7 +178,7 @@ export function callSheetOnboardingUpdates(val, c, servicesText) {
 // Staff only, like the Properties button beside it. Inline onclick for the same
 // reason: the deal modal stops click propagation.
 export function renderCallSheetLink(clientOrDeal) {
-  if (!(isAdmin() || isEmployee())) return '';
+  if (!isStaff()) return '';
   const c = clientOrDeal && 'pipeline' in clientOrDeal ? findClientForDeal(clientOrDeal) : clientOrDeal;
   const url = c && str(c.call_sheet_url);
   return url ? `<div class="form-group form-span2" style="margin-top:0">${linkButton(url, `${c.name} — Call sheet`)}</div>` : '';

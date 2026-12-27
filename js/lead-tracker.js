@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════
 import { state, store, pendingWrites } from './app.js?v=20261227205331';
 import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20261227205331';
-import { isAdmin, isEmployee } from './auth.js?v=20261227205331';
+import { isAdmin, isStaff } from './auth.js?v=20261227205331';
 import { esc, jsArg, svgIcon, str } from './utils.js?v=20261227205331';
 import { render } from './render.js?v=20261227205331';
 import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20261227205331';
@@ -44,7 +44,7 @@ const BULK_EDIT_COLUMNS = [
 
 function getVisibleColumns() {
   if (isAdmin()) return COLUMNS;
-  return COLUMNS.filter(c => !c.adminOnly && (!c.staffOnly || isEmployee()));
+  return COLUMNS.filter(c => !c.adminOnly && (!c.staffOnly || isStaff()));
 }
 
 // Dates are stored as 'M/D/YY'; show them in full so "7/26" can't be read as a
@@ -374,7 +374,7 @@ export function renderLeadTracker() {
     <span style="font-size:12px;color:var(--text-muted)">${entries.length} PPM meetings booked</span>
     ${isAdmin() ? `<button class="btn btn-primary" style="font-size:11px;padding:4px 12px" onclick="openInvoiceModal()">Generate Invoice</button>` : ''}
     ${isAdmin() ? `<button class="btn btn-primary" style="font-size:11px;padding:4px 12px;background:#7c3aed" onclick="openPayoutReport()">Payout Report</button>` : ''}
-    ${isAdmin()||isEmployee() ? `<button class="btn btn-ghost" style="font-size:11px;padding:4px 10px" onclick="trackerAddRow()">+ Add Row</button>` : ''}
+    ${isStaff() ? `<button class="btn btn-ghost" style="font-size:11px;padding:4px 10px" onclick="trackerAddRow()">+ Add Row</button>` : ''}
     ${isAdmin() ? `<button id="tracker-reconcile-btn" class="btn btn-ghost" style="font-size:11px;padding:4px 10px" onclick="reconcileSheet()">Reconcile Sheet</button>` : ''}
   </div>`;
 

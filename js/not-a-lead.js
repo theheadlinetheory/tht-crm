@@ -29,7 +29,7 @@
 import { state } from './app.js?v=20261227205331';
 import { esc, jsArg } from './utils.js?v=20261227205331';
 import { sbCreateInteraction, showToast } from './api.js?v=20261227205331';
-import { isAdmin, isEmployee, currentUser } from './auth.js?v=20261227205331';
+import { isAdmin, isStaff, currentUser } from './auth.js?v=20261227205331';
 import { deleteDeal } from './deals.js?v=20261227205331';
 import { REMOVAL_PREFIX, writeRemovalNote, leadStage } from './removal-reason.js?v=20261227205331';
 
@@ -66,7 +66,7 @@ export function isAcqLead(deal) {
 }
 
 export function renderNotALeadButton(deal) {
-  if (!(isClientLead(deal) || isAcqLead(deal)) || !(isAdmin() || isEmployee())) return '';
+  if (!(isClientLead(deal) || isAcqLead(deal)) || !isStaff()) return '';
   if (isClientLead(deal) && wasDelivered(deal)) return '';
   return `<div style="margin-top:12px;padding-top:10px;border-top:1px solid #e9d5ff">
     <button onclick="event.stopPropagation();openNotALead(${jsArg(deal.id)})" title="Take this lead off the board and stop Smartlead counting it as a positive reply"

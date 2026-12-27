@@ -5,7 +5,7 @@
 import { state, COLD_CALL_SUBTABS, savedScrollLeft, setSavedScrollLeft } from './app.js?v=20261227205331';
 import { ACQUISITION_STAGES, NURTURE_STAGES, ACTIVITY_ICONS, DEAL_VERTICALS, detectCountry } from './config.js?v=20261227205331';
 import { esc, escAttr, svgIcon, getToday, fmtDate, fmtTime12, str, stripHtml, jsArg } from './utils.js?v=20261227205331';
-import { isAdmin, isEmployee, isSdr, currentUser, renderUserMenu, getOwnerForDeal, getOwnerNameForDeal, loadAssignableUsers } from './auth.js?v=20261227205331';
+import { isAdmin, isStaff, isStaffNonSdr, isEmployee, currentUser, renderUserMenu, getOwnerForDeal, getOwnerNameForDeal, loadAssignableUsers } from './auth.js?v=20261227205331';
 import { initialSync as syncFromSheet } from './api.js?v=20261227205331';
 import { getStages, getPipelineDeals, getVisiblePipelinesWithArchive, globalSearch, clearSearch, getActivityBadge } from './search.js?v=20261227205331';
 import { openDeal, openNewDeal, showDeleteZone, hideDeleteZone, doLostDrop, doWonDrop, renderDealModal, renderNewDealModal, renderAddClientModal, toggleBadgeDropdown } from './deal-modal.js?v=20261227205331';
@@ -295,7 +295,7 @@ function renderInternal(){
       </div>
     </div>
     <div class="topbar-right">
-      ${isAdmin()||isEmployee()?`<div class="search-wrapper">
+      ${isStaff()?`<div class="search-wrapper">
         <input type="text" class="search-input" id="search-input" placeholder="Search all deals..." value="${esc(state.searchQuery)}"
           oninput="globalSearch(this.value)" onfocus="if(this.value.length>=1)globalSearch(this.value)">
         ${state.searchQuery?'<span class="search-clear" onclick="clearSearch()">×</span>':''}
@@ -316,12 +316,12 @@ function renderInternal(){
         </div>`:''}
       </div>`:''/* end search wrapper */}
       <span class="topbar-stat">${state.loadFailed?'⚠️ Offline (test data)':state.synced?'✓ Connected':'Connecting...'}${state.synced?' · ':' '}${totalDeals} deal${totalDeals!==1?'s':''}${state.syncing?' ↻':''}</span>
-      ${isAdmin()||isEmployee()?`<button class="btn btn-ghost" onclick="syncFromSheet()" style="display:inline-flex;align-items:center;gap:4px"><span${state.syncing?' style="animation:spin .7s linear infinite;display:inline-flex"':''}>${svgIcon('refresh-cw',12)}</span> Sync</button>`:''}
-      ${isAdmin()||isEmployee()?`<button class="btn btn-ghost" onclick="toggleViewMode()" title="Toggle board/list view" style="display:inline-flex;align-items:center;gap:4px">${state.viewMode==='board'?svgIcon('list',12)+' List':svgIcon('grid',12)+' Board'}</button>`:''}
-      ${(isAdmin()||isEmployee())&&!isSdr()?`<button class="btn ${state.bulkMode?'btn-primary':'btn-ghost'}" onclick="toggleBulkMode()" title="Bulk select" style="display:inline-flex;align-items:center;gap:4px">${state.bulkMode?svgIcon('check-square',12)+' Bulk Mode':svgIcon('square',12)+' Bulk'}</button>`:''}
+      ${isStaff()?`<button class="btn btn-ghost" onclick="syncFromSheet()" style="display:inline-flex;align-items:center;gap:4px"><span${state.syncing?' style="animation:spin .7s linear infinite;display:inline-flex"':''}>${svgIcon('refresh-cw',12)}</span> Sync</button>`:''}
+      ${isStaff()?`<button class="btn btn-ghost" onclick="toggleViewMode()" title="Toggle board/list view" style="display:inline-flex;align-items:center;gap:4px">${state.viewMode==='board'?svgIcon('list',12)+' List':svgIcon('grid',12)+' Board'}</button>`:''}
+      ${isStaffNonSdr()?`<button class="btn ${state.bulkMode?'btn-primary':'btn-ghost'}" onclick="toggleBulkMode()" title="Bulk select" style="display:inline-flex;align-items:center;gap:4px">${state.bulkMode?svgIcon('check-square',12)+' Bulk Mode':svgIcon('square',12)+' Bulk'}</button>`:''}
       <button class="btn btn-primary" onclick="openNewDeal()">+ Deal</button>
-      ${(isEmployee()||isAdmin())&&!isSdr()?`<button class="btn ${state.showEmployeeArchive?'btn-primary':'btn-ghost'}" data-action="toggleEmployeeArchive" title="View archived leads">${svgIcon('archive',12)} Archive</button>`:''}
-      ${(isAdmin()||isEmployee())&&!isSdr()?`<button class="btn btn-ghost" onclick="openSettings(${isEmployee()&&!isAdmin()?"'templates'":""})" title="Settings" style="display:inline-flex;align-items:center;gap:4px;padding:6px 10px">${svgIcon('settings',12)}</button>`:''}
+      ${isStaffNonSdr()?`<button class="btn ${state.showEmployeeArchive?'btn-primary':'btn-ghost'}" data-action="toggleEmployeeArchive" title="View archived leads">${svgIcon('archive',12)} Archive</button>`:''}
+      ${isStaffNonSdr()?`<button class="btn btn-ghost" onclick="openSettings(${isEmployee()&&!isAdmin()?"'templates'":""})" title="Settings" style="display:inline-flex;align-items:center;gap:4px;padding:6px 10px">${svgIcon('settings',12)}</button>`:''}
       ${renderUserMenu()}
     </div>
   </div>
@@ -364,7 +364,7 @@ function renderInternal(){
       <div style="display:flex;gap:4px;align-items:center">
         <button onclick="switchAcqSubTab('pipeline')" style="${subCs};background:${subTab==='pipeline'?'var(--purple)':'#f3f4f6'};color:${subTab==='pipeline'?'#fff':'var(--text-muted)'}">Pipeline</button>
         <button onclick="switchAcqSubTab('nurture')" style="${subCs};background:${subTab==='nurture'?'var(--purple)':'#f3f4f6'};color:${subTab==='nurture'?'#fff':'var(--text-muted)'}">Nurture</button>
-        ${(isAdmin()||isEmployee())?`<button onclick="switchAcqSubTab('demo_tracker')" style="${subCs};background:${subTab==='demo_tracker'?'var(--purple)':'#f3f4f6'};color:${subTab==='demo_tracker'?'#fff':'var(--text-muted)'}">Demo Tracker</button>`:''}
+        ${isStaff()?`<button onclick="switchAcqSubTab('demo_tracker')" style="${subCs};background:${subTab==='demo_tracker'?'var(--purple)':'#f3f4f6'};color:${subTab==='demo_tracker'?'#fff':'var(--text-muted)'}">Demo Tracker</button>`:''}
         ${isAdmin()?`<button onclick="switchAcqSubTab('journey')" style="${subCs};background:${subTab==='journey'?'var(--purple)':'#f3f4f6'};color:${subTab==='journey'?'#fff':'var(--text-muted)'}">Client Journey</button>`:''}
       </div>
       ${subTab==='pipeline'?`<div style="display:flex;gap:6px;align-items:center">
@@ -419,7 +419,7 @@ function renderInternal(){
   }
 
   // ─── Acquisition Owner Filter Dropdown ───
-  if(state.pipeline==='acquisition' && (isAdmin()||isEmployee()) && state.acquisitionSubTab !== 'nurture'){
+  if(state.pipeline==='acquisition' && isStaff() && state.acquisitionSubTab !== 'nurture'){
     const campaignOwners = [...new Set(Object.values(state.campaignAssignments))].filter(Boolean);
     const userOwners = state.assignableUsers.map(u => u.name).filter(Boolean);
     const owners = [...new Set([...campaignOwners, ...userOwners])].sort();
@@ -477,14 +477,14 @@ function renderInternal(){
       <div style="display:flex;gap:4px">
         <button onclick="switchClientLeadsTab('pipeline')" style="${subCs};background:${clSubTab==='pipeline'?'var(--purple)':'#f3f4f6'};color:${clSubTab==='pipeline'?'#fff':'var(--text-muted)'}">Pipeline</button>
         ${isAdmin()?`<button onclick="switchClientLeadsTab('checkins')" style="${subCs};background:${clSubTab==='checkins'?'var(--purple)':'#f3f4f6'};color:${clSubTab==='checkins'?'#fff':'var(--text-muted)'}">Check-ins</button>`:''}
-        ${isAdmin()||isEmployee()?`<button onclick="switchClientLeadsTab('lead_tracker')" style="${subCs};background:${clSubTab==='lead_tracker'?'var(--purple)':'#f3f4f6'};color:${clSubTab==='lead_tracker'?'#fff':'var(--text-muted)'}">Lead Tracker</button>`:''}
+        ${isStaff()?`<button onclick="switchClientLeadsTab('lead_tracker')" style="${subCs};background:${clSubTab==='lead_tracker'?'var(--purple)':'#f3f4f6'};color:${clSubTab==='lead_tracker'?'#fff':'var(--text-muted)'}">Lead Tracker</button>`:''}
         ${isAdmin()?`<button onclick="switchClientLeadsTab('weekly_updates')" style="${subCs};background:${clSubTab==='weekly_updates'?'var(--purple)':'#f3f4f6'};color:${clSubTab==='weekly_updates'?'#fff':'var(--text-muted)'}">Weekly Updates</button>`:''}
-        ${isAdmin()||isEmployee()?`<button onclick="switchClientLeadsTab('analysis')" style="${subCs};background:${clSubTab==='analysis'?'var(--purple)':'#f3f4f6'};color:${clSubTab==='analysis'?'#fff':'var(--text-muted)'}">Analysis</button>`:''}
+        ${isStaff()?`<button onclick="switchClientLeadsTab('analysis')" style="${subCs};background:${clSubTab==='analysis'?'var(--purple)':'#f3f4f6'};color:${clSubTab==='analysis'?'#fff':'var(--text-muted)'}">Analysis</button>`:''}
       </div>
     </div>`;
 
     // Analysis — why clients missed their weekly KPI (lazy: pulls live Smartlead stats)
-    if(clSubTab === 'analysis' && (isAdmin()||isEmployee())){
+    if(clSubTab === 'analysis' && isStaff()){
       if(window._analysisModule){
         // Fail INSIDE the tab. render() is one big try/catch, so a throw here
         // used to abort before `app.innerHTML = html` and simply leave the
@@ -560,7 +560,7 @@ function renderInternal(){
     }
 
 
-    if(clSubTab === 'lead_tracker' && (isAdmin()||isEmployee())){
+    if(clSubTab === 'lead_tracker' && isStaff()){
       // The weekly KPI strip that sat here was removed 2026-11-15 (it repeats the
       // Dashboard's). Without it the sheet takes the default --tracker-top.
       html+=`<div>`;
@@ -568,7 +568,7 @@ function renderInternal(){
       html+=`<div style="display:flex;gap:0;border-bottom:1px solid var(--border);padding:0 12px">
         <button class="topbar-tab ${state.trackerView==='entries'?'active':''}" onclick="switchTrackerView('entries')">PPM Meetings</button>
         <button class="topbar-tab ${state.trackerView==='trends'?'active':''}" onclick="switchTrackerView('trends')">Trends</button>
-        ${isAdmin()||isEmployee()?`<button class="topbar-tab ${state.trackerView==='passoffs'?'active':''}" onclick="switchTrackerView('passoffs')">Retainer Leads</button>`:''}
+        ${isStaff()?`<button class="topbar-tab ${state.trackerView==='passoffs'?'active':''}" onclick="switchTrackerView('passoffs')">Retainer Leads</button>`:''}
         <button class="topbar-tab ${state.trackerView==='passedoff'?'active':''}" onclick="switchTrackerView('passedoff')">Passed off</button>
       </div>`;
 
@@ -656,7 +656,7 @@ function renderInternal(){
   }
 
   // ─── Employee/Admin Archive View ───
-  if((isEmployee()||isAdmin()) && state.showEmployeeArchive){
+  if(isStaff() && state.showEmployeeArchive){
     // If archive not loaded yet (edge case), trigger background load (silent to avoid recursive render)
     if(!state.archiveLoaded){ loadArchive(true); }
     // Filter archive by current pipeline tab
@@ -793,7 +793,7 @@ function renderInternal(){
           <div class="col-title">${esc(stage.label)}${(()=>{if(state.pipeline!=='client_leads') return '';const ci=lookupClientInfo(stage.label);return ci&&ci.timeZone?` <span style="font-size:10px;font-weight:600;color:#94a3b8;background:#f1f5f9;padding:1px 6px;border-radius:8px;letter-spacing:.3px;vertical-align:middle">${esc(ci.timeZone)}</span>`:''})()}</div>
           <div class="col-meta">${sd.length} lead${sd.length!==1?'s':''}${state.pipeline==='cold_calling'?coldCallColumnMeta(stage.id):''}${(()=>{if(state.pipeline!=='client_leads') return '';const _cl=state.clients.find(c=>c.name===stage.label);if(!_cl) return '';const contactFull=[str(_cl.contactFirstName).trim(),str(_cl.contactLastName).trim()].filter(Boolean).join(' ');const st=str(_cl.clientStanding).toLowerCase()||'neutral';const standingMap={happy:{color:'#22c55e',bg:'#f0fdf4',label:'Happy',rule:'Pass all tiers'},neutral:{color:'#eab308',bg:'#fefce8',label:'Neutral',rule:'A & B freely, limit C\'s'},unhappy:{color:'#ef4444',bg:'#fef2f2',label:'Unhappy',rule:'A & B only, hold C\'s'}};const s=standingMap[st];const _cph=str(_cl.clientPhone).trim();return (contactFull?` · <span style="font-size:10px;color:#64748b">${esc(contactFull)}</span>`:'')+(_cph?` <a href="tel:${esc(_cph.replace(/[^+0-9]/g,''))}" onclick="event.stopPropagation()" style="font-size:9px;color:#1d4ed8;background:#dbeafe;padding:1px 6px;border-radius:8px;text-decoration:none;font-weight:600;vertical-align:middle">${esc(_cph)}</a>`:'')+(s?` <span title="${s.rule}" style="font-size:9px;font-weight:700;color:${s.color};background:${s.bg};padding:1px 6px;border-radius:8px;letter-spacing:.3px;vertical-align:middle;cursor:help;border:1px solid ${s.color}33">${s.label}</span>`:'');})()}</div>
         </div>
-        ${(isAdmin()||isEmployee())&&state.pipeline==='client_leads'?`<div style="display:flex;gap:6px;align-items:center">
+        ${isStaff()&&state.pipeline==='client_leads'?`<div style="display:flex;gap:6px;align-items:center">
           ${(()=>{const cl=state.clients.find(c=>c.name===stage.label);return cl&&cl.calendlyUrl?'<button title="Open Calendly for '+esc(stage.label)+'" style="background:none;border:none;color:#818cf8;font-size:14px;cursor:pointer" onclick="event.stopPropagation();openCalendlyEmbed(null,atob(\''+btoa(unescape(encodeURIComponent(cl.calendlyUrl||'')))+'\'),atob(\''+btoa(unescape(encodeURIComponent(stage.label)))+'\'))">'+svgIcon('calendar',14,'#818cf8')+'</button>':'';})()}
         </div>`:''}
       </div>

@@ -5,7 +5,7 @@ import { sbListFolders, sbCreateFolder, sbUpdateFolder, sbDeleteFolder,
          sbListDocuments, sbCreateDocument, sbDeleteDocument,
          sbUploadFile, sbDeleteFile, sbGetSignedUrl, showToast } from './api.js?v=20261227205331';
 import { esc, escAttr, jsArg, str, uid, svgIcon } from './utils.js?v=20261227205331';
-import { isAdmin, isEmployee, currentUser } from './auth.js?v=20261227205331';
+import { isAdmin, isStaff, currentUser } from './auth.js?v=20261227205331';
 
 // Per-client UI state: which folder tab is selected
 const _selectedFolder = {}; // { clientId: folderId|'all'|'unfiled' }
@@ -63,7 +63,7 @@ export function renderDocumentsSection(client) {
   const folders = _foldersCache[clientId] || [];
   const sel = _selectedFolder[clientId] || 'all';
   const docs = getFilteredDocs(clientId);
-  const canUpload = isAdmin() || isEmployee();
+  const canUpload = isStaff();
   const canDelete = isAdmin();
   const canManageFolders = isAdmin();
 

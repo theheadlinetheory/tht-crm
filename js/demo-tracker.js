@@ -4,7 +4,7 @@
 import { state, pendingWrites, pendingDealFields } from './app.js?v=20261227205331';
 import { sbCreateDemoEntry, sbUpdateDemoEntry, sbDeleteDemoEntry, sbUpdateDeal, camelToSnake, normalizeRow, showToast } from './api.js?v=20261227205331';
 import { render, refreshModal } from './render.js?v=20261227205331';
-import { isAdmin, isEmployee } from './auth.js?v=20261227205331';
+import { isAdmin, isStaff } from './auth.js?v=20261227205331';
 import { markDemo } from './disco-outcome.js?v=20261227205331';
 import { esc, str, svgIcon } from './utils.js?v=20261227205331';
 
@@ -110,7 +110,7 @@ function getFilteredEntries() {
 }
 
 export function renderDemoTracker() {
-  if (!isAdmin() && !isEmployee()) return '<div style="padding:40px;text-align:center;color:var(--text-muted)">Access restricted.</div>';
+  if (!isStaff()) return '<div style="padding:40px;text-align:center;color:var(--text-muted)">Access restricted.</div>';
 
   const entries = getFilteredEntries();
   const visibleCols = isAdmin() ? COLUMNS : COLUMNS.filter(c => c.key !== 'payout' && c.key !== 'paidStatus' && c.key !== 'datePaid');

@@ -13,7 +13,7 @@ import { showToast, sbUpdateDeal, camelToSnake } from './api.js?v=20261227205331
 import { registerActions } from './delegate.js?v=20261227205331';
 import { modalHeader } from './html-helpers.js?v=20261227205331';
 import { esc, str, applyTemplate, svgIcon, fmtDate, jsArg } from './utils.js?v=20261227205331';
-import { isAdmin, isEmployee } from './auth.js?v=20261227205331';
+import { isAdmin, isStaff } from './auth.js?v=20261227205331';
 import { sendBlooioText, formatDisplay } from './blooio.js?v=20261227205331';
 import { findClientForDeal } from './client-info.js?v=20261227205331';
 import { refreshModal } from './render.js?v=20261227205331';
@@ -53,7 +53,7 @@ function hasBooking(deal) {
  * Every condition must hold — a hidden button beats a broken click.
  */
 export function canTextClient(deal, client) {
-  if (!isAdmin() && !isEmployee()) return false;
+  if (!isStaff()) return false;
   if (!deal || !client) return false;
   if (str(deal.pipeline) !== 'Client') return false;
   if (!smsEnabled(client)) return false;

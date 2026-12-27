@@ -51,7 +51,7 @@ import { render } from './render.js?v=20261227205331';
 import { captureMedia, restoreMedia } from './render-preserve.js?v=20261227205331';
 import { supabase } from './supabase-client.js?v=20261227205331';
 import { esc, str, svgIcon, getToday, jsArg } from './utils.js?v=20261227205331';
-import { currentUser, isSdr, isAdmin, isEmployee, isFounder, loadAssignableUsers } from './auth.js?v=20261227205331';
+import { currentUser, isSdr, isAdmin, isStaffNonSdr, isFounder, loadAssignableUsers } from './auth.js?v=20261227205331';
 import { registerActions } from './delegate.js?v=20261227205331';
 import { coldCallsSectionHtml, fillColdCallsSection } from './client-cold-calls.js?v=20261227205331';
 import { visibleOnColdCallBoard, renderRepFilter } from './cold-call-owner.js?v=20261227205331';
@@ -1663,7 +1663,7 @@ async function bringBack(id) {
 //      push-lead-tracker drops it from the client's sheet if it was already sent there.
 // Managers and staff only: SDRs can read cold_calls but not write them (sdr RLS).
 function removeBookingButton(deal) {
-  if (!(isAdmin() || isEmployee()) || isSdr() || deal.pipeline !== 'Client') return '';
+  if (!isStaffNonSdr() || deal.pipeline !== 'Client') return '';
   return `<div style="margin-top:10px;padding-top:10px;border-top:1px solid #bae6fd">
     <button onclick="event.stopPropagation();ccRemoveBooking(${jsArg(deal.id)})" title="Archive this lead and stop its meeting counting toward the client's weekly cap and the tracker"
       style="padding:7px 14px;background:#fff;color:#b91c1c;border:1px solid #fca5a5;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;font-family:var(--font)">

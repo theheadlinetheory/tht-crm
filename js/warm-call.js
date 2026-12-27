@@ -10,7 +10,7 @@ import { render, refreshModal } from './render.js?v=20261227205331';
 import { invokeEdgeFunction } from './api.js?v=20261227205331';
 import { esc, escAttr, safeUrl, jsArg, str, svgIcon, getToday, isValidDate, fmtDate, fmtTime12, uid } from './utils.js?v=20261227205331';
 import { findClientForDeal, lookupClientInfo, getWarmCallQA } from './client-info.js?v=20261227205331';
-import { isAdmin, isEmployee } from './auth.js?v=20261227205331';
+import { isAdmin } from './auth.js?v=20261227205331';
 import { calendarClientNames } from './shared-calendar.js?v=20261227205331';
 
 export function openWarmCallSheet(dealId){

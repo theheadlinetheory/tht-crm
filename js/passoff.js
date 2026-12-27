@@ -6,7 +6,7 @@ import { state, pendingWrites } from './app.js?v=20261227205331';
 import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261227205331';
 import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261227205331';
 import { refreshModal } from './render.js?v=20261227205331';
-import { isAdmin, isEmployee } from './auth.js?v=20261227205331';
+import { isAdmin, isStaff } from './auth.js?v=20261227205331';
 import { renderCallPoints } from './call-points.js?v=20261227205331';
 import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261227205331'; // brief 7 B
 import { chooseCalls, callsBody, rememberCalls, renderCallsUsed } from './passoff-calls.js?v=20261227205331'; // several conversations, 2026-12-16
@@ -299,7 +299,7 @@ export function cardFieldEdited(dealId, key, prevVal, val) {
   if (!str(val).trim()) { cardEditFrom.set(k, was); return; }
   cardEditFrom.delete(k);
   // The pass-off first: its lead-info part is the one copy, and the Calendly notes follow it.
-  if (!textLocked(passoffInFlight, dealId) && (isAdmin() || isEmployee())) {
+  if (!textLocked(passoffInFlight, dealId) && isStaff()) {
     const box = document.getElementById('passoff-text');
     const text = onScreenText(box ? box.value : '', currentCopy(dealId, 'passoffInstructions'));
     const next = relabelInfoLine(text, label, was, val);
@@ -326,7 +326,7 @@ export function cardFieldEdited(dealId, key, prevVal, val) {
 // Nothing happens without a full booking, for At Your Convenience, or while Claude is writing.
 export function fillPassoffAppointment(dealId, bookedDeal) {
   if (dealId === undefined || dealId === null || textLocked(passoffInFlight, dealId)) return;
-  if (!isAdmin() && !isEmployee()) return; // the pass-off is not the client's to write
+  if (!isStaff()) return; // the pass-off is not the client's to write
   const open = isOpen(dealId) ? state.selectedDeal : null;
   const row = state.deals.find(d => String(d.id) === String(dealId));
   if ((open || row || {})._archived) return;
@@ -445,7 +445,7 @@ function fmtSentDate(isoStr) {
 }
 
 export function renderPassoffSection(deal, clientName) {
-  if (!isAdmin() && !isEmployee()) return '';
+  if (!isStaff()) return '';
   if (deal.pipeline !== 'Client') return '';
 
   const hasInstructions = str(deal.passoffInstructions).trim();

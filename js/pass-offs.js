@@ -1,6 +1,6 @@
 import { state, pendingWrites } from './app.js?v=20261227205331';
 import { sbUpdatePassOff, sbDeletePassOff, camelToSnake, normalizeRow, showToast } from './api.js?v=20261227205331';
-import { isAdmin, isEmployee } from './auth.js?v=20261227205331';
+import { isAdmin, isStaff } from './auth.js?v=20261227205331';
 import { esc, escAttr, str, jsArg } from './utils.js?v=20261227205331';
 import { leadCardId } from './lead-card.js?v=20261227205331';
 import { render } from './render.js?v=20261227205331';
@@ -114,7 +114,7 @@ export function renderPassOffs() {
   const clientColors = getClientColorMap();
   // Pass-offs are operational records, not pricing data — employees clean up
   // their own duplicates. Lead cost stays admin-only elsewhere.
-  const canDelete = isAdmin() || isEmployee();
+  const canDelete = isStaff();
 
   let html = `<div class="tracker-container">`;
 

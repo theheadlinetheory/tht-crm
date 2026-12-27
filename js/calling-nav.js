@@ -4,7 +4,7 @@
 // the nav is not re-rendered, as another tab may have a modal open. Admins: client + acquisition; Ioannis: acquisition.
 // ═══════════════════════════════════════════════════════════
 import { supabase } from './supabase-client.js?v=20261227205331';
-import { isAdmin, isEmployee, isSdr } from './auth.js?v=20261227205331';
+import { isAdmin, isStaffNonSdr } from './auth.js?v=20261227205331';
 import { selectAllPages } from './paging.js?v=20261227205331';
 import { renderCallingTab } from './calling-now.js?v=20261227205331';
 
@@ -13,7 +13,7 @@ const LOOKBACK_MS = 36 * 3600e3; // covers "today" in Eastern time from any time
 const nav = { clientCalls: [], acqCalls: [], names: new Map() };
 let _timer = null;
 
-const isManager = () => (isAdmin() || isEmployee()) && !isSdr();
+const isManager = () => isStaffNonSdr();
 
 export const callingTabHtml = () => (isManager() ? renderCallingTab({ ...nav, nowMs: Date.now(), admin: isAdmin() }) : '');
 

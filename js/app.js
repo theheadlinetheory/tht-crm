@@ -4,7 +4,7 @@
 import { REPLY_CHECK_INTERVAL, SYNC_INTERVAL } from './config.js?v=20261227205331';
 import { render } from './render.js?v=20261227205331';
 import { syncFromSheet, pollReplyStatus, initialSync, subscribeRealtime, flushRealtimeQueue, msSinceLastSync } from './api.js?v=20261227205331';
-import { isAdmin, isEmployee, loadCampaignAssignments, listenCampaignAssignments, setupAuthListener } from './auth.js?v=20261227205331';
+import { isAdmin, isStaff, loadCampaignAssignments, listenCampaignAssignments, setupAuthListener } from './auth.js?v=20261227205331';
 import { initJustCallDialer } from './dialer.js?v=20261227205331';
 import './email.js?v=20261227205331';
 import './blooio.js?v=20261227205331';
@@ -36,7 +36,7 @@ export async function initApp(){
       const cached=JSON.parse(localStorage.getItem('tht_settings'));
       if(cached) applySettings(cached, true);
     }catch(e){}
-    if(isAdmin()||isEmployee()){
+    if(isStaff()){
       await loadCampaignAssignments();
       listenCampaignAssignments();
       const { loadRoutingRules, listenRoutingRules } = await import('./routing-rules.js?v=20261227205331');
@@ -78,7 +78,7 @@ export async function initApp(){
         if (msSinceLastSync() > 60000) initialSync(false);
       }
     });
-    if(isAdmin()||isEmployee()){
+    if(isStaff()){
       setInterval(pollReplyStatus, REPLY_CHECK_INTERVAL);
       // check-replies runs from pg_cron ('check-replies-5min') on the CRM
       // project, not from here. Firing it from every open tab (2026-09-18:
