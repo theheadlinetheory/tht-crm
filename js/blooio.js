@@ -20,7 +20,7 @@ async function blooio(action, payload = {}){
   const r = await invokeEdgeFunctionAsUser('blooio-proxy', { action, ...payload });
   const status = r.ok ? 200 : (r.upstream_status || 500);
   const raw = r.ok ? JSON.stringify(r.data ?? null) : String(r.upstream_body || '');
-  return { ok: !!r.ok, status, text: async () => raw, json: async () => (r.ok ? r.data : JSON.parse(raw)) };
+  return { ok: !!r.ok, status, text: async () => raw, json: async () => (r.ok ? r.data : JSON.parse(raw)), answer: r };
 }
 
 function formatE164(phone){
@@ -94,14 +94,16 @@ async function fetchThread(phone){
   }
 }
 
-export async function sendBlooioText(phone, message){
+// `claim` (optional): { sendKey, sendKind, dealId, resend, resendReason }. With a sendKey the server sends this text
+// once however many times it is asked (two tabs, a retry) and answers a repeat with alreadySent; see booking-sms.js.
+export async function sendBlooioText(phone, message, claim){
   const e164 = formatE164(phone);
   const fromNumber = await getFromNumber();
   if(!fromNumber) throw new Error('No Blooio number linked. Go to Blooio dashboard → Numbers tab and link a number to this API key.');
   const body = { text: message, from_number: fromNumber };
 
   console.log('[Blooio] Sending to', e164, 'from', fromNumber, 'body:', JSON.stringify(body));
-  const res = await blooio('send', { phone: e164, text: body.text, from_number: body.from_number });
+  const res = await blooio('send', { phone: e164, text: body.text, from_number: body.from_number, ...(claim || {}) });
 
   if(!res.ok){
     const errText = await res.text().catch(() => '');
@@ -114,6 +116,11 @@ export async function sendBlooioText(phone, message){
     } catch(_){}
     if(res.status === 429 || /limit|quota|rate/i.test(errMsg)) errMsg = 'Daily new contact limit reached — try again tomorrow or upgrade Blooio plan';
     throw new Error(errMsg || 'Send failed (HTTP ' + res.status + '): ' + (errText||'').slice(0, 200));
+  }
+  // A claimed send also says whether the text went out now or had already gone (nothing sent this time).
+  if(claim && claim.sendKey){
+    const a = res.answer || {};
+    return { data: a.data ?? null, alreadySent: a.alreadySent === true, sentAt: a.sentAt || null, warning: a.warning || '' };
   }
   return await res.json();
 }
