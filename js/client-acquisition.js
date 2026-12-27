@@ -11,10 +11,12 @@
 //
 // This module is the pure half of surfacing it again: parse and index the Won
 // rows, shape one into a contact roster, and decide whether a warm-call
-// question actually has an answer. No DOM, no imports — see
+// question actually has an answer. No DOM, and only the import-free archive-core — see
 // scripts/test-client-panel.mjs.
 //
 // Acquisition NOTES are deliberately excluded from the roster (Aidan, 2026-09-08).
+
+import { snapshotToCard } from './archive-core.js?v=20261228035945'; // import-free itself, so this stays node-testable
 
 const s = v => String(v ?? '').trim();
 
@@ -56,12 +58,12 @@ export function buildAcquisitionCard(deal) {
   return card;
 }
 
-// archive rows (id + original_data JSON string) → normalised-name → deal.
+// archive rows (id + original_data) → normalised-name → deal.
 export function indexWonCards(rows) {
   const idx = new Map();
   for (const row of rows || []) {
-    let deal;
-    try { deal = JSON.parse(row.original_data); } catch { continue; }
+    // Real JSON with column names, or (older archives) a JSON string of the app's own copy: both read the same.
+    const deal = snapshotToCard(row.original_data);
     if (!deal) continue;
     for (const key of [norm(deal.company), norm(deal.clientName)]) {
       if (key && !idx.has(key)) idx.set(key, deal);

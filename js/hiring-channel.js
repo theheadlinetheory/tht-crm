@@ -5,7 +5,7 @@
 // form's "Where did you find this job application" answer.
 // Hiring-only: nothing in acquisition/client stats reads this.
 // ═══════════════════════════════════════════════════════════
-import { esc, str, svgIcon } from './utils.js?v=20261228032130';
+import { esc, str, svgIcon } from './utils.js?v=20261228035945';
 
 // Email cards came in through SmartLead, so they show SmartLead's own favicon
 // (smartlead.ai, 48px PNG inlined so nothing loads from their CDN).

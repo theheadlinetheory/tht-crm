@@ -24,10 +24,10 @@
 // acquisition deals here (deal-modal.js, deals.js). Everything is read from the
 // deal's Timeline at click time — nothing new is stored.
 
-import { state } from './app.js?v=20261228032130';
-import { esc } from './utils.js?v=20261228032130';
-import { sbCreateInteraction, sbGetInteractions, showToast } from './api.js?v=20261228032130';
-import { markDisco, markDemo, openNurture, OUTCOME_PREFIX, DEMO_OUTCOME_PREFIX, HELD, DISCO_OUTCOMES, DEMO_OUTCOMES } from './disco-outcome.js?v=20261228032130';
+import { state } from './app.js?v=20261228035945';
+import { esc } from './utils.js?v=20261228035945';
+import { sbCreateInteraction, sbGetInteractions, showToast } from './api.js?v=20261228035945';
+import { markDisco, markDemo, openNurture, OUTCOME_PREFIX, DEMO_OUTCOME_PREFIX, HELD, DISCO_OUTCOMES, DEMO_OUTCOMES } from './disco-outcome.js?v=20261228035945';
 
 export const REMOVAL_PREFIX = 'Removed — ';
 
@@ -111,7 +111,7 @@ export async function writeRemovalNote(dealId, note, opts) {
  *  writes it into the Demo Tracker. Fire-and-forget: never blocks the close. */
 export async function recordWonOnTimeline(dealId, opts) {
   try {
-    const info = await leadStage(dealId);
+    const info = await leadStage(dealId, opts && opts.deal);
     if (info.stage !== 'demo') return;
     if (info.demoMark && !/Pending/i.test(info.demoMark)) return;
     // opts.asOf (YYYY-MM-DD): the day they said yes, from the Won modal — the ledger dates the close there, not at
@@ -126,8 +126,9 @@ export async function recordWonOnTimeline(dealId, opts) {
 /** Where the lead is, read off its Timeline, and any outcome already recorded:
  *  { stage: 'demo' | 'disco' | 'disco_pending' | 'pre', when, discoMark, demoMark }.
  *  Mirrors the classification in pipeline-leads. */
-export async function leadStage(dealId) {
-  const deal = state.deals.find(d => String(d.id) === String(dealId));
+export async function leadStage(dealId, knownDeal) {
+  // knownDeal: the card as it was, for a caller whose card has already left the board (recordWonOnTimeline).
+  const deal = knownDeal || state.deals.find(d => String(d.id) === String(dealId));
   let rows = [];
   try { rows = (await sbGetInteractions(dealId)) || []; } catch (e) { console.warn('[removal-reason] timeline unavailable', e && e.message); }
   const head = (r) => String(r.content || '').split('\n')[0];
