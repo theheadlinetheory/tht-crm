@@ -4,7 +4,7 @@
 import { dealIndustry, INDUSTRIES } from './deal-industry.js?v=20261226224505';
 import { state, store, pendingWrites } from './app.js?v=20261226224505';
 import { render } from './render.js?v=20261226224505';
-import { sbGetRerunQueue, sbAddToRerun, sbUpdateRerunItem, sbUpdateRerunStatus, sbUpdateDeal, sbUpdateActivity, sbArchiveDeal, sbDeleteDeal, camelToSnake, normalizeRow, invokeEdgeFunction } from './api.js?v=20261226224505';
+import { sbGetRerunQueue, sbAddToRerun, sbUpdateRerunItem, sbUpdateRerunStatus, sbUpdateDeal, sbUpdateActivity, archiveDealNow, camelToSnake, normalizeRow, invokeEdgeFunction } from './api.js?v=20261226224505';
 import { esc, getToday, fmtDate, svgIcon } from './utils.js?v=20261226224505';
 import { registerActions } from './delegate.js?v=20261226224505';
 import { statCard, filterSelect, modalWrap, modalHeader, modalFooter } from './html-helpers.js?v=20261226224505';
@@ -1002,9 +1002,9 @@ registerActions({
     if (deal) {
       pendingWrites.value++;
       try {
-        await sbArchiveDeal(deal.id, JSON.stringify(deal));
-        await sbDeleteDeal(deal.id);
-        requestTrackerRemoval(invokeEdgeFunction, deal.id, 'Deleted/Lost'); // archived above as Deleted/Lost (sbArchiveDeal default)
+        // One server call; it throws (after saying why) when the deal was not archived, and then the card stays.
+        await archiveDealNow(deal.id, 'Deleted/Lost');
+        requestTrackerRemoval(invokeEdgeFunction, deal.id, 'Deleted/Lost');
         store.removeDeal(deal.id, { silent: true });
       } catch (e) { console.error('Failed to archive deal:', e); }
       finally { pendingWrites.value--; }

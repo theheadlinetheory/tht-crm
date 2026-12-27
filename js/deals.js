@@ -3,7 +3,9 @@
 // ═══════════════════════════════════════════════════════════
 import { state, store, pendingWrites, pendingDealFields, deletedDealIds } from './app.js?v=20261226224505';
 import { render } from './render.js?v=20261226224505';
-import { sbCreateDeal, sbUpdateDeal, sbDeleteDeal, sbPurgeDeal, sbArchiveDeal, sbRestoreFromArchive, sbCreateActivity, camelToSnake, invokeEdgeFunction } from './api.js?v=20261226224505';
+import { sbCreateDeal, sbUpdateDeal, sbPurgeDeal, archiveDealNow, archiveDealsNow, sbRestoreFromArchive, sbCreateActivity, camelToSnake, invokeEdgeFunction, showToast } from './api.js?v=20261226224505';
+import { restoreLanding, archiveCard } from './archive-core.js?v=20261226224505';
+import { ACQUISITION_STAGES, NURTURE_STAGES, RENEWAL_STAGES } from './config.js?v=20261226224505';
 import { showAcquisitionRemovalPicker, recordWonOnTimeline } from './removal-reason.js?v=20261226224505';
 import { uid, getToday, str } from './utils.js?v=20261226224505';
 import { requestTrackerRemoval } from './tracker-removal.js?v=20261226224505';
@@ -25,34 +27,55 @@ export async function saveDeal(updated){
   finally { pendingWrites.value--; }
 }
 
+// Archive a deal. ONE server call (archive_deal): the full copy of the row is taken there and the deal is
+// cancelled in the same transaction, so it is never "gone from the board but not in the archive", and never
+// archived with a stale or partial copy.
+// Resolves { ok:true, already } once the deal IS archived (already = someone else, or an earlier try, got there
+// first). REJECTS when it was not archived: the card is put back on the board and a toast says why. A caller
+// that archives as its last step (pass-off, Won, remove-lead) must not report success unless this resolved.
 export async function deleteDeal(id, archiveStatus, clientName, opts){
   const deal=state.deals.find(d=>d.id===id);
   const status=archiveStatus||'Deleted/Lost';
-  // Closing an acquisition deal Won (drag, Won modal) also answers its demo on
-  // the Timeline, so the Demo Tracker fills itself (removal-reason.js).
-  if(status==='Closed Won' && deal && deal.pipeline==='Acquisition') recordWonOnTimeline(id, opts); // opts.asOf: the date closed (Won modal)
   const cName=clientName||(deal?deal.stage:'');
-  const pipeline=deal?deal.pipeline:'';
-  // A won client moves on to the Renewal board rather than leaving the CRM. The archive row below still
-  // records the win (every won metric reads it); the Renewal card is a new deal (renewal-pipeline.js).
-  if(status==='Closed Won' && deal && deal.pipeline==='Acquisition'){
-    import('./renewal-pipeline.js?v=20261226224505').then(m=>m.createRenewalCard(deal, clientName||deal.company))
-      .catch(e=>console.error('[deleteDeal] renewal card not created:', e));
-  }
-  deletedDealIds.add(id);
-  localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
-  store.removeDeal(id, {silent: true});
-  store.removeActivitiesForDeal(id, {silent: true});
-  store.set({selectedDeal: null});
+  const wonAcq=status==='Closed Won' && deal && deal.pipeline==='Acquisition';
+  const acts=state.activities.filter(a=>String(a.dealId)===String(id));
   pendingWrites.value++;
-  try { await sbArchiveDeal(id, JSON.stringify({...deal, archiveStatus:status, pipeline, clientName:cName})); await sbDeleteDeal(id); requestTrackerRemoval(invokeEdgeFunction, id, status); } // never for a delivered lead (A1#1, 2026-11-13)
-  catch(e){
-    // Never cancel a deal with no archive row — it would vanish from the board
-    // AND the Archive tab. Put it back; sbCall has already shown the error toast.
-    console.error('Archive failed — deal kept on the board:',e);
-    deletedDealIds.delete(id);
-    localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
-    if(deal && !state.deals.some(d=>d.id===id)) store.addDeal(deal);
+  try {
+    return await archiveCard({
+      takeOffBoard(){
+        deletedDealIds.add(id);
+        localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
+        store.removeDeal(id, {silent: true});
+        store.removeActivitiesForDeal(id, {silent: true});
+        store.set({selectedDeal: null});
+      },
+      archive: () => archiveDealNow(id, status, {clientName: cName}),
+      putBack(e){
+        // Not archived: the deal is still live on the server. Put the card (and its tasks) back;
+        // archiveDealNow has already said why.
+        console.error('Archive failed — deal kept on the board:',e);
+        deletedDealIds.delete(id);
+        localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
+        if(deal && !state.deals.some(d=>d.id===id)){
+          store.addDeal(deal, {silent: true});
+          for(const a of acts) if(!state.activities.some(x=>x.id===a.id)) store.addActivity(a, {silent: true});
+          render();
+        }
+      },
+      afterArchived(){
+        // Only once the archive is real (these used to fire first, and so also ran for an archive that then
+        // failed). Closing an acquisition deal Won answers its demo on the Timeline, so the Demo Tracker fills
+        // itself (removal-reason.js; opts.asOf: the date closed, from the Won modal) …
+        if(wonAcq) recordWonOnTimeline(id, opts);
+        // … and the won client moves on to the Renewal board. The archive row records the win (every won
+        // metric reads it); the Renewal card is a new deal (renewal-pipeline.js). Both skip what already exists.
+        if(wonAcq){
+          import('./renewal-pipeline.js?v=20261226224505').then(m=>m.createRenewalCard(deal, clientName||deal.company))
+            .catch(e=>console.error('[deleteDeal] renewal card not created:', e));
+        }
+        requestTrackerRemoval(invokeEdgeFunction, id, status); // never for a delivered lead (A1#1, 2026-11-13)
+      },
+    });
   }
   finally { pendingWrites.value--; }
 }
@@ -202,22 +225,38 @@ export async function bulkArchive(){
   document.body.appendChild(div);
 }
 
+// Bulk archive: ONE server call for the whole selection (archive_deals). Each deal's copy is taken on the
+// server, so a snapshot can no longer come out empty, and each deal gets its own answer: the ones that could
+// not be archived go back on the board and the user is told how many.
 async function executeBulkArchive(reason){
-  const ids=[...state.bulkSelected];
-  // Keep each card BEFORE it leaves state.deals: the loop below used to look it up afterwards, found
-  // nothing, and archived {"archiveStatus": reason} — a snapshot with no lead in it.
-  const cards=new Map(ids.map(id=>[id, state.deals.find(x=>String(x.id)===String(id))]));
+  const ids=[...state.bulkSelected].map(String);
+  if(!ids.length) return;
+  const cards=new Map(ids.map(id=>[id, state.deals.find(x=>String(x.id)===id)]));
+  const acts=state.activities.filter(a=>ids.includes(String(a.dealId)));
   for(const id of ids){
-    deletedDealIds.add(String(id));
+    deletedDealIds.add(id);
     store.removeDeal(id, {silent: true});
     store.removeActivitiesForDeal(id, {silent: true});
   }
   localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
   store.set({bulkSelected: new Set(), bulkMode: false});
   pendingWrites.value++;
-  try{
-    for(const id of ids){ const d=cards.get(id); await sbArchiveDeal(id, JSON.stringify({...d, archiveStatus:reason})); await sbDeleteDeal(id); requestTrackerRemoval(invokeEdgeFunction, id, reason); }
-  }finally{ pendingWrites.value--; }
+  let out;
+  try{ out = await archiveDealsNow(ids, reason); }
+  finally{ pendingWrites.value--; }
+  for(const id of out.archivedIds) requestTrackerRemoval(invokeEdgeFunction, id, reason);
+  if(out.failed.length){
+    for(const {id} of out.failed){
+      deletedDealIds.delete(id);
+      const d=cards.get(id);
+      if(d && !state.deals.some(x=>String(x.id)===id)) store.addDeal(d, {silent: true});
+    }
+    for(const a of acts) if(out.failed.some(f=>f.id===String(a.dealId)) && !state.activities.some(x=>x.id===a.id)) store.addActivity(a, {silent: true});
+    localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
+    showToast(out.message, 'error');
+    render();
+  }
+  return out;
 }
 window.doBulkArchiveWithReason = (reason) => executeBulkArchive(reason);
 window.doBulkMoveToNurture = () => {
@@ -229,19 +268,40 @@ window.doBulkMoveToNurture = () => {
   render();
 };
 
+// The boards as they are right now, for restoreLanding (archive-core.js): a restored card keeps its column
+// unless no board shows that column any more.
+export function boardsNow(){
+  return {
+    acquisition: ACQUISITION_STAGES.map(s=>s.id),
+    nurture: NURTURE_STAGES.map(s=>s.id),
+    renewal: RENEWAL_STAGES.map(s=>s.id),
+    activeClients: (state.clients||[]).filter(c=>c.status!=='inactive').map(c=>c.name),
+  };
+}
+
 export async function bulkRestoreFromArchive(){
   const ids=[...state.bulkSelected];
   if(!confirm('Restore '+ids.length+' deal'+(ids.length!==1?'s':'')+' from archive?')) return;
   state.bulkSelected=new Set();
   state.bulkMode=false;
+  const boards=boardsNow();
+  let failed=0;
   pendingWrites.value++;
   try{
     for(const id of ids){
-      await sbRestoreFromArchive(id);
+      const row=(state.archiveData||[]).find(x=>String(x.id)===String(id));
+      try{
+        await sbRestoreFromArchive(id, restoreLanding(row, boards));
+        deletedDealIds.delete(String(id));
+        store.removeArchiveItem(id, {silent: true});
+      }catch(e){ failed++; console.error('Restore failed:', id, e && e.message || e); } // sbRestoreFromArchive has said why
     }
-    const { initialSync } = await import('./api.js?v=20261226224505');
-    initialSync();
+    localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
   }finally{ pendingWrites.value--; }
+  if(failed) showToast(`${failed} of ${ids.length} could not be restored and ${failed===1?'is':'are'} still in the archive.`, 'error');
+  // After the counter is back down: initialSync does nothing while a write is in flight.
+  const { initialSync } = await import('./api.js?v=20261226224505');
+  await initialSync();
 }
 
 // ─── Drag & Drop ───
@@ -280,4 +340,5 @@ window.doDragLeave = doDragLeave;
 window.doDrop = doDrop;
 window.clearAllDragOver = clearAllDragOver;
 window.moveDeal = moveDeal;
-window.deleteDeal = deleteDeal;
+// Inline handlers do not await: deleteDeal has already put the card back and said why.
+window.deleteDeal = (...args) => deleteDeal(...args).catch(() => {});

@@ -4,6 +4,7 @@
 import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20261226224505';
 import { render } from './render.js?v=20261226224505';
 import { sbGetArchive, sbRestoreFromArchive, normalizeRow, supabase } from './api.js?v=20261226224505';
+import { snapshotToCard, restoreLanding } from './archive-core.js?v=20261226224505';
 import { esc, str, fmtDate } from './utils.js?v=20261226224505';
 import { registerActions } from './delegate.js?v=20261226224505';
 import { openDeal } from './deal-modal.js?v=20261226224505';
@@ -137,8 +138,9 @@ export async function openArchivedDeal(id){
     if (rows && rows[0]) deal = normalizeRow(rows[0]);
     else {
       const { data: arch } = await supabase.from('archive').select('original_data').eq('id', id).limit(1);
-      const od = arch && arch[0] && arch[0].original_data;
-      deal = typeof od === 'string' ? JSON.parse(od) : (od || null);
+      // Stored as real JSON (column names) or, in older archives, as a JSON string of this app's own copy.
+      const card = snapshotToCard(arch && arch[0] && arch[0].original_data);
+      deal = card ? normalizeRow(card) : null;
     }
     if (!deal) { alert('This archived deal has no card data left to show.'); return; }
     deal.id = id; deal.hasNewReply = false; deal.hasNewText = false;
@@ -172,20 +174,27 @@ export async function updateArchiveStatus(id,newStatus){
   finally { pendingWrites.value--; }
 }
 
+// Restore: ONE server call (restore_deal). The deal row was never deleted, so it is switched back on in place
+// with its Timeline, notes and activities, in the column it was in. Nothing is deleted.
 export async function restoreFromArchive(id){
   if(!confirm('Restore this deal from archive?')) return;
-  // Remove from deletion guard so sync doesn't filter it out
-  deletedDealIds.delete(String(id));
-  localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
+  const row = state.archiveData.find(x => String(x.id) === String(id));
+  const { boardsNow } = await import('./deals.js?v=20261226224505');
+  let out;
   pendingWrites.value++;
   try {
-    await sbRestoreFromArchive(id);
+    out = await sbRestoreFromArchive(id, restoreLanding(row, boardsNow()));
   } catch(e) {
+    // Still in the archive, untouched; sbRestoreFromArchive has said why.
     console.error('Restore failed:', e);
     return;
   } finally { pendingWrites.value--; }
+  // Only now: let the sync show it again.
+  deletedDealIds.delete(String(id));
+  localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
   store.removeArchiveItem(id);
-  const { initialSync } = await import('./api.js?v=20261226224505');
+  const { initialSync, showToast } = await import('./api.js?v=20261226224505');
+  showToast(out.already ? 'That deal was already back on the board.' : ('Restored. ' + (out.note || '')).trim(), 'success');
   await initialSync();
 }
 

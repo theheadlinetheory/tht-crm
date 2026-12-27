@@ -6,7 +6,7 @@ import { supabase } from './supabase-client.js?v=20261226224505';
 import { callEdgeFunction } from './edge-auth.js?v=20261226224505';
 import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261226224505';
 import { selectAllPages } from './paging.js?v=20261226224505';
-import { snapshotHasLead, completeSnapshot } from './archive-core.js?v=20261226224505';
+import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome } from './archive-core.js?v=20261226224505';
 import { dealsVersion } from './state.js?v=20261226224505';
 import { ghlSetUp } from './ghl-config.js?v=20261226224505';
 export { supabase };
@@ -805,6 +805,9 @@ export const sbUpdateDeal = (id, fields) => sbCall(async () => {
   if (error) throw error;
 }, { label: 'Update deal' });
 
+// Kept only so an older import still resolves. archiveDealNow / sbArchiveDeal already cancel the deal in the same
+// step as the archive row; cancelling here again is a harmless repeat. Do not use it on its own: a cancelled
+// deal with no archive row shows on no board and in no archive.
 export const sbDeleteDeal = (id) => sbCall(async () => {
   const { error } = await supabase.from('deals').update({ lead_status: 'cancelled' }).eq('id', id);
   if (error) throw error;
@@ -1190,102 +1193,78 @@ export const sbGetWonAcquisitionCards = () => sbCall(async () => {
   return selectAllPages(() => supabase.from('archive').select('id,original_data').eq('archive_status', 'Closed Won').order('id'));
 }, { label: 'Load acquisition cards' });
 
-export const sbArchiveDeal = (id, originalData) => sbCall(async () => {
-  let status = 'Deleted/Lost';
-  let parsed = null;
-  try { parsed = JSON.parse(originalData); status = (parsed && parsed.archiveStatus) || 'Deleted/Lost'; } catch(e) {}
-  // Never store a snapshot with no lead in it. Bulk archive did (it read each card after dropping it from
-  // memory), and so did archiving a card this tab had not loaded; Restore on such a row deleted the real
-  // lead and had nothing to put back. Read the card from the database instead, and refuse when there is none.
-  if (!snapshotHasLead(parsed)) {
-    const { data: row, error: readErr } = await supabase.from('deals').select('*').eq('id', id).maybeSingle();
-    if (readErr) throw readErr;
-    if (!row) throw new Error('this lead could not be read, so it was not archived');
-    originalData = JSON.stringify(completeSnapshot(normalizeRow(row), parsed));
-  }
-  const { error } = await supabase.from('archive').insert({ id, original_data: originalData, archive_status: status });
-  if (error) throw error;
-}, { label: 'Archive deal' });
+// ─── Archive / restore: one database call each ───
+// archive_deal, archive_deals and restore_deal (tht-crm-backend, migration 20261227300010) each run as one
+// transaction on the server and never delete a deal: archiving cancels the deal and stores a full copy of the
+// row taken there; restoring un-cancels the same row, so the Timeline, notes and activities are still on it.
+// A second call (double click, retry, a colleague who got there first) changes nothing and says so.
+// Each function below resolves only when the lead IS archived / live, and throws otherwise, after saying why
+// in a toast — so no caller can mistake a failure for success.
 
-export const sbRestoreFromArchive = (id) => sbCall(async () => {
-  const { data: rows, error } = await supabase.from('archive').select('*').eq('id', id).limit(1);
-  if (error) throw error;
-  const data = rows && rows[0];
-  if (!data) throw new Error('Archived deal not found');
+// The server answered, and the answer is "no": say why, then pass the error on.
+function refused(prefix, e) {
+  showToast(`${prefix}: ${e.message}`, 'error');
+  return e;
+}
 
-  // Parse original deal data and re-insert into deals table
-  let dealData = {};
-  try {
-    dealData = typeof data.original_data === 'string' ? JSON.parse(data.original_data) : (data.original_data || {});
-  } catch(e) { throw new Error('Failed to parse archived deal data'); }
-  // A snapshot with no lead in it must stop here: the steps below delete the deal row and re-insert the
-  // snapshot, so there would be nothing to put back.
-  if (!snapshotHasLead(dealData)) throw new Error('this archive entry holds no card data, so it was left as it is (nothing was deleted)');
+/** Archive one deal. opts: { clientName, reason, expectedUpdatedAt }. Resolves { ok:true, already, result }. */
+export async function archiveDealNow(id, status, opts = {}) {
+  const res = await sbCall(async () => {
+    const { data, error } = await supabase.rpc('archive_deal', {
+      p_deal_id: String(id), p_status: status || 'Deleted/Lost', p_reason: opts.reason || null,
+      p_expected_updated_at: opts.expectedUpdatedAt || null, p_client_name: opts.clientName || null,
+    });
+    if (error) throw error;
+    return data;
+  }, { label: 'Archive deal' });
+  try { return requireArchived(res); }
+  catch (e) { throw refused('Not archived', e); }
+}
 
-  // Remove archive-specific and non-column fields before inserting
-  const exclude = new Set(['archivedAt','archiveStatus','clientName','done','dealId','dayLabel','scheduledTime','completedAt','createdDate']);
-  // Valid deals table columns — every column of public.deals (read from the live schema,
-  // 2026-11-12). The old hand-written list had drifted: a restore silently dropped the second and
-  // third contacts, pass-off drafts, call points, vertical, transcript and retarget history (Tim).
-  const DEAL_COLS = new Set(DEALS_ALL_COLS);
-  // Typed columns the wider list brings in that NULLABLE_COLS does not cover: '' would fail the insert.
-  const RESTORE_NULLABLE = new Set(['passoff_sent_at','suggested_updates','enriched_at','retarget_date','retarget_count','has_new_text']);
-  const insert = {};
-  for (const [key, value] of Object.entries(dealData)) {
-    if (exclude.has(key)) continue;
-    const snakeKey = REVERSE_FIELD_MAP[key] || key;
-    if (!DEAL_COLS.has(snakeKey)) continue; // Skip unknown columns
-    // Empty strings must be null for non-text columns (numeric, timestamp, date, time)
-    if (value === '' && (NULLABLE_COLS.has(snakeKey) || RESTORE_NULLABLE.has(snakeKey))) {
-      insert[snakeKey] = null;
-    } else if (typeof value === 'boolean') {
-      insert[snakeKey] = String(value);
-    } else {
-      insert[snakeKey] = value != null ? value : null;
+/** Archive many deals with one status. Never throws for a per-deal refusal: resolves { ok, archivedIds, failed, message }. */
+export async function archiveDealsNow(ids, status, reason) {
+  const want = [...new Set((ids || []).map(String))];
+  const results = [];
+  let whole = null;
+  for (let i = 0; i < want.length; i += 200) { // the server takes at most 500 per call
+    const chunk = want.slice(i, i + 200);
+    try {
+      const res = await sbCall(async () => {
+        const { data, error } = await supabase.rpc('archive_deals', { p_ids: chunk, p_status: status || 'Deleted/Lost', p_reason: reason || null });
+        if (error) throw error;
+        return data;
+      }, { label: 'Archive deals' });
+      if (res && Array.isArray(res.results) && res.results.length) results.push(...res.results);
+      else if (res && res.ok === false) whole = res;
+    } catch (e) {
+      // sbCall has shown the error; these ids simply have no answer and are reported as not archived.
+      console.error('[archive] bulk chunk failed:', e && e.message || e);
     }
   }
+  return bulkArchiveOutcome(results.length || !whole ? { ok: true, results } : whole, want);
+}
 
-  // Reset to first stage of the pipeline
-  const pipeline = insert.pipeline || dealData.pipeline || '';
-  if (pipeline === 'Acquisition') {
-    insert.stage = 'Initial Response';
-  } else if (pipeline === 'Nurture') {
-    insert.stage = 'Not Now';
-  } else {
-    insert.stage = 'Client Not Distributed';
-  }
-  // Clear tracking fields on restore
-  insert.pushed_to_tracker = null;
-  insert.pushed_to_client_sheet = null;
-  insert.forwarded_at = null;
-  insert.lead_status = 'active';
+// The old two-step archive (insert the browser's copy, then cancel the deal) is gone. The name stays for any
+// caller not yet moved: the JSON it passes is read only for the status and client name; the copy that is
+// stored is taken on the server.
+export async function sbArchiveDeal(id, originalData) {
+  const { status, clientName } = legacyArchiveArgs(originalData);
+  return archiveDealNow(id, status, { clientName });
+}
 
-  // Remove any stale deal row with same ID (prevents duplicate key error)
-  // Every step checks its error, and the archive row goes only once the deal is confirmed back —
-  // a failed insert used to leave the lead in neither place (Tim, 2026-11-12).
-  const dealId = insert.id || id;
-  // Archives made before deals.sdr_email existed carry no rep: keep the one on the row being replaced.
-  if (!insert.sdr_email) {
-    const { data: stale } = await supabase.from('deals').select('sdr_email').eq('id', dealId).maybeSingle();
-    if (stale && stale.sdr_email) insert.sdr_email = stale.sdr_email;
-  }
-  const { error: staleErr } = await supabase.from('deals').delete().eq('id', dealId);
-  if (staleErr) throw staleErr;
-  const { error: insertErr } = await supabase.from('deals').insert(insert);
-  if (insertErr) throw insertErr;
-  const { data: back, error: checkErr } = await supabase.from('deals').select('id').eq('id', dealId).limit(1);
-  if (checkErr) throw checkErr;
-  if (!back || !back.length) throw new Error('Restored deal did not save — it is still in the archive');
-
-  // Delete any existing activities for this deal (clean slate)
-  const { error: actErr } = await supabase.from('activities').delete().eq('deal_id', dealId);
-  if (actErr) throw actErr;
-
-  // Delete from archive after successful restore
-  const { error: archErr } = await supabase.from('archive').delete().eq('id', id);
-  if (archErr) throw new Error(`Deal restored, but its archive row could not be removed: ${archErr.message}`);
-  return data;
-}, { label: 'Restore from archive' });
+/**
+ * Bring an archived deal back. set (optional): the few fields restore_deal may change in the same step
+ * (see restoreLanding in archive-core.js). Resolves { ok:true, already, result, note, raw }.
+ */
+export async function sbRestoreFromArchive(id, set) {
+  const res = await sbCall(async () => {
+    const { data, error } = await supabase.rpc('restore_deal', { p_deal_id: String(id), p_set: set || null });
+    if (error) throw error;
+    return data;
+  }, { label: 'Restore from archive' });
+  try { return { ...requireRestored(res), raw: res }; }
+  catch (e) { throw refused('Not restored', e); }
+}
 
 // Webhook Log
 export const sbGetWebhookLog = () => sbCall(async () => {

@@ -522,7 +522,9 @@ export async function wonModalLink(existingName) {
   const dealId = _w.deal.id;
   wonModalDismiss();
   const { deleteDeal } = await import('./deals.js?v=20261226224505');
-  deleteDeal(dealId, 'Closed Won', existingName);
+  // Say "linked" only once the deal really is archived as Won; deleteDeal puts the card back and says why otherwise.
+  try { await deleteDeal(dealId, 'Closed Won', existingName); }
+  catch (e) { return; }
   showToast(`Deal linked to existing client "${existingName}"`, 'success');
 }
 

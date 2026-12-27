@@ -37,3 +37,151 @@ export function completeSnapshot(card, partial) {
   const extra = Object.fromEntries(Object.entries(parseSnapshot(partial) || {}).filter(([, v]) => filled(v)));
   return { ...(card || {}), ...extra, id: (card && card.id) || extra.id };
 }
+
+// snake_case → camelCase, the way this app names most card fields (sl_lead_id → slLeadId).
+const camel = (k) => k.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
+// The two card fields whose app name is not derived from the column name.
+const SPECIAL = { created_at: 'createdDate', updated_at: 'lastUpdated' };
+
+/**
+ * A snapshot as a card this app can read, whichever shape was stored. A current snapshot has column names;
+ * the app reads most of them in camelCase and a few as they are, so every column-named key ALSO gets its
+ * camelCase name (nothing is removed, an existing key is never overwritten). null when there is no snapshot.
+ */
+export function snapshotToCard(raw) {
+  const s = parseSnapshot(raw);
+  if (!s) return null;
+  const card = { ...s };
+  for (const [k, v] of Object.entries(s)) {
+    for (const alias of [SPECIAL[k], k.includes('_') ? camel(k) : null]) {
+      if (alias && !(alias in card)) card[alias] = v;
+    }
+  }
+  return card;
+}
+
+/** What the old two-step archive passed as its JSON snapshot → the two values the server call needs. */
+export function legacyArchiveArgs(originalData) {
+  const s = parseSnapshot(originalData) || {};
+  return { status: filled(s.archiveStatus) ? String(s.archiveStatus) : 'Deleted/Lost', clientName: filled(s.clientName) ? String(s.clientName) : null };
+}
+
+// ─── Reading what the server said ───
+// archive_deal / archive_deals / restore_deal answer with { ok, result, … } (tht-crm-backend, migration
+// 20261227300010). These turn an answer into "did it happen, and what do we tell the person".
+
+const ARCHIVE_WHY = {
+  not_found: 'this lead no longer exists, or it is not one you can archive',
+  conflict: 'someone else changed this card a moment ago. Reopen it and try again',
+  forbidden: 'your login cannot archive leads',
+};
+
+/** { ok, already, result, message } for one archive_deal answer. ok = the lead IS archived now. */
+export function archiveOutcome(res) {
+  if (!res || typeof res !== 'object') return { ok: false, already: false, result: 'no_answer', message: 'the server gave no answer' };
+  const result = String(res.result || '');
+  if (res.ok === true && (result === 'archived' || result === 'already_archived')) {
+    return { ok: true, already: result === 'already_archived', result, message: '' };
+  }
+  return { ok: false, already: false, result: result || 'error', message: ARCHIVE_WHY[result] || String(res.message || result || 'the server refused') };
+}
+
+/**
+ * One archive_deals answer, against the ids that were sent:
+ * { ok, archivedIds, failed: [{ id, message }], message }. An id the server did not answer for counts as failed —
+ * a card must never be taken off the board on the strength of an answer that is not there.
+ */
+export function bulkArchiveOutcome(res, ids) {
+  const want = [...new Set((ids || []).map(String))];
+  const byId = new Map();
+  for (const r of (res && Array.isArray(res.results) ? res.results : [])) if (r && r.deal_id != null) byId.set(String(r.deal_id), r);
+  const archivedIds = [], failed = [];
+  const whole = res && res.ok === false && !byId.size ? archiveOutcome(res).message : '';
+  for (const id of want) {
+    const out = byId.has(id) ? archiveOutcome(byId.get(id)) : { ok: false, message: whole || 'the server gave no answer for this lead' };
+    if (out.ok) archivedIds.push(id); else failed.push({ id, message: out.message });
+  }
+  const n = failed.length;
+  return {
+    ok: n === 0, archivedIds, failed,
+    message: n ? `${n} of ${want.length} lead${want.length === 1 ? '' : 's'} could not be archived and ${n === 1 ? 'is' : 'are'} back on the board: ${failed[0].message}` : '',
+  };
+}
+
+const RESTORE_WHY = {
+  not_found: 'this archived lead no longer exists, or it is not one you can restore',
+  forbidden: 'your login cannot restore leads',
+  empty_snapshot: 'this archive entry holds no card data, so there is nothing to restore',
+};
+
+/** { ok, already, result, message, note } for one restore_deal answer. ok = the lead IS live now. */
+export function restoreOutcome(res) {
+  if (!res || typeof res !== 'object') return { ok: false, already: false, result: 'no_answer', message: 'the server gave no answer', note: '' };
+  const result = String(res.result || '');
+  if (res.ok === true && (result === 'restored' || result === 'already_live')) {
+    // Re-created from the archived copy: it lands on the first column, so say where it was.
+    const moved = res.source === 'snapshot' && filled(res.snapshot_stage) && res.snapshot_stage !== res.stage;
+    return { ok: true, already: result === 'already_live', result, message: '',
+      note: moved ? `It was in "${res.snapshot_stage}" when it was archived; it is back in "${res.stage}".` : '' };
+  }
+  if (result === 'conflict') {
+    return { ok: false, already: false, result, note: '',
+      message: 'another live card already holds this lead (same email)' + (filled(res.existing_deal_id) ? ` — card ${res.existing_deal_id}` : '') + '. The archived copy was left as it is' };
+  }
+  return { ok: false, already: false, result: result || 'error', note: '', message: RESTORE_WHY[result] || String(res.message || result || 'the server refused') };
+}
+
+/**
+ * What Archive → Restore asks the server to change while it brings a card back (restore_deal's p_set):
+ *   • the delivery stamps are cleared, as Restore always did, so the lead can be delivered again;
+ *   • the card keeps the column it was in — unless no board shows that column any more (a client that has
+ *     since left, a stage that was renamed or removed), in which case it goes to the first column of its
+ *     pipeline rather than coming back invisible.
+ * row: { pipeline, stage }. boards: { acquisition: [ids], nurture: [ids], renewal: [ids], activeClients: [names] }.
+ */
+export function restoreLanding(row, boards) {
+  const set = { forwarded_at: null, pushed_to_tracker: null, pushed_to_client_sheet: null };
+  const pipeline = String((row && row.pipeline) || '').trim();
+  const stage = String((row && row.stage) || '').trim();
+  const b = boards || {};
+  const has = (list) => (list || []).map(String).includes(stage);
+  let first = null;
+  if (!pipeline || !stage) return set; // not enough known here: the server keeps the card where its row says
+  if (pipeline === 'Acquisition') { if (!has(b.acquisition) && !has(b.nurture)) first = 'Initial Response'; }
+  else if (pipeline === 'Nurture') { if (!has(b.nurture) && !has(b.acquisition)) first = 'Not Now'; }
+  else if (pipeline === 'Renewal') { /* its own board; leave it where it was */ }
+  else if (stage !== 'Client Not Distributed' && stage !== 'Cold Call Callback' && !has(b.activeClients)) first = 'Client Not Distributed';
+  if (first) set.stage = first;
+  return set;
+}
+
+/** archiveOutcome, or an Error carrying .result when the lead was NOT archived. */
+export function requireArchived(res) {
+  const out = archiveOutcome(res);
+  if (!out.ok) throw Object.assign(new Error(out.message), { result: out.result, archiveFailed: true });
+  return out;
+}
+
+/** restoreOutcome, or an Error carrying .result when the lead was NOT restored. */
+export function requireRestored(res) {
+  const out = restoreOutcome(res);
+  if (!out.ok) throw Object.assign(new Error(out.message), { result: out.result, restoreFailed: true });
+  return out;
+}
+
+/**
+ * The order of one archive, with everything it touches passed in (deals.js deleteDeal supplies the real parts):
+ *   takeOffBoard()   the card leaves the screen at once
+ *   archive()        the single server call; resolves only when the lead IS archived, rejects otherwise
+ *   putBack()        on rejection the card returns, and the rejection is passed on to the caller
+ *   afterArchived()  follow-ups (Won timeline mark, Renewal card, tracker removal) run ONLY for a real archive
+ * Resolves what archive() resolved. A caller that awaits this can never take a failure for success.
+ */
+export async function archiveCard({ takeOffBoard, archive, putBack, afterArchived }) {
+  takeOffBoard();
+  let out;
+  try { out = await archive(); }
+  catch (e) { putBack(e); throw e; }
+  if (afterArchived) afterArchived(out);
+  return out;
+}

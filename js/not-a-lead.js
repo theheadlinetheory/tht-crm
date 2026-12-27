@@ -171,7 +171,8 @@ window.confirmNotALead = async (dealId) => {
     try { await sbCreateInteraction({ deal_id: dealId, type: 'Note', content: `Archived · client lead: ${why} · marked in the CRM${byWho()}` }); }
     catch (e) { console.warn('[not-a-lead] Lost note not saved:', e); }
     overlay?.remove();
-    await deleteDeal(dealId, why, deal.stage);
+    // deleteDeal rejects when the lead was not archived (card put back, reason shown): no success message then.
+    try { await deleteDeal(dealId, why, deal.stage); } catch (e) { return; }
     showToast('Archived as Lost. Smartlead is unchanged.', 'success');
     return;
   }
@@ -185,7 +186,8 @@ window.confirmNotALead = async (dealId) => {
     return;
   }
   overlay?.remove();
-  await deleteDeal(dealId, 'Not a real lead — ' + why, deal.stage);
+  try { await deleteDeal(dealId, 'Not a real lead — ' + why, deal.stage); }
+  catch (e) { showToast('The reason was saved, but the lead is still on the board — archive it again.', 'error'); return; }
   showToast('Removed. Smartlead is being updated (if the lead is still positive there).', 'success');
 };
 
@@ -202,6 +204,7 @@ async function confirmAcq(deal, overlay) {
     return;
   }
   overlay?.remove();
-  await deleteDeal(deal.id, 'Miscategorized');
+  try { await deleteDeal(deal.id, 'Miscategorized'); }
+  catch (e) { showToast('The reason was saved, but the lead is still on the board — archive it again.', 'error'); return; }
   showToast('Removed. Smartlead is being updated (if the lead is still positive there).', 'success');
 }

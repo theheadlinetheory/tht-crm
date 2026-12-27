@@ -1690,7 +1690,9 @@ async function removeBooking(dealId) {
     import('./api.js?v=20261226224505'), import('./deals.js?v=20261226224505')]);
   try { await sbCreateInteraction({ deal_id: dealId, type: 'Note', content: `Removed — cold-call appointment: ${reason} · ${(rows || []).length} dial(s) no longer counted · marked in the CRM` }); }
   catch (e) { console.warn('[removeBooking] note not saved', e && e.message); }
-  await deleteDeal(dealId, 'Removed — ' + reason);
+  // deleteDeal rejects when the card was not archived (it puts the card back and says why).
+  try { await deleteDeal(dealId, 'Removed — ' + reason); }
+  catch (e) { alert('The meeting no longer counts, but the lead could NOT be archived and is still on the board. Press "Remove lead + its appointment" again.'); }
   cc.tracker = null; // rebuild "All booked meetings" on the next view
   render();
 }
