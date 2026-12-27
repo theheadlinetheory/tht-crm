@@ -109,6 +109,17 @@ function markEmailed(invoiceId) {
   }
 }
 
+// The server answers a repeat of an invoice email with "already sent" and sends nothing, unless the request says it
+// is a deliberate resend. So every send of an already-emailed invoice says so.
+function wasEmailed(invoiceId) {
+  return state.trackerEntries.some(e => str(e.stripeInvoiceId) === invoiceId && !!str(e.invoiceEmailedAt));
+}
+
+function notSentAgain(clientName, result) {
+  const to = result.sentTo ? ` to ${result.sentTo}` : '';
+  alert(`Nothing new was sent. This invoice email for ${clientName} had already gone out${to}. Press Send again to send it a second time.`);
+}
+
 function isRetainerClient(clientName) {
   const client = state.clients.find(c => str(c.name) === clientName);
   return str(client?.billingModel) === 'retainer';
@@ -1034,10 +1045,17 @@ window.invoiceSendEmail = async () => {
     };
     if (emailTo) payload.toOverride = emailTo;
     if (emailCc) payload.ccOverride = emailCc;
+    if (wasEmailed(m.result.invoiceId)) payload.resend = true;
 
     const result = await invokeEdgeFunction('send-email', payload);
 
     markEmailed(m.result.invoiceId);
+    if (result.alreadySent) {
+      notSentAgain(m.client, result);
+      m.step = 'emailPreview';
+      render();
+      return;
+    }
     m.emailSentTo = result.sentTo || emailTo;
     m.step = 'emailSent';
     render();
@@ -1347,9 +1365,16 @@ window.invoiceBulkSendEmail = async () => {
     };
     if (m.emailTo) payload.toOverride = m.emailTo;
     if (m.emailCc) payload.ccOverride = m.emailCc;
-    await invokeEdgeFunction('send-email', payload);
+    if (r.emailSent || wasEmailed(r.invoiceId)) payload.resend = true;
+    const result = await invokeEdgeFunction('send-email', payload);
     r.emailSent = true;
     markEmailed(r.invoiceId);
+    if (result.alreadySent) {
+      notSentAgain(r.clientName, result);
+      m.bulkSending = false;
+      render();
+      return;
+    }
   } catch (e) {
     // Stay on this client so the send can be retried or fixed.
     alert(`Email failed for ${r.clientName}: ${e.message}`);
