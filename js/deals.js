@@ -9,7 +9,7 @@ import { showAcquisitionRemovalPicker, recordWonOnTimeline } from './removal-rea
 import { uid, getToday, str } from './utils.js?v=20261228034732';
 import { requestTrackerRemoval } from './tracker-removal.js?v=20261228034732';
 import { supabase } from './supabase-client.js?v=20261228034732';
-import { optimistic, moveCard } from './write-safety.js?v=20261228034732';
+import { optimistic, moveCard, createKeyedQueue } from './write-safety.js?v=20261228034732';
 import { notSaved } from './not-saved.js?v=20261228034732';
 
 const TODAY = getToday;
@@ -105,15 +105,16 @@ export async function purgeDeal(id){
   finally { pendingWrites.value--; }
 }
 
+const MOVE_TIMEOUT_MS = 15000; // a request that never answers counts as a lost answer
 async function moveRow(id, from, to){
   let q = supabase.from('deals').update({ stage: to }).eq('id', id).eq('lead_status', 'active');
   q = from == null ? q.is('stage', null) : q.eq('stage', from);
-  const { data, error } = await q.select('updated_at');
+  const { data, error } = await q.select('updated_at').abortSignal(AbortSignal.timeout(MOVE_TIMEOUT_MS));
   if(error) throw error;
   return data && data.length ? data[0].updated_at : null;
 }
 async function readRow(id){
-  const { data, error } = await supabase.from('deals').select('stage,updated_at,lead_status').eq('id', id).maybeSingle();
+  const { data, error } = await supabase.from('deals').select('stage,updated_at,lead_status').eq('id', id).abortSignal(AbortSignal.timeout(MOVE_TIMEOUT_MS)).maybeSingle();
   if(error) throw error;
   return data ? { stage: data.stage, updatedAt: data.updated_at, live: data.lead_status === 'active' } : null;
 }
@@ -123,53 +124,79 @@ const clearPendingStage = (id, stage) => {
   if(pending && Object.keys(pending).length === 0) delete pendingDealFields[String(id)];
 };
 // Show the move at once, save it only if the card is still in the column it was dragged from, and put the card
-// back (or where the server has it) when it did not move. Resolves true when saved.
-async function saveMove(id, from, to){
-  const card = () => state.deals.find(x => String(x.id) === String(id));
-  let refused = null;
-  return optimistic({
-    apply(){
-      const d = card(); if(d) d.stage = to;
-      // So a sync landing during the save doesn't show the old column.
-      (pendingDealFields[String(id)] ||= {}).stage = to;
-      render();
-    },
+// back (or where the server has it) when it did not move. Moves of one card are saved one after another, so a second
+// drag made while the first is still saving starts from where the first left the card.
+// Resolves null when it did not move, else { from, elsewhere } (elsewhere: someone else had already made the move).
+const latestMove = new Map();   // card → the newest move asked for; an older one leaves the screen alone
+const serverStage = new Map();  // card → where the server has it, kept while moves of it are queued
+let moveCount = 0;
+const moveQueue = createKeyedQueue(key => { serverStage.delete(key); latestMove.delete(key); });
+function saveMove(id, from, to){
+  const key = String(id), mine = ++moveCount;
+  const card = () => state.deals.find(x => String(x.id) === key);
+  const newest = () => latestMove.get(key) === mine;
+  let done = null;
+  latestMove.set(key, mine);
+  // On screen now, whatever is still saving.
+  const shown = card(); if(shown) shown.stage = to;
+  // So a sync landing during the save doesn't show the old column.
+  (pendingDealFields[key] ||= {}).stage = to;
+  render();
+  return moveQueue(key, () => optimistic({
+    apply(){},
     async write(){
       try {
-        const r = await moveCard({ id, from, to, update: moveRow, read: readRow });
-        const d = card(); if(d) d.lastUpdated = r.updatedAt;
-        clearPendingStage(id, to);
-      } catch(e) { refused = e; throw e; }
+        let start = serverStage.has(key) ? serverStage.get(key) : from;
+        if(start === undefined) start = (await readRow(id))?.stage; // the move before could not be confirmed
+        if(start === to) done = { from: to, elsewhere: true };
+        else {
+          const r = await moveCard({ id, from: start, to, update: moveRow, read: readRow });
+          done = { from: start, elsewhere: !!r.elsewhere };
+          const d = card(); if(d) d.lastUpdated = r.updatedAt;
+        }
+        serverStage.set(key, to);
+        if(newest()){
+          clearPendingStage(key, to);
+          const d = card(); if(d && d.stage !== to){ d.stage = to; render(); }
+        }
+      } catch(e) {
+        const before = serverStage.has(key) ? serverStage.get(key) : from;
+        serverStage.set(key, e.stage !== undefined ? e.stage : e.unconfirmed ? undefined : before);
+        throw e;
+      }
     },
     rollback(){
-      clearPendingStage(id, to);
+      if(!newest()) return;
+      clearPendingStage(key, to);
       const d = card();
-      if(d && d.stage === to) d.stage = refused && refused.stage !== undefined ? refused.stage : from;
+      if(d && d.stage === to) d.stage = serverStage.get(key) ?? from;
       render();
     },
     onFail(e){
       const d = card();
-      notSaved('Move ' + ((d && (d.company || d.contact)) || 'card') + ' to ' + to, e, { deal: String(id) });
+      notSaved('Move ' + ((d && (d.company || d.contact)) || 'card') + ' to ' + to, e, { deal: key });
     },
-  });
+  })).then(() => done);
 }
 
 export async function moveDeal(dealId,newStage){
   const d=state.deals.find(x=>x.id===dealId);
-  const fromStage=d?d.stage:null;
-  if(d && fromStage===newStage) return;
+  const shownStage=d?d.stage:null;
+  if(d && shownStage===newStage) return;
   pendingWrites.value++;
-  let moved=false;
-  try { moved = await saveMove(dealId, fromStage, newStage); }
+  let moved=null;
+  try { moved = await saveMove(dealId, shownStage, newStage); }
   finally { pendingWrites.value--; }
   if(!moved) return;
+  const fromStage=moved.from;
   if(d && (newStage==='Discovery Scheduled' || newStage==='Demo Scheduled') && d.bookedDate && /^\d{4}-\d{2}-\d{2}$/.test(d.bookedDate)){
     const { generateAppointmentSequence } = await import('./activities.js?v=20261228034732');
-    generateAppointmentSequence(d);
+    generateAppointmentSequence({ ...d, stage: newStage }); // skips steps the card already has
   }
   if(d && newStage==='No Show'){
     const { assignNoShowSequence } = await import('./activities.js?v=20261228034732');
-    assignNoShowSequence(d);
+    assignNoShowSequence(d); // skips steps the card already has for the same day
+    if(moved.elsewhere) return; // whoever made the move wrote the mark
     // The stage is overwritten the moment the card moves on; the Timeline is not. Write the no-show as the mark
     // the outcome dropdown would have written, dated at the booked day, so the sales pipeline keeps it after the lead
     // rebooks (Cole McRae, 2026-10-09: no-show on 10-05, rebooked, card moved to Under Review — the no-show vanished

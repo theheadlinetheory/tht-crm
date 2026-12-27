@@ -51,23 +51,65 @@ export async function optimistic({ apply, write, rollback, onFail = () => {} }) 
   }
 }
 
+/** How long to keep trying to read a card back after the answer to its save was lost. */
+export const CONFIRM_WAITS_MS = [0, 1000, 3000, 8000, 15000];
+
 /**
  * Move a card only if it is still where this screen shows it, so two people moving one card cannot overwrite
  * each other.
  *   update(id, from, to) → the row's new updated_at, or null when no live card at `from` matched
  *   read(id)             → { stage, updatedAt, live } or null
- * Resolves { updatedAt }. Throws NotSavedError (with .stage = where the card really is) when it did not move.
+ * A thrown update says nothing about whether the move landed, so the card is read back: in `to` it was saved, still
+ * in `from` it is sent once more.
+ * Resolves { updatedAt }, plus elsewhere: true when someone else had already made this move. Throws when the card
+ * did not move (NotSavedError with .stage = where the card really is), or when that cannot be found out
+ * (.unconfirmed).
  */
-export async function moveCard({ id, from, to, update, read }) {
-  const at = await update(id, from, to);
+export async function moveCard({ id, from, to, update, read, waits = CONFIRM_WAITS_MS, sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
+  let failure = null;
+  const send = async () => {
+    try { return await update(id, from, to); } catch (e) { failure = e; return null; }
+  };
+  const readBack = async () => {
+    for (const ms of waits) {
+      if (ms) await sleep(ms);
+      try { return await read(id); } catch (_) { /* still no connection */ }
+    }
+    const e = new NotSavedError('The connection dropped and the CRM could not check whether the card moved. Reload before moving it again.');
+    e.unconfirmed = true;
+    throw e;
+  };
+  const isAt = (row, stage) => !!(row && row.live && row.stage === stage);
+
+  let at = await send();
   if (at) return { updatedAt: at };
-  const row = await read(id);
-  if (row && row.live && row.stage === to) return { updatedAt: row.updatedAt }; // already there
+  const answerLost = !!failure;
+  let row = await readBack();
+  if (answerLost && isAt(row, from)) {
+    at = await send();
+    if (at) return { updatedAt: at };
+    row = await readBack();
+    if (isAt(row, from)) throw failure; // two tries, and it has not moved
+  }
+  if (isAt(row, to)) return answerLost ? { updatedAt: row.updatedAt } : { updatedAt: row.updatedAt, elsewhere: true };
   const e = new NotSavedError(!row ? 'The card is no longer there, or your login cannot see it'
     : !row.live ? 'The card has been archived'
     : row.stage !== from ? `Someone else already moved it to "${row.stage}"` : undefined);
   if (row && row.live) e.stage = row.stage;
   throw e;
+}
+
+/** Tasks under one key run one after another, in the order asked. onIdle(key) runs when none is left. */
+export function createKeyedQueue(onIdle = () => {}) {
+  const tails = new Map();
+  return function run(key, task) {
+    const result = (tails.get(key) || Promise.resolve()).then(task);
+    const tail = result.catch(() => {}).then(() => {
+      if (tails.get(key) === tail) { tails.delete(key); onIdle(key); }
+    });
+    tails.set(key, tail);
+    return result;
+  };
 }
 
 /** A Set whose members lapse: used to hide a record only while its delete or change can still be in flight. */

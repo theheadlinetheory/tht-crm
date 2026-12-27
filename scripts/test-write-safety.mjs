@@ -21,7 +21,7 @@ assert.deepEqual([v, told], ['old', 2]);
 
 const move = (updated, row) => moveCard({ id: 1, from: 'A', to: 'B', update: async () => updated, read: async () => row });
 assert.deepEqual(await move('t1', null), { updatedAt: 't1' });
-assert.deepEqual(await move(null, { stage: 'B', updatedAt: 't2', live: true }), { updatedAt: 't2' });
+assert.deepEqual(await move(null, { stage: 'B', updatedAt: 't2', live: true }), { updatedAt: 't2', elsewhere: true });
 await assert.rejects(move(null, { stage: 'C', live: true }), e => e.stage === 'C' && /already moved/.test(e.message)); // conflict
 await assert.rejects(move(null, { stage: 'A', live: false }), /archived/);
 await assert.rejects(move(null, null), /no longer there/);

@@ -275,11 +275,14 @@ export function reschedulePreCallSequence(deal){
 export function assignNoShowSequence(deal){
   if(!deal) return;
   const today = getToday();
+  // A step this card already has for the same day is not added again (two tabs, or two people, moving one card).
+  const have = new Set(state.activities.filter(a=>a.dealId===deal.id).map(a=>a.subject+'|'+String(a.dueDate||'').slice(0,10)));
   for(const step of NO_SHOW_SEQUENCE){
     const d = new Date(today+'T00:00:00');
     d.setDate(d.getDate() + step.dayOffset);
     const targetDate = d.toISOString().split('T')[0];
     const dayLabel = step.dayOffset === 0 ? 'Immediately' : '+' + step.dayOffset + 'd';
+    if(have.has(step.subject+'|'+targetDate)) continue;
     addActivity(deal.id, { type: step.type, subject: step.subject, dueDate: targetDate, dayLabel });
   }
 }
