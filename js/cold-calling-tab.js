@@ -26,6 +26,9 @@
 // The numbers come from cold_calls: one row per JustCall Sales Dialer dial, filled every 2 minutes by
 // the cold-call-sync edge function (which also creates the card for every "Appointment Booked", "Under Contract"
 // and "Follow Up" call). A rep is the JustCall agent email = their CRM login.
+// The tab does not download the dials. The database counts them (cc_core_cube, cc_meta, cc_segment_cube,
+// cc_hour_table, cc_day_dials) and the tab holds the counts plus the few rows that carry a meeting; after the first
+// load a refresh asks only for the days that changed. The counting rules live in cc-stats.js (node-tested).
 // A meeting = a cold-call Lead Tracker row that is not "Called Back" and was not removed: one rule for every number
 // on this tab (leaderboard, Manager, Call Queue, My bookings), the same rows the invoice and My Pay count
 // (Lars, 2026-12-18; rule and tests in cc-meetings.js). It belongs to the tracker row's setter, client and day.
@@ -64,6 +67,12 @@ import { renderMyPay, resetMyPay } from './my-pay.js?v=20261223162054';
 import { renderAcquisitionTab, ensureAcqData, reloadAcqData, getAcqCalls, acqNames, acqRoster } from './acq-cold-calling.js?v=20261223162054';
 import { leadCardId, matchLeadCards } from './lead-card.js?v=20261223162054';
 import { linkMeetings } from './cc-meetings.js?v=20261223162054';
+import { NO_CONNECTION, industryOf, isMeeting, meetingDate, trackerDay, applyCore, segRow, buildMeetings, tally, segTally, rowCount, segmentRows, MIN_DIALS, hourCounts } from './cc-stats.js?v=20261223162054';
+import { selectAllPages } from './paging.js?v=20261223162054';
+import { mergeSetting, replaceSetting } from './settings-merge.js?v=20261223162054';
+import { navClientCalls, onNavCalls } from './calling-nav.js?v=20261223162054';
+import { hourIn, ianaOf, EASTERN } from './cc-dial-hours.js?v=20261223162054';
+import { reportError } from './error-report.js?v=20261223162054';
 import { setterForEmail } from './sdr-money.js?v=20261223162054';
 import { boardPeriods, boardEmails, rankByBooked } from './cc-leaderboard.js?v=20261223162054';
 import { renderCallbacks, openCallbackCount } from './cold-call-callbacks.js?v=20261223162054';
@@ -136,26 +145,14 @@ export function clientUnderContractHtml(clientName) {
   }).join('');
   return wrap(note + body);
 }
-const NO_CONNECTION = new Set(['no_answer', 'voicemail', 'bad_number', 'desk_dq']);
 const OUTCOME_LABEL = {
   booked: 'Appointment booked', not_interested: 'Not interested', under_contract: 'Under contract', follow_up: 'Follow up',
   manager_not_around: 'Manager not around', no_answer: 'No answer', voicemail: 'Voicemail',
   bad_number: 'Bad number', desk_dq: 'Desk DQ', picked_up: 'Picked up (no disposition)',
 };
-// A dial's industry as the fulfillment dashboard names it (the lead list its phone came from, stamped by
-// cold-call-sync); a phone in no fulfillment list falls back to the JustCall list's own segment name.
-// r._mtgDay is set by linkMeetings() on the one row that carries each Lead Tracker meeting.
-const isMeeting = r => r._mtgDay != null;
-const meetingDate = r => r._mtgDay;
-// A Lead Tracker row's day: date_added ('M/D/YY' text), else the day the row was created.
-const trackerDay = r => {
-  const p = String(r.date_added || '').trim().split('/');
-  if (p.length === 3 && p.every(x => /^\d+$/.test(x))) return `${+p[2] < 100 ? 2000 + +p[2] : +p[2]}-${p[0].padStart(2, '0')}-${p[1].padStart(2, '0')}`;
-  return String(r.created_at || '').slice(0, 10);
-};
+// industryOf, isMeeting, meetingDate, trackerDay: cc-stats.js.
 /** A client's cold-call meetings on the Lead Tracker since a day. */
 const trackerMeetings = (name, from) => cc.ltMeetings.filter(r => r.client === name && r.day >= from).length;
-const industryOf = r => r.fulfillment_industry || r.industry || 'Unclassified';
 const DEFAULT_QUOTAS = { dialsPerDay: 100, connectionsPerDay: 30, bookedPerWeek: 10, showRate: 80, capPerClient: 2 };
 const SUBTABS = [
   { id: 'queue', label: 'Call Queue' },
@@ -169,12 +166,24 @@ const SUBTABS = [
   { id: 'acquisition', label: 'Acquisition', managerOnly: true }, // THT's own cold calling — never shown to client SDRs (acq-cold-calling.js)
   { id: 'mypay', label: 'My Pay', sdrOnly: true },
 ];
-const LOOKBACK_DAYS = 365; // the Industries ranking wants every dial; the call log is small
+const LOOKBACK_DAYS = 365; // meetings, industries and the lists in the dropdowns look back a year
 const POLL_MS = 120000;
+// Dials per day, rep and client are held for the weeks the screens can show: the trend goes back 12 weeks, the
+// leaderboard a month. One spare week so "12 weeks ago" is whole.
+const CORE_WEEKS = 13;
+const FULL_RELOAD_MS = 30 * 60000;    // a full re-read this often also picks up anything a "changed since" read can't see
+const CURSOR_OVERLAP_MS = 10 * 60000; // re-ask this far back: longer than any sync run, and safe against clock skew
 
 const cc = {
   loaded: false, loading: false, error: '',
-  calls: [],                 // cold_calls rows, last LOOKBACK_DAYS
+  core: [],                  // dials + connections per day, rep and client, last CORE_WEEKS weeks ({call_date, agent_email, client_name, n, k})
+  meets: [],                 // the rows that carry a meeting: marked dials, then Lead Tracker stand-ins (linkMeetings)
+  meta: { agents: [], clients: [], campaigns: [], industries: [], total: 0, first_day: null, last_called_at: null }, // last LOOKBACK_DAYS
+  lastCalledAt: null,        // newest dial in the database, from the last refresh
+  coreSince: '', coreCursor: '', fullAt: 0, metaAt: 0, meetVersion: '', meetSince: '', // what the next refresh asks for
+  seg: new Map(),            // 'from|to' → { rows, at, loading, error }: dials per industry / property type / client / outcome
+  hours: new Map(),          // 'from|to' → { rows, at, loading, error }: dials per rep and hour of day
+  dayDials: new Map(),       // 'YYYY-MM-DD' → { weekEmails, calls, at, loading, error }: one day's dials for the bars
   quotas: { ...DEFAULT_QUOTAS },
   pinned: [],                // client names the manager pinned to the top
   order: [],                 // client names in the order the manager dragged them (empty = automatic order)
@@ -204,6 +213,8 @@ const cc = {
   passed: null, passedLoading: false, // archived cold-call cards, for Bring back on the Lead Tracker rows
   manualDeal: '',            // lead-card cache key for the call history section
 };
+// The "who is dialing" strip reads the dot's data (calling-nav.js): draw it as soon as that first arrives.
+onNavCalls(() => { if (state.pipeline === 'cold_calling' && cc.loaded && !isSdr()) render(); });
 const _history = new Map();  // deal id → rendered call history HTML
 const _historyAt = new Map(); // same key → when it was last read
 const HISTORY_TTL_MS = 60000;
@@ -220,37 +231,71 @@ const today = () => getToday();
 const thisWeek = () => weekStart(today());
 
 // ─── Data ───
-async function loadAll() {
+const sinceYear = () => new Date(Date.now() - LOOKBACK_DAYS * 864e5).toISOString().slice(0, 10);
+const coreSince = () => addDays(thisWeek(), -7 * CORE_WEEKS);
+async function rpc(name, args) {
+  const { data, error } = await supabase.rpc(name, args);
+  if (error) throw error;
+  return data;
+}
+const SETTING_KEYS = ['cold_call_quotas', 'cold_call_pinned', 'cold_call_unlimited', 'cold_call_cap_by_client', 'cold_call_order', 'cold_call_order_by_rep', 'cold_call_snow_forecast', 'cold_call_snow_manual', 'cold_call_sdr_assign', 'cold_call_sdr_assign_next', 'cold_call_sdr_assign_switched'];
+let _meetInputs = { tracker: [], calls: [] }; // what the meetings were last linked from (cc_meeting_inputs)
+
+/** Link the meetings again from the rows we hold: the setter → login map can change between two refreshes. */
+function linkHeldMeetings() {
+  // Setter name → login: the first login that maps to it, skipping the retired shared seat.
+  const logins = [...new Set([...(state.assignableUsers || []).map(u => (u.email || '').toLowerCase()), ...cc.meta.agents.map(a => a.e), ...cc.core.map(r => r.agent_email)])].filter(e => e && !NOT_A_DIALER.has(e));
+  const linked = buildMeetings({ tracker: _meetInputs.tracker, calls: _meetInputs.calls, linkMeetings, emailForSetter: s => logins.find(e => setterForEmail(e) === s) || '' });
+  cc.meets = linked.meets;
+  cc.ltMeetings = linked.live;
+}
+
+/**
+ * First load: the counts for the weeks on screen, the year's lists, the meetings. After that a refresh asks only for
+ * the days whose dials changed and for the meetings if they changed; every FULL_RELOAD_MS everything is read again.
+ */
+async function loadAll({ full = false } = {}) {
   if (cc.loading) return;
   cc.loading = true;
   try {
-    const since = new Date(Date.now() - LOOKBACK_DAYS * 864e5).toISOString().slice(0, 10);
-    const rows = [];
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await supabase.from('cold_calls')
-        .select('call_id,campaign_name,client_name,phone10,contact_name,company,agent_email,agent_name,called_at,call_date,duration_sec,disposition,outcome,notes,recording_url,deal_id,show_status,industry,fulfillment_industry,property_type,booked_on,not_counted')
-        .gte('call_date', since).order('call_id', { ascending: true }).range(from, from + 999);
-      if (error) throw error;
-      rows.push(...(data || []));
-      if (!data || data.length < 1000) break;
-    }
+    const since = sinceYear(), from = coreSince();
+    const wantFull = full || !cc.coreCursor || cc.coreSince !== from || cc.meetSince !== since || Date.now() - cc.fullAt > FULL_RELOAD_MS;
+    const changedSince = wantFull ? null : new Date(Date.parse(cc.coreCursor) - CURSOR_OVERLAP_MS).toISOString();
     // Meetings for the weekly cap and the Manager bar come from the Lead Tracker (Aidan, 2026-12-15): a JustCall
     // "Appointment Booked" click that never became a tracker row is not a meeting.
-    // Through cold_call_meetings() and not the table: an SDR's own read of lead_tracker only returns the deals they
+    // Through cc_meeting_inputs() and not the table: an SDR's own read of lead_tracker only returns the deals they
     // booked, which left every other rep at 0 on their leaderboard and their weekly caps short.
-    const lt = await supabase.rpc('cold_call_meetings', { p_since: since }).limit(5000);
+    const [core, mi, meta, settingsRes] = await Promise.all([
+      rpc('cc_core_cube', { p_since: from, p_changed_since: changedSince }),
+      rpc('cc_meeting_inputs', { p_since: since, p_known_version: wantFull ? null : (cc.meetVersion || null) }), // no meetings without the tracker: an error here shows, dials are never counted instead
+      wantFull ? rpc('cc_meta', { p_since: since }) : null,
+      supabase.from('crm_settings').select('key,value').in('key', SETTING_KEYS),
+    ]);
     if (!(state.assignableUsers || []).length) await loadAssignableUsers().catch(() => null);
-    if (lt.error) throw lt.error; // no meetings without the tracker: show the error, never count dials instead
-    {
-      // Setter name → login: the first login that maps to it, skipping the retired shared seat.
-      const logins = [...new Set([...(state.assignableUsers || []).map(u => (u.email || '').toLowerCase()), ...rows.map(r => r.agent_email)])].filter(e => e && !NOT_A_DIALER.has(e));
-      const linked = linkMeetings({ tracker: (lt.data || []).map(r => ({ ...r, day: trackerDay(r) })), calls: rows, emailForSetter: s => logins.find(e => setterForEmail(e) === s) || '' });
-      for (const r of rows) r._mtgDay = linked.marks.get(r.call_id) || null;
-      cc.calls = rows.concat(linked.extras);
-      cc.ltMeetings = linked.live;
+    cc.core = applyCore(wantFull ? [] : cc.core, core);
+    cc.coreSince = from;
+    cc.coreCursor = core.server_time;
+    cc.lastCalledAt = core.last_called_at || null;
+    if (wantFull) cc.fullAt = Date.now();
+    // The year's lists (rep names, dropdowns, totals). A manager's are re-read whenever dials changed; a rep's every
+    // full reload, or at once when a login or client turns up that the lists don't know yet.
+    let freshMeta = meta;
+    if (!freshMeta) {
+      const agents = new Set(cc.meta.agents.map(a => a.e)), clients = new Set(cc.meta.clients.map(c => c.c));
+      const unknown = (core.rows || []).some(r => (r.e && !agents.has(r.e)) || (r.c && !clients.has(r.c)));
+      if (unknown || (!isSdr() && (core.rows || []).length)) freshMeta = await rpc('cc_meta', { p_since: since });
     }
-    const { data: settings } = await supabase.from('crm_settings').select('key,value').in('key', ['cold_call_quotas', 'cold_call_pinned', 'cold_call_unlimited', 'cold_call_cap_by_client', 'cold_call_order', 'cold_call_order_by_rep', 'cold_call_snow_forecast', 'cold_call_snow_manual', 'cold_call_sdr_assign', 'cold_call_sdr_assign_next', 'cold_call_sdr_assign_switched']);
-    for (const s of settings || []) {
+    if (freshMeta) {
+      freshMeta.agents = [...(freshMeta.agents || [])].sort((a, b) => a.f - b.f); // in the order of each login's first dial
+      cc.meta = { agents: [], clients: [], campaigns: [], industries: [], total: 0, first_day: null, last_called_at: null, ...freshMeta };
+      cc.metaAt = Date.now();
+    }
+    if (!mi.unchanged) _meetInputs = { tracker: mi.tracker || [], calls: mi.calls || [] };
+    cc.meetVersion = mi.version || '';
+    cc.meetSince = since;
+    linkHeldMeetings();
+    refreshLazy((core.rows || []).length > 0 || wantFull);
+    for (const s of settingsRes.data || []) {
       try {
         if (s.key === 'cold_call_quotas') cc.quotas = { ...DEFAULT_QUOTAS, ...JSON.parse(s.value) };
         // cold_call_pinned / cold_call_unlimited: retired 2026-12-05 (Pin and Make unlimited left the Manager table; a client's own cap replaces them).
@@ -268,13 +313,69 @@ async function loadAll() {
     cc.loaded = true;
   } catch (e) {
     console.error('Cold calling load failed:', e);
+    reportError('cold_calling_load', e);
     cc.error = e.message || String(e);
     cc.loaded = true;
+    cc.coreCursor = ''; // start again from a full read
   } finally {
     cc.loading = false;
   }
   if (state.pipeline === 'cold_calling') render();
 }
+
+// ─── Counts read only when a screen asks for them (Manager and Industries) ───
+// Each is kept under its range and read again on a refresh while a screen is still showing it.
+const LAZY_KEEP_MS = 3 * 60000;
+function lazy(map, key, read) {
+  let e = map.get(key);
+  if (!e) { e = { data: null, loading: false, error: '', usedAt: 0, read }; map.set(key, e); }
+  e.usedAt = Date.now();
+  if (e.data === null && !e.loading && !e.error) e.promise = loadLazy(e);
+  return e;
+}
+async function loadLazy(e) {
+  if (e.loading) return;
+  e.loading = true;
+  try { e.data = await e.read(); e.error = ''; }
+  catch (err) { console.warn('[cold calling] counts not read:', err && err.message || err); reportError('cold_calling_counts', err); e.error = (err && err.message) || String(err); }
+  e.loading = false;
+  if (state.pipeline === 'cold_calling') render();
+}
+/** After a refresh: read again what a screen used in the last few minutes; drop the rest. */
+function refreshLazy(changed) {
+  for (const map of [cc.seg, cc.hours, cc.dayDials]) {
+    for (const [key, e] of map) {
+      if (Date.now() - e.usedAt > LAZY_KEEP_MS) { map.delete(key); continue; }
+      if ((changed || e.error) && !e.loading) { e.error = ''; e.promise = loadLazy(e); }
+    }
+  }
+}
+/** Dials per industry, property type, client and outcome from a day on (the year when no day is given). null while loading. */
+function segFrom(from = '') {
+  const f = from && from > sinceYear() ? from : sinceYear();
+  const e = lazy(cc.seg, f, async () => ((await rpc('cc_segment_cube', { p_from: f, p_to: null })).rows || []).map(segRow));
+  return e.error ? { error: e.error } : e.data;
+}
+/** Resolves once the year's segment counts are in (or failed): for a pop-up that is drawn once, not on every render. */
+async function yearSegReady() {
+  segFrom();
+  const e = cc.seg.get(sinceYear());
+  if (e && e.promise) await e.promise;
+}
+const LAZY_NOTE = v => (v && v.error ? `<div style="font-size:12px;color:#dc2626">Couldn't load these numbers: ${esc(v.error)}</div>` : '<div style="font-size:12px;color:#94a3b8">Loading…</div>');
+
+// ─── Selections: what a screen counts ───
+const selectCalls = pred => ({ core: cc.core.filter(pred), meets: cc.meets.filter(pred) });
+const sub = (sel, pred) => ({ core: sel.core.filter(pred), meets: sel.meets.filter(pred) });
+const allCalls = () => ({ core: cc.core, meets: cc.meets });
+const repCalls = email => selectCalls(r => r.agent_email === email);
+const clientCalls = name => selectCalls(r => r.client_name === name);
+/** Any dial (or stand-in meeting) under this login in the last LOOKBACK_DAYS? */
+const hasRows = email => cc.meta.agents.some(a => a.e === email) || cc.core.some(r => r.agent_email === email) || cc.meets.some(r => r.agent_email === email);
+/** Every client name the dials carry. */
+const dialedClients = () => new Set([...cc.meta.clients.map(c => c.c), ...cc.core.map(r => r.client_name), ...cc.meets.map(r => r.client_name)].filter(Boolean));
+/** How many rows the call log holds for the year: every dial, plus each stand-in meeting. */
+const yearRows = () => (Number(cc.meta.total) || 0) + cc.meets.filter(r => r._tracker).length;
 
 /** Called on every render of the tab: first load, then a quiet refresh every 2 minutes while it is open. */
 export function ensureColdCallData() {
@@ -287,35 +388,27 @@ export function ensureColdCallData() {
   }
 }
 
+// One setting = one crm_settings row. A setting that is an object (per client, per rep) is saved one key at a time
+// (mergeSetting → the crm_settings_merge database function), so two managers changing different clients or reps no
+// longer undo each other. A setting that is a single list (a call order) is one value and is replaced whole.
+async function patchSetting(key, patch, remove = []) {
+  try { return await mergeSetting(supabase, key, patch, remove); }
+  catch (e) { reportError('cold_calling_setting', e, { key }); alert('Could not save: ' + (e.message || e)); return null; }
+}
 async function saveSetting(key, value) {
-  const { error } = await supabase.from('crm_settings').upsert(
-    { key, value: JSON.stringify(value), updated_at: new Date().toISOString() }, { onConflict: 'key' });
-  if (error) alert('Could not save: ' + error.message);
+  try { await replaceSetting(supabase, key, value); }
+  catch (e) { reportError('cold_calling_setting', e, { key }); alert('Could not save: ' + (e.message || e)); }
 }
 
 // ─── Metrics ───
-/** Dials made and meetings booked between from and to (inclusive dates; no dates = all of rows). */
-function tally(all, from = '', to = '9999-12-31') {
-  const rows = all.filter(r => r.call_date >= from && r.call_date <= to);
-  const dials = rows.length;
-  const connections = rows.filter(r => !NO_CONNECTION.has(r.outcome)).length;
-  const booked = all.filter(r => isMeeting(r) && meetingDate(r) >= from && meetingDate(r) <= to);
-  const showed = booked.filter(r => r.show_status === 'showed').length;
-  const noShow = booked.filter(r => r.show_status === 'no_show').length;
-  return {
-    dials, connections, booked: booked.length,
-    connectRate: dials ? Math.round(100 * connections / dials) : null,
-    showRate: showed + noShow ? Math.round(100 * showed / (showed + noShow)) : null,
-    showed, noShow,
-  };
-}
-const callsOn = (from, to = '9999-12-31') => cc.calls.filter(r => r.call_date >= from && r.call_date <= to);
+// tally(selection, from, to): dials made and meetings booked between from and to (cc-stats.js).
 
 /** Rep identity = the JustCall agent email = their CRM login. */
 function repName(email) {
   const u = (state.assignableUsers || []).find(x => (x.email || '').toLowerCase() === email);
   if (u && u.name) return u.name;
-  const any = cc.calls.find(r => r.agent_email === email);
+  const a = cc.meta.agents.find(x => x.e === email);
+  const any = a ? { agent_name: a.name } : cc.meets.find(r => r.agent_email === email);
   return (any && any.agent_name) || email || 'Unknown';
 }
 
@@ -434,7 +527,9 @@ const NOT_A_DIALER = new Set(['leads@theheadlinetheory.com']);
 /** Everyone who can be given work: SDR logins, plus anyone who has dialed (Ioannis dials as an employee). */
 function callers() {
   const emails = new Set((state.assignableUsers || []).filter(u => u.role === 'sdr').map(u => (u.email || '').toLowerCase()));
-  for (const r of cc.calls) if (r.agent_email) emails.add(r.agent_email.toLowerCase());
+  for (const a of cc.meta.agents) emails.add(a.e.toLowerCase());
+  for (const r of cc.core) if (r.agent_email) emails.add(r.agent_email.toLowerCase());
+  for (const r of cc.meets) if (r.agent_email) emails.add(r.agent_email.toLowerCase());
   for (const e of [...Object.keys(cc.assign), ...Object.keys(cc.assignNext)]) emails.add(e);
   return [...emails].filter(e => e && !e.startsWith('pentest-') && !NOT_A_DIALER.has(e)).sort((a, b) => repName(a).localeCompare(repName(b)));
 }
@@ -443,8 +538,18 @@ const coveredBy = c => callers().filter(e => covers(assignmentFor(e), c));
 
 /** Every cold-calling client with this week's numbers and cap flags, unsorted.
  *  An unlimited client reopens (unlocked) only once every client switched on has reached the cap this week. */
+let _weekDials = { core: null, week: '', by: new Map() }; // dials this week per client, rebuilt when the counts are re-read
+function weekDialsByClient() {
+  const wk = thisWeek();
+  if (_weekDials.core !== cc.core || _weekDials.week !== wk) {
+    const by = new Map();
+    for (const r of cc.core) if (r.call_date >= wk) by.set(r.client_name, (by.get(r.client_name) || 0) + r.n);
+    _weekDials = { core: cc.core, week: wk, by };
+  }
+  return _weekDials.by;
+}
 function clientRows() {
-  const week = callsOn(thisWeek());
+  const weekDials = weekDialsByClient();
   const baseCap = Number(cc.quotas.capPerClient) || 2;
   const rows = coldCallClients().map(c => {
     const cap = Number(cc.capByClient[c.name]) || baseCap; // this client's own cap when the manager set one
@@ -460,7 +565,7 @@ function clientRows() {
       unlimited: cc.unlimited.includes(c.name),
       bookedWeek,
       bookedMonth,           // display only (Manager → Month meetings); the cap and the call order never read it
-      dialsWeek: week.filter(r => r.client_name === c.name).length,
+      dialsWeek: weekDials.get(c.name) || 0,
       atCap: bookedWeek >= cap,
       cap,
     };
@@ -536,10 +641,8 @@ const LAST_SLOT_BADGE = `<span title="One meeting left this week. Another SDR ma
 
 /** This week's counted meetings for one client, read from the database now (not the 2-minute copy). */
 async function liveMeetingsThisWeek(clientName) {
-  const wk = thisWeek();
-  const { data, error } = await supabase.rpc('cold_call_meetings', { p_since: addDays(wk, -2) }).eq('client_name', clientName);
-  if (error) throw error;
-  return (data || []).filter(r => trackerDay(r) >= wk && str(r.callback_status).toLowerCase() !== 'called back').length;
+  // Counted by the database (cc_client_week_meetings): the same rule as before, and not cut off at 1000 rows.
+  return Number(await rpc('cc_client_week_meetings', { p_client: clientName, p_week_start: thisWeek() })) || 0;
 }
 
 /**
@@ -553,7 +656,7 @@ export async function checkSlotBeforeBooking(clientName) {
   try {
     const live = await liveMeetingsThisWeek(clientName);
     if (live >= r.cap) {
-      loadAll().then(() => render()).catch(() => {});
+      loadAll({ full: true }).then(() => render()).catch(() => {});
       return { ok: false, count: live, cap: r.cap, message: `${clientName} already has ${live}/${r.cap} meetings this week — the cap is reached. Book for another client.` };
     }
     return { ok: true, lastSlot: true, count: live, cap: r.cap, message: `Last slot for ${clientName} this week (${live}/${r.cap}). A booking another SDR made in the last 2 minutes may not show yet.` };
@@ -635,10 +738,11 @@ function repStatsHtml(rows) {
 /** Managers only: who is dialing now (calling-now.js). Admins see client + acquisition, Ioannis acquisition only. */
 function callingNowInput() {
   ensureAcqData();
-  // Only today matters; trim a year of calls to the last 36 h before the per-call ET-day work in callingNow.
+  // Only today matters: the last 36 h of dials, which the Cold Calling tab's dot already reads every minute
+  // (calling-nav.js), so this strip asks the database for nothing of its own.
   const since = new Date(Date.now() - 36 * 3600e3).toISOString();
   const recent = c => (c.called_at || c.calledAt || '') >= since;
-  const clientCalls = isAdmin() ? cc.calls.filter(recent).map(r => ({ agent_email: r.agent_email, calledAt: r.called_at, durationS: r.duration_sec || 0, kind: 'client', campaign: r.campaign_name || r.client_name })) : [];
+  const clientCalls = isAdmin() ? navClientCalls().filter(recent) : [];
   return { clientCalls, acqCalls: getAcqCalls().filter(recent), names: acqNames(), nowMs: Date.now(), admin: isAdmin(), roster: acqRoster() };
 }
 /** The strip at the top of every Cold Calling sub-tab except Manager, where each rep's status sits under their name
@@ -656,7 +760,7 @@ export function renderColdCallingHeader() {
   ensureColdCallData();
   const sub = state.coldCallSubTab || 'queue';
   const subCs = 'padding:6px 16px;font-size:12px;font-weight:600;font-family:var(--font);cursor:pointer;border:none;border-radius:6px;margin-right:4px';
-  const last = cc.calls.map(r => r.called_at || '').sort().pop();
+  const last = [cc.lastCalledAt, cc.meta.last_called_at].filter(Boolean).sort().pop();
   const lastTxt = last ? new Date(last).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never';
   return `${callingNowHtml()}${standingsStripHtml()}<div style="padding:0 20px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
     <div style="display:flex;gap:4px">
@@ -713,8 +817,8 @@ function queueHtml() {
         : `<div style="font-size:12px;color:#94a3b8">No clients are switched on for cold calling. A manager turns them on in Manager → Clients.</div>`), asPicker);
 
   const me = viewer;
-  const mine = cc.calls.filter(r => r.agent_email === me);
-  h += section(`${me === myEmail() ? 'My numbers' : esc(repName(me)) + "'s numbers"}${mine.length ? '' : ' (no dials under ' + esc(me) + ' yet)'}`, repStatsHtml(mine),
+  const mine = repCalls(me);
+  h += section(`${me === myEmail() ? 'My numbers' : esc(repName(me)) + "'s numbers"}${hasRows(me) ? '' : ' (no dials under ' + esc(me) + ' yet)'}`, repStatsHtml(mine),
     `<span style="font-size:11px;color:#94a3b8">Connections = someone picked up (not no answer, voicemail, bad number or desk DQ)</span>`);
 
   const clientByName = new Map(coldCallClients().map(c => [c.name, c]));
@@ -785,7 +889,7 @@ function trackerHtml() {
   // booked by the database, so they get it as it is, with no switch to anyone else's.
   if (cc.trackerScope === 'mine' && !isSdr()) {
     const me = (currentUser && currentUser.email || '').toLowerCase();
-    const mine = cc.calls.filter(r => r.agent_email === me && isMeeting(r) &&
+    const mine = cc.meets.filter(r => r.agent_email === me && isMeeting(r) &&
       (!cc.trackerClient || r.client_name === cc.trackerClient) && match(r.contact_name, r.campaign_name, r.client_name))
       .sort((a, b) => meetingDate(b).localeCompare(meetingDate(a)));
     return section('My bookings', controls + (mine.length
@@ -902,7 +1006,6 @@ function managerHtml() {
   const ownOrder = as ? savedRepOrder(cc.orderByRep, as).length > 0 : cc.order.length > 0;
   // A row that left this view (its rep was just unticked while viewing that rep's queue) takes its picker with it.
   if (cc.assignOpen && !ranked.some(r => r.name === cc.assignOpen)) cc.assignOpen = '';
-  const week = callsOn(thisWeek());
   let h = planToggleHtml();
   // Display only (manager table, never the rep's queue): cold-call meetings as counted here + email meetings as Analysis counts them.
   const allMeetings = allMeetingsThisWeek({ clients: ranked, entries: state.trackerEntries || [], isEmail: isEmailMeeting, resolveName: resolveClientName });
@@ -924,7 +1027,7 @@ function managerHtml() {
       <th style="${th}">#</th><th style="${th}">Client</th><th style="${th}">Rep</th><th style="${th}">Time zone</th><th style="${th}">Model</th><th style="${th}">Meetings / cap</th><th style="${th};cursor:pointer;user-select:none" data-action="ccSortAllMeetings" data-col="week" data-cc-sort="${sortBy === 'week' ? sort : ''}" title="Cold-call plus email meetings booked this week. Click to sort.">Week meetings${arrow('week')}</th><th style="${th};cursor:pointer;user-select:none" data-action="ccSortAllMeetings" data-col="month" data-cc-sort="${sortBy === 'month' ? sort : ''}" title="Cold-call plus email meetings booked this calendar month. Click to sort.">Month meetings${arrow('month')}</th><th style="${th}">Dials</th><th style="${th}">Connections</th><th style="${th}">Connect %</th><th style="${th}"></th></tr></thead><tbody>
     ${shown.map((r, i) => {
       const am = allMeetings.get(r.name);
-      const t = tally(cc.calls.filter(x => x.client_name === r.name), thisWeek());
+      const t = tally(clientCalls(r.name), thisWeek());
       return `<tr draggable="${sort || cc.assignOpen === r.name || cc.capEdit === r.name ? 'false' : 'true'}" data-cc-row="${esc(r.name)}" style="${r.capped ? 'background:#f1f5f9' : ''}">
         <td style="${td};font-weight:800;white-space:nowrap"><span class="cc-drag" title="${sort ? 'Sorted by ${sortedBy}. Click the ${sortedBy} header until the arrow is gone to drag again.' : 'Drag to move this client up or down the call queue'}" style="cursor:${sort ? 'not-allowed' : 'grab'};color:#94a3b8;margin-right:6px;user-select:none">⋮⋮</span>${i + 1}</td>
         <td style="${td};font-weight:700"><span role="button" data-action="ccClientData" data-name="${esc(r.name)}" title="Cold calling numbers for ${esc(r.name)}" style="cursor:pointer">${esc(r.name)}</span>${newClientBadge(r)}${snowBadge(r)} ${r.unlocked ? UNLIMITED_BADGE : ''}</td>
@@ -946,7 +1049,7 @@ function managerHtml() {
     const color = v == null ? '#94a3b8' : v >= target ? '#15803d' : v >= target * 0.6 ? '#b45309' : '#dc2626';
     return `<td style="${td};font-weight:700;color:${color}" title="${period ? period + ' · ' : ''}target ${target}${suffix}">${v == null ? '—' : v + suffix}</td>`;
   };
-  const reps = [...new Set(cc.calls.filter(r => r.call_date >= thisWeek() || r.call_date === today()).map(r => r.agent_email).filter(Boolean))].sort();
+  const reps = [...new Set(cc.core.filter(r => r.call_date >= thisWeek() || r.call_date === today()).map(r => r.agent_email).filter(Boolean))].sort();
   h += section(planning() ? `SDR assignments next week, from ${fmtDay(switchDay())}` : 'SDR assignments', assignmentsHtml(everyone));
 
 
@@ -955,7 +1058,7 @@ function managerHtml() {
       <tr><th style="${th}">Rep</th><th style="${th};border-left:1px solid #e2e8f0">Dials</th><th style="${th}">Connections</th><th style="${th}">Booked</th>
         <th style="${th};border-left:1px solid #e2e8f0">Dials</th><th style="${th}">Connections</th><th style="${th}">Connect %</th><th style="${th}">Booked</th><th style="${th};border-left:1px solid #e2e8f0">Show rate</th></tr></thead><tbody>
       ${reps.map(email => {
-        const mine = cc.calls.filter(r => r.agent_email === email);
+        const mine = repCalls(email);
         const d = tally(mine, today(), today());
         const w = tally(mine, thisWeek());
         const all = tally(mine);
@@ -973,25 +1076,27 @@ function managerHtml() {
 
   // Reps who dialed in the last 30 days (not just this week), so Monday mornings still show the 30-day numbers.
   const last30 = addDays(today(), -29);
-  const reps30 = [...new Set(cc.calls.filter(r => r.call_date >= last30).map(r => r.agent_email).filter(Boolean))].sort();
+  const reps30 = [...new Set(cc.core.filter(r => r.call_date >= last30).map(r => r.agent_email).filter(Boolean))].sort();
   h += section('$ per dial: what each rep makes every time they click dial', renderDollarsPerDial(reps30.map(email => {
-    const mine = cc.calls.filter(r => r.agent_email === email);
+    const mine = repCalls(email);
     return { name: repName(email), email, periods: { today: tally(mine, today(), today()), week: tally(mine, thisWeek()), last30: tally(mine, last30) } };
   })));
   h += `<div style="font-size:12px;color:#64748b;margin:-6px 0 14px">Each rep over past weeks (the chart) is on the <a data-action="ccSubTab" data-tab="leaderboard" style="color:var(--purple);font-weight:700;cursor:pointer">Leaderboard</a>, which the SDRs see too.</div>`;
 
   // Dispositions this week, per client: where the dials go (list quality shows up in bad number / desk DQ).
   const order = ['booked', 'under_contract', 'follow_up', 'not_interested', 'manager_not_around', 'picked_up', 'no_answer', 'voicemail', 'bad_number', 'desk_dq'];
-  const byClient = ranked.map(r => ({ name: r.name, rows: week.filter(x => x.client_name === r.name) })).filter(x => x.rows.length);
-  h += section('Dispositions this week', byClient.length ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="${th}">Client</th>
+  const week = segFrom(thisWeek()); // this week's dials per client and outcome, counted by the database
+  const dialsIn = rows => rows.reduce((n, r) => n + r.n, 0);
+  const byClient = Array.isArray(week) ? ranked.map(r => ({ name: r.name, rows: week.filter(x => x.client_name === r.name) })).filter(x => dialsIn(x.rows)) : [];
+  h += section('Dispositions this week', !Array.isArray(week) ? LAZY_NOTE(week) : byClient.length ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="${th}">Client</th>
       ${order.map(o => `<th style="${th}">${esc(OUTCOME_LABEL[o])}</th>`).join('')}<th style="${th}">Dials</th></tr></thead><tbody>
-      ${[...byClient, { name: 'All clients', rows: week }].map(x => `<tr${x.name === 'All clients' ? ' style="font-weight:700;background:#f1f5f9"' : ''}><td style="${td}">${esc(x.name)}</td>
-        ${order.map(o => { const n = x.rows.filter(r => r.outcome === o).length; return `<td style="${td};color:${n ? '#0f172a' : '#cbd5e1'}">${n}${n && x.rows.length ? `<span style="color:#94a3b8;font-size:10px"> ${Math.round(100 * n / x.rows.length)}%</span>` : ''}</td>`; }).join('')}
-        <td style="${td};font-weight:700">${x.rows.length}</td></tr>`).join('')}</tbody></table></div>
+      ${[...byClient, { name: 'All clients', rows: week }].map(x => { const dials = dialsIn(x.rows); return `<tr${x.name === 'All clients' ? ' style="font-weight:700;background:#f1f5f9"' : ''}><td style="${td}">${esc(x.name)}</td>
+        ${order.map(o => { const n = dialsIn(x.rows.filter(r => r.outcome === o)); return `<td style="${td};color:${n ? '#0f172a' : '#cbd5e1'}">${n}${n && dials ? `<span style="color:#94a3b8;font-size:10px"> ${Math.round(100 * n / dials)}%</span>` : ''}</td>`; }).join('')}
+        <td style="${td};font-weight:700">${dials}</td></tr>`; }).join('')}</tbody></table></div>
       <div style="font-size:11px;color:#94a3b8;margin-top:6px">"Picked up (no disposition)" = JustCall connected the call but no outcome was picked. Every call should get one.</div>`
     : '<div style="font-size:12px;color:#94a3b8">No dials this week yet.</div>');
 
-  const booked = cc.calls.filter(isMeeting).sort((a, b) => meetingDate(b).localeCompare(meetingDate(a)));
+  const booked = cc.meets.filter(isMeeting).sort((a, b) => meetingDate(b).localeCompare(meetingDate(a)));
   h += section('Booked meetings: did they show?', booked.length ? `<div style="font-size:12px;color:#475569;margin-bottom:8px">The client tells us in their reply to the pass-off (within 24 hours of the meeting). Mark it here; it drives every show rate.</div>
     <table style="width:100%;border-collapse:collapse"><thead><tr><th style="${th}">Booked</th><th style="${th}">Client</th><th style="${th}">Contact</th><th style="${th}">Rep</th><th style="${th}">Showed?</th></tr></thead><tbody>
     ${booked.map(r => `<tr><td style="${td}">${esc(meetingDate(r))}</td><td style="${td}">${esc(r.client_name || '?')}</td><td style="${td}">${esc(r.contact_name || '')}</td><td style="${td}">${esc(repName(r.agent_email))}</td>
@@ -1013,7 +1118,7 @@ function managerHtml() {
 
   // Industries: a lot of numbers, so it sits at the bottom, closed until someone opens it (Aidan, 2026-11-18).
   h += `<details style="background:#f8fafc;border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:14px"${window.ccIndustriesOpen ? ' open' : ''} ontoggle="window.ccIndustriesOpen=this.open">
-    <summary style="cursor:pointer;font-size:13px;font-weight:800;color:#0f172a">Industries: keep / watch / cut <span style="font-size:11px;font-weight:400;color:#94a3b8">${cc.calls.length} dials in the last ${LOOKBACK_DAYS} days · click to open</span></summary>
+    <summary style="cursor:pointer;font-size:13px;font-weight:800;color:#0f172a">Industries: keep / watch / cut <span style="font-size:11px;font-weight:400;color:#94a3b8">${yearRows()} dials in the last ${LOOKBACK_DAYS} days · click to open</span></summary>
     <div style="margin-top:10px">${industryVerdictTable()}</div></details>`;
 
   h += section('SDR access', `<div style="font-size:12px;color:#475569">An SDR signs in with Google and sees only this tab: a company account invited as <b>sdr</b>, or a personal Gmail added under Settings → Users → <b>Approved Gmail accounts</b>. Give them a JustCall Sales Dialer seat under the same email, so their dials count as theirs.</div>`);
@@ -1021,21 +1126,32 @@ function managerHtml() {
 }
 
 // ─── Manager: when each rep was dialing, and booking rate by hour of day (cc-dial-times.js) ───
-let _dialRows = { src: null, clients: null, rows: [] }; // the dials in the screen's shape, rebuilt only when the call log is re-read
+// The database counts the dials per rep and hour (cc_hour_table) and hands over one day's dials for the bars
+// (cc_day_dials); the meetings are the rows this tab already holds, read on the same clocks.
 function dialTimesHtml() {
   ensureAcqData();
-  if (_dialRows.src !== cc.calls || _dialRows.clients !== state.clients) {
-    const zone = new Map((state.clients || []).map(c => [c.name, zoneOf(c)]));
-    _dialRows = { src: cc.calls, clients: state.clients, rows: cc.calls.filter(r => r.called_at).map(r => ({
-      email: (r.agent_email || '').toLowerCase(), calledAt: r.called_at, day: r.call_date, durationS: r.duration_sec || 0,
-      connected: !NO_CONNECTION.has(r.outcome), meeting: isMeeting(r), zone: zone.get(r.client_name) || '' })) };
-  }
+  const zone = new Map((state.clients || []).map(c => [c.name, zoneOf(c)]));
   // Acquisition dials only draw on the day bar; only the days around the picked one are worth an Eastern-day lookup.
   const acqCalls = isAdmin() ? getAcqCalls().filter(c => c.agent_email && c.calledAt).map(c => ({ email: String(c.agent_email).toLowerCase(), calledAt: c.calledAt, durationS: c.durationS, get day() { return etDay(c.calledAt); } })) : [];
-  const dialed = new Set(_dialRows.rows.map(r => r.email));
+  const dialed = new Set([...cc.meta.agents.filter(a => Number(a.nt) > 0).map(a => a.e.toLowerCase()), ...cc.core.map(r => (r.agent_email || '').toLowerCase())]);
   const nameOf = email => { const n = repName(email); return n === email ? (acqNames().get(email) || email) : n; };
-  return renderDialTimes({ section, calls: _dialRows.rows, acqCalls, today: today(), nameOf,
-    reps: callers().filter(e => dialed.has(e)).map(e => ({ email: e, name: repName(e) })) });
+  return renderDialTimes({ section, acqCalls, today: today(), nameOf, firstDay: cc.meta.first_day || '',
+    reps: callers().filter(e => dialed.has(e)).map(e => ({ email: e, name: repName(e) })),
+    /** One day's dials and the reps who dialed that week, or null while loading / { error }. */
+    dayDials: day => {
+      const e = lazy(cc.dayDials, day, async () => { const d = await rpc('cc_day_dials', { p_day: day }); return { weekEmails: d.week_emails || [], calls: d.calls || [] }; });
+      return e.error ? { error: e.error } : e.data;
+    },
+    /** Dials per rep and hour for a range of days, with the meetings booked on those dials, or null while loading / { error }. */
+    hours: range => {
+      const from = range.from && range.from > sinceYear() ? range.from : sinceYear();
+      const e = lazy(cc.hours, from + '|' + range.to, async () => (await rpc('cc_hour_table', { p_from: from, p_to: range.to })).rows || []);
+      if (e.error) return { error: e.error };
+      if (!e.data) return null;
+      const meets = cc.meets.filter(r => !r._tracker && r.called_at && r.call_date >= range.from && r.call_date <= range.to)
+        .map(r => ({ email: (r.agent_email || '').toLowerCase(), hp: hourIn(r.called_at, ianaOf(zone.get(r.client_name) || '')), he: hourIn(r.called_at, EASTERN) }));
+      return { rows: e.data, meets };
+    } });
 }
 
 // ─── Manager: each rep over past weeks, one line per rep (Aidan, 2026-11-16) ───
@@ -1087,7 +1203,7 @@ function trendPeriods() {
     for (let k = 0; k < 7; k++) {
       const d = addDays(from, k);
       if (d > t) break;
-      if (k >= 5 && !cc.calls.some(r => r.call_date === d)) continue;
+      if (k >= 5 && !cc.core.some(r => r.call_date === d)) continue;
       out.push({ from: d, to: d, partial: d === t, axis: k === 0 ? shortDate(d) : '', long: `${DOW[(k + 1) % 7]} ${shortDate(d)}${d === t ? ' (today, so far)' : ''}`, head: `${DOW[(k + 1) % 7]} ${shortDate(d)}` });
     }
   }
@@ -1122,15 +1238,15 @@ function repTrendsHtml() {
   const start = periods[0].from, end = periods[periods.length - 1].to;
   // Reps with a dial in the range, plus every SDR login even at zero — a flat line is the point.
   const filtered = !!(trend.trade || trend.client);
-  const pool = cc.calls.filter(r => (!trend.trade || tradeOf(r.client_name) === trend.trade) && (!trend.client || r.client_name === trend.client));
+  const pool = selectCalls(r => (!trend.trade || tradeOf(r.client_name) === trend.trade) && (!trend.client || r.client_name === trend.client));
   const reps = everyone.map((email, i) => {
-    const mine = pool.filter(r => r.agent_email === email);
+    const mine = sub(pool, r => r.agent_email === email);
     const vals = periods.map(p => tally(mine, p.from, p.to)[m.key]);
     return { email, name: repName(email), short: repName(email).split(' ')[0], color: REP_COLORS[i] || '#94a3b8', vals, total: tally(mine, start, end)[m.key], dials: tally(mine, start, end).dials };
   }).filter(r => (r.dials > 0 || (!filtered && sdrs.has(r.email))) && (!bookedOnly || onBoard.has(r.email)));
   // With two or more reps, the team total is drawn too (dark, thicker): the trend for the trade or client as a whole.
   // On the reps' booked-only view it is the total of the reps shown, so it never carries an admin's meetings.
-  const teamPool = bookedOnly ? pool.filter(r => onBoard.has(r.agent_email)) : pool;
+  const teamPool = bookedOnly ? sub(pool, r => onBoard.has(r.agent_email)) : pool;
   if (reps.length > 1) reps.push({ email: '', name: 'All reps', short: 'All', color: '#1e293b', team: true,
     vals: periods.map(p => tally(teamPool, p.from, p.to)[m.key]), total: tally(teamPool, start, end)[m.key] });
 
@@ -1141,10 +1257,10 @@ function repTrendsHtml() {
   const controls = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
     ${bookedOnly ? '' : TREND_METRICS.map(x => chip('metric', x.key, x.label)).join('') + '<span style="width:1px;height:18px;background:#e2e8f0;margin:0 4px"></span>'}${chip('gran', 'week', 'Per week')}${chip('gran', 'day', 'Per day')}
     <span style="width:1px;height:18px;background:#e2e8f0;margin:0 4px"></span>${[4, 8, 12].map(n => chip('weeks', n, n + ' weeks')).join('')}
-    <span style="width:1px;height:18px;background:#e2e8f0;margin:0 4px"></span>${chip('trade', '', 'All trades')}${TRADES.filter(t => cc.calls.some(r => tradeOf(r.client_name) === t)).map(t => chip('trade', t, t)).join('')}
+    <span style="width:1px;height:18px;background:#e2e8f0;margin:0 4px"></span>${chip('trade', '', 'All trades')}${TRADES.filter(t => [...dialedClients()].some(c => tradeOf(c) === t)).map(t => chip('trade', t, t)).join('')}
     <select data-action="ccTrendClient" style="padding:4px 8px;font-size:11px;border:1px solid ${trend.client ? '#1e1b4b' : 'var(--border)'};border-radius:999px;font-weight:600;color:#334155">
       <option value="">${trend.trade ? 'All ' + esc(trend.trade) + ' clients' : 'All clients'}</option>
-      ${[...new Set(cc.calls.map(r => r.client_name).filter(Boolean))].filter(c => !trend.trade || tradeOf(c) === trend.trade).sort().map(c => `<option value="${esc(c)}" ${trend.client === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+      ${[...dialedClients()].filter(c => !trend.trade || tradeOf(c) === trend.trade).sort().map(c => `<option value="${esc(c)}" ${trend.client === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
     </select></div>`;
   const scopeTxt = trend.client ? esc(trend.client) : trend.trade ? esc(trend.trade) + ' clients' : '';
   if (!reps.length) return controls + `<div style="font-size:12px;color:#94a3b8">No dials${scopeTxt ? ' for ' + scopeTxt : ''} in the ${rangeTxt}.</div>`;
@@ -1230,13 +1346,13 @@ const longDate = d => `${DOW[new Date(d + 'T12:00:00').getDay()]} ${shortDate(d)
 const periodDates = p => p.from === p.to ? longDate(p.from) : `${longDate(p.from)} – ${longDate(p.to)}`;
 /** Every ranked rep with their numbers in each period, placed on meetings booked in the period picked. A rep with
  *  no meeting in it has no place yet. */
-function boardRows(periods, pickKey, pool = cc.calls) {
+function boardRows(periods, pickKey, pool = allCalls()) {
   const sdrs = new Set((state.assignableUsers || []).filter(u => u.role === 'sdr').map(u => (u.email || '').toLowerCase()));
   const since = periods.map(p => p.from).sort()[0];
   return rankByBooked(boardEmails(callers(), state.assignableUsers).map(email => {
-    const mine = pool.filter(r => r.agent_email === email);
+    const mine = sub(pool, r => r.agent_email === email);
     const by = Object.fromEntries(periods.map(p => [p.key, tally(mine, p.from, p.to)]));
-    return { email, name: repName(email), by, booked: by[pickKey].booked, active: sdrs.has(email) || mine.some(r => r.call_date >= since) };
+    return { email, name: repName(email), by, booked: by[pickKey].booked, active: sdrs.has(email) || mine.core.some(r => r.call_date >= since) };
   }).filter(r => r.active));
 }
 const medal = place => ['🥇', '🥈', '🥉'][place - 1] || `<span style="color:#94a3b8;font-weight:700">${place}</span>`;
@@ -1258,7 +1374,7 @@ function leaderboardHtml() {
   const periods = boardPeriods(today());
   const pick = periods.find(p => p.key === board.period) || periods[1];
   const detail = boardDetail();
-  const pool = cc.calls.filter(r => (!trend.trade || tradeOf(r.client_name) === trend.trade) && (!trend.client || r.client_name === trend.client));
+  const pool = selectCalls(r => (!trend.trade || tradeOf(r.client_name) === trend.trade) && (!trend.client || r.client_name === trend.client));
   const rows = boardRows(periods, pick.key, pool);
   const me = myEmail();
   const scope = trend.client ? ' · ' + esc(trend.client) : trend.trade ? ' · ' + esc(trend.trade) + ' clients' : '';
@@ -1315,35 +1431,7 @@ function assignmentsHtml(ranked) {
 // outrank 6 in 380. Ties (every segment at 0 booked) break on under-contract calls (future pipeline), then on the
 // share of dials that reached a person, then on the lowest desk-DQ rate (how well the list fits). Segments with
 // fewer than MIN_DIALS dials are listed after the rest: too early to rank against them.
-function wilsonLow(k, n, z = 1.96) {
-  if (!n) return 0;
-  const p = k / n, z2 = z * z;
-  return Math.max(0, (p + z2 / (2 * n) - z * Math.sqrt(p * (1 - p) / n + z2 / (4 * n * n))) / (1 + z2 / n));
-}
-const MIN_DIALS = 50; // below this a segment is shown but flagged as too early to judge
-
-function segmentRows(rows, keyOf) {
-  const groups = new Map();
-  for (const r of rows) {
-    const k = keyOf(r) || 'Unclassified';
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(r);
-  }
-  return [...groups.entries()].map(([name, rs]) => {
-    const t = tally(rs);
-    const n = (o) => rs.filter(r => r.outcome === o).length;
-    return {
-      name, dials: t.dials, connections: t.connections, booked: t.booked,
-      underContract: n('under_contract'), notInterested: n('not_interested'), deskDq: n('desk_dq'), badNumber: n('bad_number'),
-      clients: [...new Set(rs.map(r => r.client_name).filter(Boolean))],
-      per100: t.dials ? 100 * t.booked / t.dials : 0,
-      low: 100 * wilsonLow(t.booked, t.dials),
-      connectRate: t.dials ? t.connections / t.dials : 0,
-      dqRate: t.dials ? n('desk_dq') / t.dials : 0,
-    };
-  }).sort((a, b) => ((a.dials < MIN_DIALS) - (b.dials < MIN_DIALS)) || (b.low - a.low) || (b.underContract / (b.dials || 1) - a.underContract / (a.dials || 1)) ||
-    (b.connectRate - a.connectRate) || (a.dqRate - b.dqRate) || (b.dials - a.dials));
-}
+// wilsonLow, MIN_DIALS and segmentRows: cc-stats.js.
 
 function rankingTable(segs, label) {
   const pctTxt = v => Math.round(100 * v) + '%';
@@ -1393,9 +1481,12 @@ function industryVerdict(s, avg) {
   return { label: 'Watch', color: '#b45309', bg: '#fef3c7', why };
 }
 function industryVerdictTable() {
-  const total = tally(cc.calls);
+  // Every dial of the year and this week's, per industry: counted by the database (cc_segment_cube).
+  const year = segFrom(), week = segFrom(thisWeek());
+  if (!Array.isArray(year) || !Array.isArray(week)) return LAZY_NOTE(Array.isArray(year) ? week : year);
+  const total = segTally({ seg: year, meets: cc.meets });
   const avg = total.dials ? total.booked / total.dials : 0;
-  const segs = segmentRows(cc.calls, industryOf);
+  const segs = segmentRows({ seg: year, meets: cc.meets }, industryOf);
   if (!segs.length) return '<div style="font-size:12px;color:#94a3b8">No dials yet.</div>';
   const pctTxt = v => v == null ? '—' : v + '%';
   return `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead>
@@ -1404,9 +1495,9 @@ function industryVerdictTable() {
       <th style="${th};border-left:1px solid #e2e8f0">Dials</th><th style="${th}">Connections</th><th style="${th}">Connect %</th><th style="${th}">Meetings</th>
       <th style="${th};border-left:1px solid #e2e8f0">Dials</th><th style="${th}">Connections</th><th style="${th}">Connect %</th><th style="${th}">Meetings</th><th style="${th}">Dials / meeting</th><th style="${th}">Showed / no-show</th><th style="${th}">Verdict</th></tr></thead><tbody>
     ${segs.map((s, i) => {
-      const rows = cc.calls.filter(r => industryOf(r) === s.name);
-      const w = tally(rows, thisWeek());
-      const a = tally(rows);
+      const meets = cc.meets.filter(r => industryOf(r) === s.name);
+      const w = segTally({ seg: week.filter(r => industryOf(r) === s.name), meets: meets.filter(r => meetingDate(r) >= thisWeek()) });
+      const a = segTally({ seg: year.filter(r => industryOf(r) === s.name), meets });
       const v = industryVerdict(s, avg);
       return `<tr>
         <td style="${td};font-weight:800">${i + 1}</td>
@@ -1425,17 +1516,20 @@ function industryVerdictTable() {
 /** Manager → click a client's name: this week against the cap, what has worked for them, showed / no-show. */
 export function clientColdCallStatsHtml(clientName) {
   const r = rankedClients().find(x => x.name === clientName);
-  const mine = cc.calls.filter(x => x.client_name === clientName);
+  const mine = clientCalls(clientName);
   const w = tally(mine, thisWeek());
-  const a = tally(mine);
-  const segs = segmentRows(mine, industryOf);
+  // All-time: the year's dials for this client per industry (cc_segment_cube), with the meetings held here.
+  const year = segFrom();
+  const yearSel = { seg: Array.isArray(year) ? year.filter(x => x.client_name === clientName) : [], meets: mine.meets };
+  const a = segTally(yearSel);
+  const segs = Array.isArray(year) ? segmentRows(yearSel, industryOf) : null;
   const cap = r ? r.cap : (Number(cc.quotas.capPerClient) || 2);
   const box = (label, v) => `<div style="flex:1;min-width:90px"><div style="font-size:10px;color:#64748b;font-weight:600;text-transform:uppercase">${label}</div><div style="font-size:18px;font-weight:800;color:#0f172a">${v}</div></div>`;
   return `<div style="margin-bottom:16px;padding:12px;background:#f5f3ff;border-radius:8px;border:1px solid #ddd6fe">
     <div style="font-size:11px;font-weight:700;color:#6d28d9;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Cold calling this week${r && r.unlocked ? ' · ' + UNLIMITED_BADGE : r && r.capped ? ' · <span style="color:#fff;background:#6b7280;padding:1px 6px;border-radius:8px;font-size:9px">CAPPED</span>' : r && r.lastSlot ? ' · ' + LAST_SLOT_BADGE : ''}</div>
     <div style="margin-bottom:10px">${r && r.unlocked ? capCell(r) : bar(w.booked, cap, { cap: true })}<div style="font-size:10px;color:#94a3b8;margin-top:2px">${r && r.unlimited ? `meetings this week / weekly cap (unlimited once every client has ${cap})` : 'meetings this week / weekly cap'}</div></div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">${box('Dials', w.dials)}${box('Connections', w.connections)}${box('Connect %', w.connectRate == null ? '—' : w.connectRate + '%')}${box('All-time meetings', `${a.booked}<span style="font-size:11px;color:#64748b;font-weight:600"> / ${a.dials} dials</span>`)}${box('Showed / no-show', `${a.showed} / ${a.noShow}`)}</div>
-    ${segs.length ? `<table style="width:100%;border-collapse:collapse"><thead><tr><th style="${th}">Industry</th><th style="${th}">Dials</th><th style="${th}">Reached a person</th><th style="${th}">Meetings</th><th style="${th}">Desk DQ</th></tr></thead><tbody>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">${box('Dials', w.dials)}${box('Connections', w.connections)}${box('Connect %', w.connectRate == null ? '—' : w.connectRate + '%')}${box('All-time meetings', `${a.booked}<span style="font-size:11px;color:#64748b;font-weight:600"> / ${segs ? a.dials : '…'} dials</span>`)}${box('Showed / no-show', `${a.showed} / ${a.noShow}`)}</div>
+    ${!segs ? LAZY_NOTE(year) : segs.length ? `<table style="width:100%;border-collapse:collapse"><thead><tr><th style="${th}">Industry</th><th style="${th}">Dials</th><th style="${th}">Reached a person</th><th style="${th}">Meetings</th><th style="${th}">Desk DQ</th></tr></thead><tbody>
       ${segs.map(s => `<tr><td style="${td}">${esc(s.name)}</td><td style="${td}">${s.dials}</td><td style="${td}">${Math.round(100 * s.connectRate)}%</td><td style="${td};font-weight:700;color:${s.booked ? '#15803d' : 'inherit'}">${s.booked}</td><td style="${td}">${Math.round(100 * s.dqRate)}%</td></tr>`).join('')}
     </tbody></table>` : '<div style="font-size:12px;color:#94a3b8">No dials for this client yet.</div>'}
   </div>`;
@@ -1444,8 +1538,12 @@ export function clientColdCallStatsHtml(clientName) {
 function industriesHtml() {
   const f = cc.industryFilter || { days: 0, client: '' };
   const since = f.days ? new Date(Date.now() - f.days * 864e5).toISOString().slice(0, 10) : '';
-  const rows = cc.calls.filter(r => (!since || r.call_date >= since) && (!f.client || r.client_name === f.client));
-  const clients = [...new Set(cc.calls.map(r => r.client_name).filter(Boolean))].sort();
+  // The dials in the range, per industry / property type / client / outcome, counted by the database; the meetings
+  // are the rows held here, cut to the same range and client.
+  const cube = segFrom(since);
+  const inClient = r => !f.client || r.client_name === f.client;
+  const rows = { seg: Array.isArray(cube) ? cube.filter(inClient) : [], meets: cc.meets.filter(r => (!since || r.call_date >= since) && inClient(r)) };
+  const clients = [...dialedClients()].sort();
   const controls = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
     <select data-action="ccIndustryDays" style="padding:5px 8px;font-size:12px;border:1px solid var(--border);border-radius:6px">
       ${[[0, 'All dials'], [7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([d, l]) => `<option value="${d}" ${f.days === d ? 'selected' : ''}>${l}</option>`).join('')}
@@ -1453,7 +1551,8 @@ function industriesHtml() {
     <select data-action="ccIndustryClient" style="padding:5px 8px;font-size:12px;border:1px solid var(--border);border-radius:6px">
       <option value="">All clients</option>${clients.map(n => `<option value="${esc(n)}" ${f.client === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}
     </select>
-    <span style="font-size:11px;color:#94a3b8">${rows.length} dials</span></div>`;
+    <span style="font-size:11px;color:#94a3b8">${Array.isArray(cube) ? rowCount(rows) : '…'} dials</span></div>`;
+  if (!Array.isArray(cube)) return section('Industries ranked by meetings booked', controls + LAZY_NOTE(cube));
   const how = `<div style="font-size:11px;color:#94a3b8;margin-top:8px">Ranked on meetings per 100 dials, using the cautious end of the range (95% lower bound), so a lucky small sample can't outrank a proven one. Ties go to more under-contract calls, then more dials that reached a person, then fewer desk DQs. Segments under ${MIN_DIALS} dials are greyed and listed last: too early to judge. Industry = as the fulfillment dashboard names it: the lead list the dialed phone was built from (a phone in no fulfillment list uses the JustCall list's name); property type = read from the property's name (a name with no telling word takes its list's segment).</div>`;
   const ind = segmentRows(rows, industryOf);
   const prop = segmentRows(rows, r => r.property_type);
@@ -1479,8 +1578,8 @@ async function loadFeedback() {
 function feedbackHtml() {
   if (!cc.feedback && !cc.feedbackLoading) loadFeedback();
   const clients = coldCallClients().map(c => c.name).sort();
-  const lists = [...new Set(cc.calls.map(r => r.campaign_name).filter(Boolean))].sort();
-  const industries = [...new Set(cc.calls.map(industryOf))].filter(i => i !== 'Unclassified').sort();
+  const lists = [...new Set([...cc.meta.campaigns, ...cc.meets.map(r => r.campaign_name)].filter(Boolean))].sort();
+  const industries = [...new Set([...cc.meta.industries, ...cc.meets.map(industryOf)])].filter(i => i !== 'Unclassified').sort();
   const sel = (id, opts, blank) => `<select id="${id}" style="padding:6px 8px;font-size:12px;border:1px solid var(--border);border-radius:6px;max-width:240px"><option value="">${blank}</option>${opts.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select>`;
   const form = section('Give feedback on a list', `<div style="font-size:12px;color:#475569;margin-bottom:8px">Anything about the lists you're calling: wrong kinds of properties, bad numbers, what's working, an idea for the next list. It goes to whoever builds the lists, and you'll see here when it's been dealt with.</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
@@ -1683,8 +1782,8 @@ async function removeBooking(dealId) {
   const { data: rows, error } = await supabase.from('cold_calls')
     .update({ not_counted: `Removed: ${reason} · ${who} · ${getToday()}` }).eq('deal_id', dealId).select('call_id');
   if (error) { alert('Could not update the meeting count, nothing was removed: ' + error.message); return; }
-  for (const r of cc.calls || []) if (r.deal_id === dealId) { r.not_counted = 'Removed: ' + reason; r._mtgDay = null; }
-  cc.calls = (cc.calls || []).filter(r => !(r._tracker && r.deal_id === dealId));
+  for (const r of _meetInputs.calls) if (r.deal_id === dealId) { r.not_counted = 'Removed: ' + reason; r._mtgDay = null; }
+  cc.meets = cc.meets.filter(r => r.deal_id !== dealId);
   cc.ltMeetings = cc.ltMeetings.filter(m => m.deal_id !== dealId);
   const [{ sbCreateInteraction }, { deleteDeal }] = await Promise.all([
     import('./api.js?v=20261223162054'), import('./deals.js?v=20261223162054')]);
@@ -1776,7 +1875,7 @@ registerActions({
         const made = (out.cards || []).filter(c => c.created).length;
         cc.syncNote = `${out.synced} dials pulled${made ? `, ${made} new card${made === 1 ? '' : 's'}` : ''}`;
       }
-      await Promise.all([loadAll(), reloadAcqData()]); // client calls + the Acquisition tab's own data
+      await Promise.all([loadAll({ full: true }), reloadAcqData()]); // client calls + the Acquisition tab's own data
       // The cards too: the sync can create one ("1 new card") that this tab otherwise saw only at the next 2-minute sync.
       const { initialSync } = await import('./api.js?v=20261223162054');
       await initialSync(false);
@@ -1911,13 +2010,17 @@ registerActions({
     if (pinning && cc.order.length) cc.order = [name, ...cc.order.filter(n => n !== name)];
     // Same for every rep who has their own dragged order and calls this client.
     const client = coldCallClients().find(c => c.name === name);
+    const before = cc.orderByRep;
     const byRep = pinning && client ? pinInRepOrders(cc.orderByRep, name, email => covers(assignmentFor(email), client)) : cc.orderByRep;
     const repsMoved = byRep !== cc.orderByRep;
     cc.orderByRep = byRep;
     render();
     await saveSetting('cold_call_pinned', cc.pinned);
     if (pinning && cc.order.length) await saveSetting('cold_call_order', cc.order);
-    if (repsMoved) await saveSetting('cold_call_order_by_rep', cc.orderByRep);
+    if (repsMoved) { // only the reps whose order moved
+      const moved = Object.fromEntries(Object.entries(byRep).filter(([email, list]) => list !== before[email]));
+      await patchSetting('cold_call_order_by_rep', moved);
+    }
   },
   async ccSnow(el) {
     const name = el.dataset.name;
@@ -1930,16 +2033,21 @@ registerActions({
     } else {
       cc.snowManual = { ...cc.snowManual, [name]: { mode: 'on', until: addDays(today(), SNOW_MANUAL_DAYS - 1), by } };
     }
-    for (const [k, v] of Object.entries(cc.snowManual)) if (!v || v.until < today()) delete cc.snowManual[k];
+    const expired = [];
+    for (const [k, v] of Object.entries(cc.snowManual)) if (!v || v.until < today()) { delete cc.snowManual[k]; expired.push(k); }
     render();
-    await saveSetting('cold_call_snow_manual', cc.snowManual);
+    // This client's switch, and the entries that have run out: nothing else in the setting is written.
+    const saved = await patchSetting('cold_call_snow_manual', { [name]: cc.snowManual[name] }, expired.filter(k => k !== name));
+    if (saved) { cc.snowManual = saved; render(); }
   },
   async ccResetOrder() {
     if (cc.managerAs) { // one rep's own order: back to the all-clients order, which is left alone
       const { [cc.managerAs]: _gone, ...rest } = cc.orderByRep;
+      const who = cc.managerAs;
       cc.orderByRep = rest;
       render();
-      await saveSetting('cold_call_order_by_rep', cc.orderByRep);
+      const saved = await patchSetting('cold_call_order_by_rep', {}, [who]);
+      if (saved) { cc.orderByRep = saved; render(); }
       return;
     }
     cc.order = [];
@@ -1956,9 +2064,11 @@ registerActions({
     // A meeting with no dial of its own (a Lead Tracker stand-in row) saves onto its deal's dials instead.
     const standIn = String(el.dataset.id).startsWith('lt-');
     const id = standIn ? el.dataset.id : Number(el.dataset.id);
-    const row = cc.calls.find(r => r.call_id === id);
+    const row = cc.meets.find(r => r.call_id === id);
     const next = row && row.show_status === el.dataset.status ? null : el.dataset.status; // click again to clear
     if (row) row.show_status = next;
+    // A stand-in is rebuilt from its deal's dials on every refresh: keep them in step with what is saved below.
+    if (standIn && row && row.deal_id) for (const c of _meetInputs.calls) if (c.deal_id === row.deal_id) c.show_status = next;
     render();
     if (standIn && !(row && row.deal_id)) return;
     const { error } = standIn ? await supabase.from('cold_calls').update({ show_status: next }).eq('deal_id', row.deal_id)
@@ -1980,12 +2090,15 @@ registerActions({
     if (n < 1 || n === std) delete next[name]; else next[name] = n;
     cc.capByClient = next;
     render();
-    await saveSetting('cold_call_cap_by_client', next);
+    // Only this client's cap is written (or removed): another manager's cap for another client stays.
+    const saved = name in next ? await patchSetting('cold_call_cap_by_client', { [name]: next[name] }) : await patchSetting('cold_call_cap_by_client', {}, [name]);
+    if (saved) { cc.capByClient = saved; render(); }
   },
   // Manager → click a client's name: that client's cold calling numbers and JustCall campaigns, in a pop-up.
-  ccClientData(el) {
+  async ccClientData(el) {
     if (isSdr()) return;
     const name = el.dataset.name;
+    await yearSegReady(); // the pop-up is drawn once: have this client's all-time numbers first
     document.getElementById('cc-client-data')?.remove();
     document.body.insertAdjacentHTML('beforeend', `<div id="cc-client-data" data-action="ccClientDataClose" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.45);display:flex;justify-content:center;align-items:start;padding:40px 20px;overflow-y:auto">
       <div style="background:#fff;border-radius:12px;width:100%;max-width:640px;padding:18px 20px;box-shadow:0 20px 50px rgba(15,23,42,.3)">
@@ -2002,9 +2115,14 @@ registerActions({
   async ccSaveQuotas() {
     const q = {};
     for (const k of Object.keys(DEFAULT_QUOTAS)) q[k] = Math.max(0, Number(document.getElementById('ccq-' + k)?.value) || 0);
+    const was = cc.quotas;
     cc.quotas = q;
     render();
-    await saveSetting('cold_call_quotas', q);
+    // Only the quotas that were changed on this screen are written.
+    const changed = Object.fromEntries(Object.entries(q).filter(([k, v]) => v !== was[k]));
+    if (!Object.keys(changed).length) return;
+    const saved = await patchSetting('cold_call_quotas', changed);
+    if (saved) { cc.quotas = { ...DEFAULT_QUOTAS, ...saved }; render(); }
   },
   async ccToggleClient(el, e) {
     if (e.type !== 'change') return;
@@ -2062,16 +2180,20 @@ function changeAssign(email, change) {
       if (error) { alert('Could not save: ' + error.message); return; }
       const read = key => { try { return asPlan(JSON.parse((data || []).find(r => r.key === key)?.value || '{}')); } catch (_) { return {}; } }; // a bad row reads as empty, as on load
       const latest = read('cold_call_sdr_assign');
+      // The change is worked out on the value just read, then ONLY this rep's entry is written (crm_settings_merge):
+      // another manager's change to another rep, saved a moment ago or a moment later, is never overwritten.
       if (plan) {
-        const next = planned(latest, read('cold_call_sdr_assign_next'));
-        await saveSetting('cold_call_sdr_assign_next', next);
-        if (_assignPending === 1 && JSON.stringify(next) !== JSON.stringify(cc.assignNext)) { cc.assignNext = next; render(); }
+        const entry = planned(latest, read('cold_call_sdr_assign_next'))[k];
+        const saved = await patchSetting('cold_call_sdr_assign_next', { [k]: entry });
+        const next = saved ? asPlan(saved) : null;
+        if (next && _assignPending === 1 && JSON.stringify(next) !== JSON.stringify(cc.assignNext)) { cc.assignNext = next; render(); }
         return;
       }
-      const next = applyRepChange(latest, email, change, stamp);
-      await saveSetting('cold_call_sdr_assign', next);
+      const entry = applyRepChange(latest, email, change, stamp)[k];
+      const saved = await patchSetting('cold_call_sdr_assign', { [k]: entry });
+      const next = saved ? asPlan(saved) : null;
       // Nothing else of ours waiting: what was written is the truth, including anything picked up from the re-read.
-      if (_assignPending === 1 && JSON.stringify(next) !== JSON.stringify(cc.assign)) { cc.assign = next; render(); }
+      if (next && _assignPending === 1 && JSON.stringify(next) !== JSON.stringify(cc.assign)) { cc.assign = next; render(); }
     } finally {
       _assignPending--;
     }
@@ -2091,7 +2213,8 @@ async function saveShownOrder(as, names) {
   if (as) { // one rep's queue: only that rep's order changes
     cc.orderByRep = { ...cc.orderByRep, [as]: names };
     render();
-    await saveSetting('cold_call_order_by_rep', cc.orderByRep);
+    const saved = await patchSetting('cold_call_order_by_rep', { [as]: names });
+    if (saved) { cc.orderByRep = saved; render(); }
     return;
   }
   cc.order = names;

@@ -12,6 +12,13 @@ const POLL_MS = 60e3;
 const LOOKBACK_MS = 36 * 3600e3; // covers "today" in Eastern time from any time zone
 const nav = { clientCalls: [], acqCalls: [], names: new Map() };
 let _timer = null;
+let _loadedOnce = false;
+const _firstLoad = [];
+/** The last 36 h of client dials this module already polls (admins only; [] for everyone else). The Cold Calling
+ *  tab's "who is dialing" strip reads these instead of holding its own copy of the call log. */
+export const navClientCalls = () => nav.clientCalls;
+/** Run fn once, after the first read has landed. */
+export function onNavCalls(fn) { if (_loadedOnce) fn(); else _firstLoad.push(fn); }
 
 const isManager = () => (isAdmin() || isEmployee()) && !isSdr();
 
@@ -44,6 +51,7 @@ async function refresh() {
     console.warn('[calling tab] refresh failed:', e.message || e); // keep the last good badge
   }
   paint();
+  if (!_loadedOnce) { _loadedOnce = true; for (const fn of _firstLoad.splice(0)) { try { fn(); } catch (e) { console.warn('[calling tab]', e); } } }
 }
 
 /** Started from subscribeRealtime (api.js); safe to call again on reconnect. */

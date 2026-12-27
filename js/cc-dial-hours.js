@@ -37,7 +37,7 @@ export const hourLabel = (h) => `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`;
  * for every hour from the first to the last hour that has a dial (never narrower than 9a–5p), zeros included.
  * rate = meetings ÷ dials, null with no dials.
  */
-export function hourTable(calls, { minFrom = 9, minTo = 17 } = {}) {
+export function hourTable(calls, opts = {}) {
   const by = new Map();
   for (const c of calls) {
     const h = hourIn(c.calledAt, c.tz || EASTERN);
@@ -45,6 +45,15 @@ export function hourTable(calls, { minFrom = 9, minTo = 17 } = {}) {
     r.dials++; if (c.connected) r.connects++; if (c.meeting) r.meetings++;
     by.set(h, r);
   }
+  return hourTableFromCounts([...by.values()], opts);
+}
+
+/**
+ * The same table from counts that are already per hour: [{ hour, dials, connects, meetings }] (one entry per hour,
+ * as cc-stats.js hourCounts builds them from the database's per-hour counts).
+ */
+export function hourTableFromCounts(counts, { minFrom = 9, minTo = 17 } = {}) {
+  const by = new Map((counts || []).map((c) => [c.hour, c]));
   const hours = [...by.keys()];
   const lo = Math.min(minFrom, ...hours), hi = Math.max(minTo, ...hours);
   const rate = (r) => (r.dials ? r.meetings / r.dials : null);
