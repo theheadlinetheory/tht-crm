@@ -17,7 +17,16 @@ export function rowToPlan(row) {
     emailPay: num(row.email_pay),
     coldCallPay: num(row.cold_call_pay),
     tier: at != null && pay != null ? { at, pay } : undefined,
+    demo: demoTerms(row),
   };
+}
+
+// Demo Tracker terms (demo-pay.js); undefined = not paid per demo.
+function demoTerms(row) {
+  const show = num(row.demo_show_pay), bonus = num(row.demo_close_bonus);
+  if (show == null || bonus == null) return undefined;
+  const from = row.demo_terms_from || null;
+  return { show, bonus, from, priorShow: from ? num(row.demo_prior_show_pay) : null, priorBonus: from ? num(row.demo_prior_close_bonus) : null };
 }
 
 let status = 'idle'; // 'idle' | 'loading' | 'ready' | 'error'
@@ -50,7 +59,8 @@ export function resetPayPlans() {
 async function fetchRows() {
   const { supabase } = await import('./supabase-client.js?v=20261228040756');
   const { data, error } = await supabase.from('setter_pay_plans')
-    .select('setter,paypal,biweekly_base,email_pay,cold_call_pay,tier_at,tier_pay');
+    .select('setter,paypal,biweekly_base,email_pay,cold_call_pay,tier_at,tier_pay,'
+      + 'demo_show_pay,demo_close_bonus,demo_terms_from,demo_prior_show_pay,demo_prior_close_bonus');
   if (error) throw error;
   return data || [];
 }

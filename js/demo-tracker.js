@@ -6,19 +6,9 @@ import { sbCreateDemoEntry, sbUpdateDemoEntry, sbDeleteDemoEntry, sbUpdateDeal, 
 import { render, refreshModal } from './render.js?v=20261228040756';
 import { isAdmin, isStaff } from './auth.js?v=20261228040756';
 import { markDemo } from './disco-outcome.js?v=20261228040756';
+import { loadPayPlans, needsPayPlans, clearPayPlansError, payPlansState, planFor, onPayPlansReset } from './pay-plans.js?v=20261228040756';
+import { demoPayout, demoRates } from './demo-pay.js?v=20261228040756';
 import { esc, str, svgIcon } from './utils.js?v=20261228040756';
-
-// Comp change agreed with Ioannis on the Dec 8 2026 call: a qualified show
-// pays $200 flat and the close bonus ends. Demos held before that keep the old
-// $100 + $50-on-close terms. Mirrored in tht-payroll ledger-sync.
-const NEW_DEMO_TERMS_FROM = '2026-12-08';
-const DEMO_SHOW_PAYOUT = 200;
-const LEGACY_DEMO_SHOW_PAYOUT = 100;
-const LEGACY_DEMO_CLOSE_BONUS = 50;
-// A demo with no call date yet is a new booking, so it is on the new terms.
-const onNewTerms = callDate => !str(callDate) || str(callDate) >= NEW_DEMO_TERMS_FROM;
-const showPayout = callDate => onNewTerms(callDate) ? DEMO_SHOW_PAYOUT : LEGACY_DEMO_SHOW_PAYOUT;
-const closeBonus = callDate => onNewTerms(callDate) ? 0 : LEGACY_DEMO_CLOSE_BONUS;
 
 const SHOW_OPTIONS = ['Showed', 'No-Show'];
 
@@ -48,23 +38,14 @@ const COLUMNS = [
   { key: 'notes',       label: 'Notes',       width: '',      editable: true,  editType: 'text' },
 ];
 
-// Who a demo payout is actually owed to. Ioannis is the appointment setter and
-// is paid per booking; Aidan and Lars book their own demos as owners and earn
-// nothing for them. Kept as a list so adding a second setter is a one-line
-// change rather than a rewrite of the payout rules.
-const PAID_REPS = ['Ioannis'];
+const payoutFor = e => demoPayout(planFor(str(e.bookedBy)),
+  { showStatus: str(e.showStatus), outcome: str(e.outcome), bookedBy: str(e.bookedBy), callDate: str(e.callDate) });
 
-function calcPayout(showStatus, outcome, bookedBy, callDate) {
-  if (!PAID_REPS.includes(str(bookedBy))) return 0;
-  if (showStatus !== 'Showed') return 0;
-  if (!outcome || outcome === 'Not Qualified') return 0;
-  if (outcome === 'Qualified — Closed Won') return showPayout(callDate) + closeBonus(callDate);
-  // A postponed demo still pays the base — the booking was qualified, which is
-  // what the base rewards. Spelled out rather than left to the 'Qualified'
-  // prefix so a future outcome cannot inherit a payout by accident.
-  if (outcome === OUTCOME_NOT_NOW) return showPayout(callDate);
-  if (outcome.startsWith('Qualified')) return showPayout(callDate);
-  return 0;
+// Sets entry.payout when it can be worked out; otherwise leaves the stored amount and returns null.
+function reprice(entry) {
+  const p = payoutFor(entry); // null while plans are not loaded, unless nothing is owed
+  if (p !== null) entry.payout = p;
+  return p;
 }
 
 /**
@@ -112,6 +93,11 @@ function getFilteredEntries() {
 export function renderDemoTracker() {
   if (!isStaff()) return '<div style="padding:40px;text-align:center;color:var(--text-muted)">Access restricted.</div>';
 
+  if (isAdmin() && needsPayPlans()) loadPayPlans().then(render);
+  const plansReady = payPlansState() === 'ready';
+  // Payout cells are green from the highest "show plus close bonus" on any loaded plan's earlier terms.
+  const greenFrom = Math.min(...state.demoEntries.map(e => planFor(str(e.bookedBy))?.demo).filter(t => t?.from)
+    .map(t => t.priorShow + t.priorBonus));
   const entries = getFilteredEntries();
   const visibleCols = isAdmin() ? COLUMNS : COLUMNS.filter(c => c.key !== 'payout' && c.key !== 'paidStatus' && c.key !== 'datePaid');
   const f = state.demoFilters;
@@ -180,8 +166,9 @@ export function renderDemoTracker() {
 
       if (col.key === 'payout') {
         const amt = Number(entry.payout) || 0;
-        const color = amt >= 150 ? '#059669' : amt > 0 ? '#2563eb' : '#9ca3af';
-        html += `<td style="padding:6px;font-weight:600;color:${color}">$${amt}</td>`;
+        const color = amt > 0 && amt >= greenFrom ? '#059669' : amt > 0 ? '#2563eb' : '#9ca3af';
+        const noPlan = !amt && plansReady && str(entry.bookedBy) && !planFor(str(entry.bookedBy));
+        html += `<td style="padding:6px;font-weight:600;color:${color}">${noPlan ? 'no plan' : '$' + amt}</td>`;
         continue;
       }
 
@@ -247,13 +234,15 @@ async function saveDemoCell(entryId, field, value) {
   const oldValue = entry[field];
   if (oldValue === value) { state.demoEditingCell = null; render(); return; }
 
+  const oldPayout = entry.payout;
   entry[field] = value;
 
-  if (field === 'showStatus' || field === 'outcome' || field === 'bookedBy' || field === 'callDate') {
+  const affectsPay = field === 'showStatus' || field === 'outcome' || field === 'bookedBy' || field === 'callDate';
+  if (affectsPay) {
     if (field === 'showStatus' && value === 'No-Show') {
       entry.outcome = '';
     }
-    entry.payout = calcPayout(str(entry.showStatus), str(entry.outcome), str(entry.bookedBy), str(entry.callDate));
+    reprice(entry);
   }
 
   state.demoEditingCell = null;
@@ -265,13 +254,18 @@ async function saveDemoCell(entryId, field, value) {
   try {
     const updates = { [field]: value };
     if (field === 'showStatus' && value === 'No-Show') { updates.outcome = ''; updates.payout = 0; }
-    else if (field === 'showStatus' || field === 'outcome' || field === 'bookedBy' || field === 'callDate') { updates.payout = entry.payout; }
+    else if (affectsPay) {
+      if (payoutFor(entry) !== 0) await loadPayPlans();
+      const payout = reprice(entry);
+      if (payout !== null) { updates.payout = payout; render(); }
+      else showToast(payPlansState() === 'ready' ? 'Saved. No pay plan on file, so the payout was not changed.' : "Saved. Couldn't load pay plans, so the payout was not changed.", 'warn');
+    }
     await sbUpdateDemoEntry(entryId, camelToSnake(updates));
     flashSaveStatus(true);
     if (field === 'showStatus' || field === 'outcome') saveAnswerToDeal(entry);
   } catch (e) {
     entry[field] = oldValue;
-    entry.payout = calcPayout(str(entry.showStatus), str(entry.outcome), str(entry.bookedBy), str(entry.callDate));
+    entry.payout = oldPayout;
     render();
     flashSaveStatus(false);
     console.error('Demo tracker update failed:', e);
@@ -426,6 +420,7 @@ function openDemoPayoutReportModal() {
   overlay.className = 'modal-overlay';
   overlay.onclick = () => overlay.remove();
   document.body.appendChild(overlay);
+  clearPayPlansError();
   renderDemoPayoutModal();
 }
 
@@ -437,12 +432,24 @@ function renderDemoPayoutModal() {
   const monthNames = ['','January','February','March','April','May','June','July','August','September','October','November','December'];
 
   const monthLabel = `${monthNames[m]}/${String(y).slice(-2)}`;
+  if (needsPayPlans()) loadPayPlans().then(renderDemoPayoutModal);
+  const notice = payPlansState() === 'error' ? "Couldn't load pay plans. Close this report and open it again to retry."
+    : payPlansState() !== 'ready' ? 'Loading pay plans…'
+    : !state.demoEntries.some(e => planFor(str(e.bookedBy))) ? 'No pay plan on file.' : '';
+  if (notice) {
+    overlay.innerHTML = `<div class="modal" style="width:520px" onclick="event.stopPropagation()">
+      <div class="modal-header"><h3>Demo Payout Report</h3><button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button></div>
+      <div class="modal-body">${notice}</div></div>`;
+    return;
+  }
+  const termsOf = e => planFor(str(e.bookedBy))?.demo;
+  const inMonth = state.demoEntries.filter(e => str(e.month) === monthLabel);
+  const unplanned = inMonth.filter(e => str(e.bookedBy) && !planFor(str(e.bookedBy))).length;
   // Payable reps only. This report is what a payout is actually run off, and it
   // derives its totals from the rows (each qualified show's rate + any close bonus)
   // rather than summing the payout column — so without this filter an owner's
-  // own booking silently added to what Ioannis was owed.
-  const entries = state.demoEntries.filter(e =>
-    str(e.month) === monthLabel && PAID_REPS.includes(str(e.bookedBy)));
+  // own booking silently added to what a setter was owed. Payable = their plan has demo terms.
+  const entries = inMonth.filter(termsOf);
 
   const total = entries.length;
   const noShows = entries.filter(e => str(e.showStatus) === 'No-Show').length;
@@ -452,9 +459,15 @@ function renderDemoPayoutModal() {
   const notRightNow = entries.filter(e => str(e.outcome) === OUTCOME_NOT_NOW).length;
   const notQualified = entries.filter(e => str(e.outcome) === 'Not Qualified').length;
 
-  const sumOf = (rows, rate) => rows.reduce((t, e) => t + rate(e.callDate), 0);
-  const qualifiedPayout = sumOf(entries.filter(e => str(e.outcome).startsWith('Qualified')), showPayout);
-  const closeBonuses = sumOf(entries.filter(e => str(e.outcome) === 'Qualified — Closed Won'), closeBonus);
+  const sumOf = (rows, part) => rows.reduce((t, e) => t + demoRates(termsOf(e), str(e.callDate))[part], 0);
+  const qualifiedPayout = sumOf(entries.filter(e => str(e.outcome).startsWith('Qualified')), 'show');
+  const closeBonuses = sumOf(entries.filter(e => str(e.outcome) === 'Qualified — Closed Won'), 'bonus');
+  // "ended <date>" once every paid plan's current terms carry no close bonus.
+  const paid = state.demoEntries.map(termsOf).filter(Boolean);
+  const ended = paid.length && paid.every(t => !t.bonus && t.from)
+    ? new Date(paid.map(t => t.from).sort().pop() + 'T00:00:00Z')
+      .toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).replace(',', '')
+    : '';
   const grandTotal = qualifiedPayout + closeBonuses;
 
   let h = `<div class="modal" style="width:520px;max-height:80vh" onclick="event.stopPropagation()">
@@ -501,16 +514,19 @@ function renderDemoPayoutModal() {
           <span>Qualified shows (${qualified})</span><span style="font-weight:600">$${qualifiedPayout}</span>
         </div>
         <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:13px">
-          <span>Close bonuses (ended Dec 8 2026)</span><span style="font-weight:600">$${closeBonuses}</span>
+          <span>Close bonuses${ended ? ` (ended ${ended})` : ''}</span><span style="font-weight:600">$${closeBonuses}</span>
         </div>
         <div style="border-top:1px solid var(--border);padding-top:8px;margin-top:8px;display:flex;justify-content:space-between;font-size:16px;font-weight:700">
           <span>Total Payout</span><span style="color:#059669">$${grandTotal}</span>
         </div>
       </div>
+      ${unplanned ? `<div style="font-size:12px;color:#d97706">${unplanned} call(s) booked by someone with no pay plan on file are not counted.</div>` : ''}
     </div>
   </div>`;
   overlay.innerHTML = h;
 }
+
+onPayPlansReset(() => document.getElementById('demo-payout-overlay')?.remove());
 
 // ─── Filter handlers ───
 
