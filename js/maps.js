@@ -10,7 +10,7 @@
 import { state, pendingWrites } from './app.js?v=20261228041359';
 import { CA_PROVINCES, CA_POSTAL, CA_CITIES, detectCountry, isInternationalAddress } from './config.js?v=20261228041359';
 import { render, refreshModal } from './render.js?v=20261228041359';
-import { invokeEdgeFunction } from './api.js?v=20261228041359';
+import { invokeEdgeFunction, showToast } from './api.js?v=20261228041359';
 import { str, esc } from './utils.js?v=20261228041359';
 import { findClientForDeal, lookupClientInfo } from './client-info.js?v=20261228041359';
 import { attachCountyHover } from './county-hover.js?v=20261228041359';
@@ -468,7 +468,10 @@ export async function batchGeocode(addresses){
           const loc=r.response?.results?.[0]?.location;
           if(loc) geocodeCache[part[i]]={lat:loc.lat,lng:loc.lng};
         });
-      } catch(e){ console.warn('Geocode batch error:', e); }
+      } catch(e){
+        console.warn('Geocode batch error:', e);
+        showToast('Address lookup failed. Some map pins are missing.', 'warning');
+      }
     }
   }
 

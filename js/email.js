@@ -179,6 +179,7 @@ async function resolveCountyPrice(address, countyPricing) {
     return null;
   } catch (e) {
     console.warn('County pricing lookup failed:', e);
+    showToast('County price lookup failed. The normal price was used: check the lead cost.', 'warning');
     return null;
   }
 }

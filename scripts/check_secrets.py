@@ -22,10 +22,18 @@ KINDS = {
     "ghl": r"\bpit-[0-9a-f]{8}-[0-9a-f-]{27}",
     "private key": r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----(?:\\n|\s)*[A-Za-z0-9+/=]{40,}",
     "url key": r"[?&](?:api_?key|token|secret)=([A-Za-z0-9_-]{20,})",
+    "slack app": r"\bxapp-[0-9]-[A-Za-z0-9-]{20,}",
+    "stripe test": r"\b(?:sk|rk)_test_[A-Za-z0-9]{16,}",
+    "database url": r"\bpostgres(?:ql)?://[^:\s/'\"]+:([^@\s$<{\[\]'\"]{8,})@",
 }
 # NAME = 'value' where the name says it is a key and the value looks random.
 NAMED = re.compile(r"""(?i)\b[\w-]*(?:api_?key|_key|secret|token|passw(?:or)?d|_sid)["']?\s*[:=]\s*["'`]?([A-Za-z0-9_\-./+=:]{20,})""")
 KINDS = {k: re.compile(v) for k, v in KINDS.items()}
+# Places where a value is only a key if it looks random: a written-out header, or a `|| 'value'` fallback.
+LOOSE = {
+    "auth header": re.compile(r"""\b(?:Bearer|Basic)\s+([A-Za-z0-9+/=_\-.:]{20,})"""),
+    "fallback": re.compile(r"""(?:\|\||\?\?)\s*["'`]([A-Za-z0-9+/=_\-:]{20,})["'`]"""),
+}
 
 ALLOWED = {
     "b679437183bb04fc": "Supabase anon key: public by design, the access rules are the gate",
@@ -57,6 +65,14 @@ def scan(text):
             for m in NAMED.finditer(line):
                 if random_looking(m[1]) and not allowed(m[1]):
                     hit = "named key"
+        if not hit:
+            for kind, rx in LOOSE.items():
+                for m in rx.finditer(line):
+                    # A fallback is often a sheet or folder id: it counts only where the line talks about a key.
+                    if kind == "fallback" and not re.search(r"(?i)key|secret|token|passw|auth", line[:m.start()]):
+                        continue
+                    if random_looking(m[1]) and not allowed(m[1]):
+                        hit = kind
         if hit:
             found.append((i, hit))
     return found
@@ -65,9 +81,13 @@ def scan(text):
 def self_test():
     h = hashlib.sha256(b"x").hexdigest()
     bad = [f"const API_KEY = '{h[:40]}';", "SLACK=xoxb-" + "1234567890-" + h[:24], f"https://v.example/x?api_key={h[:39]}",
-           "GEO_KEY = '" + h[:39].translate(str.maketrans("fedc98", "16a663")) + "'", "a = 'sk_live_" + h[:24] + "'", f"JUSTCALL_API_SECRET={h[:40]}", "eyJ" + h[:30] + ".eyJ" + h[:30] + "." + h[:20]]
+           "GEO_KEY = '" + h[:39].translate(str.maketrans("fedc98", "16a663")) + "'", "a = 'sk_live_" + h[:24] + "'", f"JUSTCALL_API_SECRET={h[:40]}", "eyJ" + h[:30] + ".eyJ" + h[:30] + "." + h[:20],
+           "-H 'Authorization: Bearer " + h[:32] + "'", "Basic " + h[:40], "const k = env.AUTH || '" + h[:32] + "';", "xapp-1-" + h[:30],
+           "sk_test_" + h[:24], "postgresql://postgres:" + h[:16] + "@db.example.com:5432/postgres"]
     good = ["const KEY = Deno.env.get('JUSTCALL_API_KEY') ?? '';", "GEOCODIO_KEY=<not kept in git>", "api_key=${process.env.GEOCODIO_KEY}",
-            "key: 'cold_call_sdr_assign_switched'", "SLACK_BOT_TOKEN=\"xoxb-your-token-here\"", "'-----BEGIN PRIVATE KEY-----'", "SHEET_ID = 'abc'"]
+            "key: 'cold_call_sdr_assign_switched'", "SLACK_BOT_TOKEN=\"xoxb-your-token-here\"", "'-----BEGIN PRIVATE KEY-----'", "SHEET_ID = 'abc'",
+            "Authorization: `Bearer ${token}`", "Authorization: Bearer <your-api-key-goes-here>", "const u = x || 'cold_call_sdr_assign';", "SHEET_ID = env.SHEET_ID || '" + h[:32] + "';",
+            "postgresql://postgres:[YOUR-PASSWORD]@db.example.com/postgres"]
     for s in bad:
         assert scan(s), "missed: " + s[:20]
     for s in good:
