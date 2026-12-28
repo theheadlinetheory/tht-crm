@@ -12,13 +12,13 @@
 //   CCs are ALSO editable here, on the idle checklist and on review rows.
 //   Lars's signature appended. The Client Info sheet is NOT used.
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261228131619';
-import { state } from './app.js?v=20261228131619';
-import { render } from './render.js?v=20261228131619';
-import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=20261228131619';
-import { esc, str, svgIcon, jsArg } from './utils.js?v=20261228131619';
-import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20261228131619';
-import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, applyWeeklyGroupTemplate, mergeWeeklyGroups, weeklyGreeting } from './weekly-template.js?v=20261228131619';
+import { supabase } from './supabase-client.js?v=20261228142432';
+import { state } from './app.js?v=20261228142432';
+import { render } from './render.js?v=20261228142432';
+import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=20261228142432';
+import { esc, str, svgIcon, jsArg } from './utils.js?v=20261228142432';
+import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20261228142432';
+import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, applyWeeklyGroupTemplate, mergeWeeklyGroups, weeklyGreeting } from './weekly-template.js?v=20261228142432';
 
 // Both live on the fulfillment-dashboard Supabase project (verify_jwt=false)
 const STATS_PROXY_URL = 'https://zrmobsgcfcloufajemxj.supabase.co/functions/v1/smartlead-proxy';
@@ -749,7 +749,7 @@ export function renderWeeklyUpdates(){
         </div>
         <div style="display:flex;gap:8px">
           <button ${btnG} ${w.step==='sending'?'disabled':''} onclick="state.weekly.step='idle';render()">← Back</button>
-          ${w.step!=='done'?`<button ${btnP} ${w.step==='sending'?'disabled':''} onclick="weeklySendAll()">${svgIcon('send',14,'#fff')} ${w.step==='sending'?'Sending…':`Send All (${included})`}</button>`:''}
+          ${w.step!=='done'?`<button ${btnP} ${w.step==='sending'?'disabled':''} onclick="weeklySendAll()">${svgIcon('send',14,'#fff')} ${w.step==='sending'?'Sending…':`Send All (${included})`}</button>`:(failedCount?`<button ${btnP} onclick="weeklySendAll()">${svgIcon('send',14,'#fff')} Retry Failed (${failedCount})</button>`:'')}
         </div>
       </div>
       ${w.statErrors.length?`<div style="margin-top:8px;font-size:11.5px;color:var(--red)">Stats errors: ${esc(w.statErrors.join(' · '))}</div>`:''}
