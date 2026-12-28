@@ -5,16 +5,16 @@
 // inbox when ticked). Ordered, with Retry.
 // Body-level overlay (survives render()).
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261231090700';
-import { str, esc, jsArg, getToday } from './utils.js?v=20261231090700';
-import { createClientRecord, reactivateClientRecord, deriveTimezone } from './client-info.js?v=20261231090700';
-import { ensureLeadTrackerSheet } from './lead-tracker-sheet.js?v=20261231090700';
-import { invokeEdgeFunction, showToast } from './api.js?v=20261231090700';
-import { isAdmin } from './auth.js?v=20261231090700';
-import { prepaidNote } from './retainer-billing.js?v=20261231090700';
-import { createSmartleadPortal } from './smartlead-portal.js?v=20261231090700';
-import { createColdCallInbox } from './cold-call-inbox.js?v=20261231090700';
-import { PAYMENT_CADENCES, TERM_UNITS } from './client-terms.js?v=20261231090700';
+import { state } from './app.js?v=20261231090800';
+import { str, esc, jsArg, getToday } from './utils.js?v=20261231090800';
+import { createClientRecord, reactivateClientRecord, deriveTimezone } from './client-info.js?v=20261231090800';
+import { ensureLeadTrackerSheet } from './lead-tracker-sheet.js?v=20261231090800';
+import { invokeEdgeFunction, showToast } from './api.js?v=20261231090800';
+import { isAdmin } from './auth.js?v=20261231090800';
+import { prepaidNote } from './retainer-billing.js?v=20261231090800';
+import { createSmartleadPortal } from './smartlead-portal.js?v=20261231090800';
+import { createColdCallInbox } from './cold-call-inbox.js?v=20261231090800';
+import { PAYMENT_CADENCES, TERM_UNITS } from './client-terms.js?v=20261231090800';
 
 let _w = null; // { deal, clientId, archived, sheetId, folderId, tagsDone, portal, coldInbox }
 const CURRENCIES = ['USD', 'AUD', 'CAD'];
@@ -411,7 +411,7 @@ async function runSteps(f, startIdx) {
       // client, then removes it from `deals` — that is what clears the card.
       // The overlay lives on document.body, so it survives the render() this
       // triggers and the remaining steps keep reporting into it.
-      const { deleteDeal } = await import('./deals.js?v=20261231090700');
+      const { deleteDeal } = await import('./deals.js?v=20261231090800');
       await deleteDeal(_w.deal.id, 'Closed Won', f.name, { asOf: _w.closedDate || getToday(), deal: _w.deal });
       _w.archived = true;
     }
@@ -523,7 +523,7 @@ export function wonPortalCopy() {
 export async function wonModalLink(existingName) {
   const deal = _w.deal, dealId = deal.id;
   wonModalDismiss();
-  const { deleteDeal } = await import('./deals.js?v=20261231090700');
+  const { deleteDeal } = await import('./deals.js?v=20261231090800');
   // Say "linked" only once the deal really is archived as Won; deleteDeal puts the card back and says why otherwise.
   try { await deleteDeal(dealId, 'Closed Won', existingName, { deal }); }
   catch (e) { return; }
