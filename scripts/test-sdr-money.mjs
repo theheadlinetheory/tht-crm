@@ -18,13 +18,13 @@ test('JustCall login → setter, case-insensitive', () => {
   assert.equal(setterForEmail(null), null);
 });
 test('$ per dial; no dials → null (never Infinity)', () => {
-  assert.equal(perDial(50, 100), 0.5);
-  assert.equal(perDial(25, 0), null);
+  assert.equal(perDial(14, 28), 0.5);
+  assert.equal(perDial(7, 0), null);
   assert.equal(perDial(null, 10), null);
 });
 test('earned = meetings × rate; no rate on file → null', () => {
-  assert.equal(earnedFor(3, 25), 75);
-  assert.equal(earnedFor(0, 25), 0);
+  assert.equal(earnedFor(3, 7), 21);
+  assert.equal(earnedFor(0, 7), 0);
   assert.equal(earnedFor(3, null), null);
 });
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

@@ -13,12 +13,12 @@
 // The call_* columns have no FIELD_MAP entry, so they live on the client
 // object under their snake_case names.
 
-import { state } from './app.js?v=20261231100200';
-import { esc, str, svgIcon } from './utils.js?v=20261231100200';
-import { isAdmin, isEmployee } from './auth.js?v=20261231100200';
-import { sbUpdateClient, showToast } from './api.js?v=20261231100200';
-import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261231100200';
-import { findClientForDeal } from './client-info.js?v=20261231100200';
+import { state } from './app.js?v=20261231100300';
+import { esc, str, svgIcon } from './utils.js?v=20261231100300';
+import { isAdmin, isStaff } from './auth.js?v=20261231100300';
+import { sbUpdateClient, showToast } from './api.js?v=20261231100300';
+import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261231100300';
+import { findClientForDeal } from './client-info.js?v=20261231100300';
 
 // [client key, column, label, hint, rows]. rows 1 = single-line input.
 const FIELDS = [
@@ -178,7 +178,7 @@ export function callSheetOnboardingUpdates(val, c, servicesText) {
 // Staff only, like the Properties button beside it. Inline onclick for the same
 // reason: the deal modal stops click propagation.
 export function renderCallSheetLink(clientOrDeal) {
-  if (!(isAdmin() || isEmployee())) return '';
+  if (!isStaff()) return '';
   const c = clientOrDeal && 'pipeline' in clientOrDeal ? findClientForDeal(clientOrDeal) : clientOrDeal;
   const url = c && str(c.call_sheet_url);
   return url ? `<div class="form-group form-span2" style="margin-top:0">${linkButton(url, `${c.name} — Call sheet`)}</div>` : '';

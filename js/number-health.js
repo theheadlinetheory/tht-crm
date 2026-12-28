@@ -1,9 +1,9 @@
 // js/number-health.js — Dialer number health tracking and smart number selection
 
-import { supabase } from './api.js?v=20261231100200';
-import { sbCall } from './api.js?v=20261231100200';
-import { esc, svgIcon, jsArg } from './utils.js?v=20261231100200';
-import { checked } from './write-safety.js?v=20261231100200';
+import { supabase } from './api.js?v=20261231100300';
+import { sbCall } from './api.js?v=20261231100300';
+import { esc, svgIcon, jsArg } from './utils.js?v=20261231100300';
+import { checked } from './write-safety.js?v=20261231100300';
 
 /* ── Constants ─────────────────────────────────────────────── */
 const ANSWER_THRESHOLD = 0.30;
@@ -286,6 +286,6 @@ export function renderNumberHealthSettings() {
 window.__numberHealthModule = { renderNumberHealthSettings };
 window.reEnableNumber = async function(number) {
   await toggleNumberDisabled(number);
-  const { render } = await import('./render.js?v=20261231100200');
+  const { render } = await import('./render.js?v=20261231100300');
   render();
 };

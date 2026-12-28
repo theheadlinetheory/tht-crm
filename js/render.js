@@ -2,41 +2,41 @@
 // RENDER — Main render loop, refreshModal, list view
 // ═══════════════════════════════════════════════════════════
 
-import { state, COLD_CALL_SUBTABS, savedScrollLeft, setSavedScrollLeft } from './app.js?v=20261231100200';
-import { ACQUISITION_STAGES, NURTURE_STAGES, ACTIVITY_ICONS, DEAL_VERTICALS, detectCountry } from './config.js?v=20261231100200';
-import { esc, escAttr, svgIcon, getToday, fmtDate, fmtTime12, str, stripHtml, jsArg } from './utils.js?v=20261231100200';
-import { isAdmin, isEmployee, isSdr, currentUser, renderUserMenu, getOwnerForDeal, getOwnerNameForDeal, loadAssignableUsers } from './auth.js?v=20261231100200';
-import { initialSync as syncFromSheet } from './api.js?v=20261231100200';
-import { getStages, getPipelineDeals, getVisiblePipelinesWithArchive, globalSearch, clearSearch, getActivityBadge } from './search.js?v=20261231100200';
-import { openDeal, openNewDeal, showDeleteZone, hideDeleteZone, doLostDrop, doWonDrop, renderDealModal, renderNewDealModal, renderAddClientModal, toggleBadgeDropdown } from './deal-modal.js?v=20261231100200';
-import { renderOverdueBanner, renderBookedMeetingsBanner, leadAgeBadge } from './activities.js?v=20261231100200';
-import { upcomingClientAppointments } from './deal-appointment.js?v=20261231100200';
-import { renderDashboard } from './dashboard.js?v=20261231100200';
-import { loadFunnel, renderFunnel } from './funnel.js?v=20261231100200';
-import { journeyCell, loadArchive, renderArchiveTab, toggleViewMode, updateArchiveStatus, restoreFromArchive } from './archive.js?v=20261231100200';
-import { journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20261231100200';
-import { toggleBulkMode, bulkMoveStage, bulkSelectAll, bulkArchive, bulkAddActivity, toggleBulkSelect } from './deals.js?v=20261231100200';
-import { openSettings } from './settings.js?v=20261231100200';
-import { serviceAreaResults } from './maps.js?v=20261231100200';
-import { lookupClientInfo, isRetainerClient, deriveTimezone } from './client-info.js?v=20261231100200';
-import { openClientInfoPanel } from './client-panel.js?v=20261231100200';
-import { openCalendlyEmbed, removeAppointment, addManualAppointment } from './calendly.js?v=20261231100200';
-import { capturePreserve, restorePreserve } from './render-preserve.js?v=20261231100200';
-import { doDragOver, doDragLeave, clearAllDragOver, doDrop } from './deals.js?v=20261231100200';
-import { loadDiscoOutcomes, renderDiscoOutcomeBanner } from './disco-outcome.js?v=20261231100200';
-import { renderDueTodayBanner, renderNurtureDropdown, renderNurtureTab, renderNurtureEntryModal, renderReactivateModal, renderSnoozeModal, loadNurtureData, clearNurtureDraft } from './rerun.js?v=20261231100200';
-import { renderDemoTracker } from './demo-tracker.js?v=20261231100200';
-import { renderColdCallingHeader, renderColdCallingView, coldCallColumnMeta, coldCallCardTag } from './cold-calling-tab.js?v=20261231100200';
-import { renderRenewals } from './renewals.js?v=20261231100200';
-import { renderRenewalPipeline, renderRenewalsSubTabs } from './renewal-pipeline.js?v=20261231100200';
-import { renderHiring, hiringSyncing } from './hiring.js?v=20261231100200';
-import { hiringNavBubbleHtml } from './hiring-unread.js?v=20261231100200';
-import { callingTabHtml } from './calling-nav.js?v=20261231100200';
+import { state, COLD_CALL_SUBTABS, savedScrollLeft, setSavedScrollLeft } from './app.js?v=20261231100300';
+import { ACQUISITION_STAGES, NURTURE_STAGES, ACTIVITY_ICONS, DEAL_VERTICALS, detectCountry } from './config.js?v=20261231100300';
+import { esc, escAttr, svgIcon, getToday, fmtDate, fmtTime12, str, stripHtml, jsArg } from './utils.js?v=20261231100300';
+import { isAdmin, isStaff, isStaffNonSdr, isEmployee, currentUser, renderUserMenu, getOwnerForDeal, getOwnerNameForDeal, loadAssignableUsers } from './auth.js?v=20261231100300';
+import { initialSync as syncFromSheet } from './api.js?v=20261231100300';
+import { getStages, getPipelineDeals, getVisiblePipelinesWithArchive, globalSearch, clearSearch, getActivityBadge } from './search.js?v=20261231100300';
+import { openDeal, openNewDeal, showDeleteZone, hideDeleteZone, doLostDrop, doWonDrop, renderDealModal, renderNewDealModal, renderAddClientModal, toggleBadgeDropdown } from './deal-modal.js?v=20261231100300';
+import { renderOverdueBanner, renderBookedMeetingsBanner, leadAgeBadge } from './activities.js?v=20261231100300';
+import { upcomingClientAppointments } from './deal-appointment.js?v=20261231100300';
+import { renderDashboard } from './dashboard.js?v=20261231100300';
+import { loadFunnel, renderFunnel } from './funnel.js?v=20261231100300';
+import { journeyCell, loadArchive, renderArchiveTab, toggleViewMode, updateArchiveStatus, restoreFromArchive } from './archive.js?v=20261231100300';
+import { journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20261231100300';
+import { toggleBulkMode, bulkMoveStage, bulkSelectAll, bulkArchive, bulkAddActivity, toggleBulkSelect } from './deals.js?v=20261231100300';
+import { openSettings } from './settings.js?v=20261231100300';
+import { serviceAreaResults } from './maps.js?v=20261231100300';
+import { lookupClientInfo, isRetainerClient, deriveTimezone } from './client-info.js?v=20261231100300';
+import { openClientInfoPanel } from './client-panel.js?v=20261231100300';
+import { openCalendlyEmbed, removeAppointment, addManualAppointment } from './calendly.js?v=20261231100300';
+import { capturePreserve, restorePreserve } from './render-preserve.js?v=20261231100300';
+import { doDragOver, doDragLeave, clearAllDragOver, doDrop } from './deals.js?v=20261231100300';
+import { loadDiscoOutcomes, renderDiscoOutcomeBanner } from './disco-outcome.js?v=20261231100300';
+import { renderDueTodayBanner, renderNurtureDropdown, renderNurtureTab, renderNurtureEntryModal, renderReactivateModal, renderSnoozeModal, loadNurtureData, clearNurtureDraft } from './rerun.js?v=20261231100300';
+import { renderDemoTracker } from './demo-tracker.js?v=20261231100300';
+import { renderColdCallingHeader, renderColdCallingView, coldCallColumnMeta, coldCallCardTag } from './cold-calling-tab.js?v=20261231100300';
+import { renderRenewals } from './renewals.js?v=20261231100300';
+import { renderRenewalPipeline, renderRenewalsSubTabs } from './renewal-pipeline.js?v=20261231100300';
+import { renderHiring, hiringSyncing } from './hiring.js?v=20261231100300';
+import { hiringNavBubbleHtml } from './hiring-unread.js?v=20261231100300';
+import { callingTabHtml } from './calling-nav.js?v=20261231100300';
 
 const CFO_HUB_URL = 'https://theheadlinetheory.github.io/tht-payroll-site/#cfo';
-import { multiFilterDropdown } from './html-helpers.js?v=20261231100200';
-import { isAimfoxDeal } from './aimfox.js?v=20261231100200';
-import { ACQUISITION_CHANNELS, channelCardBadge } from './acquisition-channel.js?v=20261231100200';
+import { multiFilterDropdown } from './html-helpers.js?v=20261231100300';
+import { isAimfoxDeal } from './aimfox.js?v=20261231100300';
+import { ACQUISITION_CHANNELS, channelCardBadge } from './acquisition-channel.js?v=20261231100300';
 
 // ─── Multi-select filter toggle (used by multiFilterDropdown options) ───
 function toggleMultiFilter(key,value){
@@ -295,7 +295,7 @@ function renderInternal(){
       </div>
     </div>
     <div class="topbar-right">
-      ${isAdmin()||isEmployee()?`<div class="search-wrapper">
+      ${isStaff()?`<div class="search-wrapper">
         <input type="text" class="search-input" id="search-input" placeholder="Search all deals..." value="${esc(state.searchQuery)}"
           oninput="globalSearch(this.value)" onfocus="if(this.value.length>=1)globalSearch(this.value)">
         ${state.searchQuery?'<span class="search-clear" onclick="clearSearch()">×</span>':''}
@@ -316,12 +316,12 @@ function renderInternal(){
         </div>`:''}
       </div>`:''/* end search wrapper */}
       <span class="topbar-stat">${state.loadFailed?'⚠️ Offline (test data)':state.synced?'✓ Connected':'Connecting...'}${state.synced?' · ':' '}${totalDeals} deal${totalDeals!==1?'s':''}${state.syncing?' ↻':''}</span>
-      ${isAdmin()||isEmployee()?`<button class="btn btn-ghost" onclick="syncFromSheet()" style="display:inline-flex;align-items:center;gap:4px"><span${state.syncing?' style="animation:spin .7s linear infinite;display:inline-flex"':''}>${svgIcon('refresh-cw',12)}</span> Sync</button>`:''}
-      ${isAdmin()||isEmployee()?`<button class="btn btn-ghost" onclick="toggleViewMode()" title="Toggle board/list view" style="display:inline-flex;align-items:center;gap:4px">${state.viewMode==='board'?svgIcon('list',12)+' List':svgIcon('grid',12)+' Board'}</button>`:''}
-      ${(isAdmin()||isEmployee())&&!isSdr()?`<button class="btn ${state.bulkMode?'btn-primary':'btn-ghost'}" onclick="toggleBulkMode()" title="Bulk select" style="display:inline-flex;align-items:center;gap:4px">${state.bulkMode?svgIcon('check-square',12)+' Bulk Mode':svgIcon('square',12)+' Bulk'}</button>`:''}
+      ${isStaff()?`<button class="btn btn-ghost" onclick="syncFromSheet()" style="display:inline-flex;align-items:center;gap:4px"><span${state.syncing?' style="animation:spin .7s linear infinite;display:inline-flex"':''}>${svgIcon('refresh-cw',12)}</span> Sync</button>`:''}
+      ${isStaff()?`<button class="btn btn-ghost" onclick="toggleViewMode()" title="Toggle board/list view" style="display:inline-flex;align-items:center;gap:4px">${state.viewMode==='board'?svgIcon('list',12)+' List':svgIcon('grid',12)+' Board'}</button>`:''}
+      ${isStaffNonSdr()?`<button class="btn ${state.bulkMode?'btn-primary':'btn-ghost'}" onclick="toggleBulkMode()" title="Bulk select" style="display:inline-flex;align-items:center;gap:4px">${state.bulkMode?svgIcon('check-square',12)+' Bulk Mode':svgIcon('square',12)+' Bulk'}</button>`:''}
       <button class="btn btn-primary" onclick="openNewDeal()">+ Deal</button>
-      ${(isEmployee()||isAdmin())&&!isSdr()?`<button class="btn ${state.showEmployeeArchive?'btn-primary':'btn-ghost'}" data-action="toggleEmployeeArchive" title="View archived leads">${svgIcon('archive',12)} Archive</button>`:''}
-      ${(isAdmin()||isEmployee())&&!isSdr()?`<button class="btn btn-ghost" onclick="openSettings(${isEmployee()&&!isAdmin()?"'templates'":""})" title="Settings" style="display:inline-flex;align-items:center;gap:4px;padding:6px 10px">${svgIcon('settings',12)}</button>`:''}
+      ${isStaffNonSdr()?`<button class="btn ${state.showEmployeeArchive?'btn-primary':'btn-ghost'}" data-action="toggleEmployeeArchive" title="View archived leads">${svgIcon('archive',12)} Archive</button>`:''}
+      ${isStaffNonSdr()?`<button class="btn btn-ghost" onclick="openSettings(${isEmployee()&&!isAdmin()?"'templates'":""})" title="Settings" style="display:inline-flex;align-items:center;gap:4px;padding:6px 10px">${svgIcon('settings',12)}</button>`:''}
       ${renderUserMenu()}
     </div>
   </div>
@@ -364,7 +364,7 @@ function renderInternal(){
       <div style="display:flex;gap:4px;align-items:center">
         <button onclick="switchAcqSubTab('pipeline')" style="${subCs};background:${subTab==='pipeline'?'var(--purple)':'#f3f4f6'};color:${subTab==='pipeline'?'#fff':'var(--text-muted)'}">Pipeline</button>
         <button onclick="switchAcqSubTab('nurture')" style="${subCs};background:${subTab==='nurture'?'var(--purple)':'#f3f4f6'};color:${subTab==='nurture'?'#fff':'var(--text-muted)'}">Nurture</button>
-        ${(isAdmin()||isEmployee())?`<button onclick="switchAcqSubTab('demo_tracker')" style="${subCs};background:${subTab==='demo_tracker'?'var(--purple)':'#f3f4f6'};color:${subTab==='demo_tracker'?'#fff':'var(--text-muted)'}">Demo Tracker</button>`:''}
+        ${isStaff()?`<button onclick="switchAcqSubTab('demo_tracker')" style="${subCs};background:${subTab==='demo_tracker'?'var(--purple)':'#f3f4f6'};color:${subTab==='demo_tracker'?'#fff':'var(--text-muted)'}">Demo Tracker</button>`:''}
         ${isAdmin()?`<button onclick="switchAcqSubTab('journey')" style="${subCs};background:${subTab==='journey'?'var(--purple)':'#f3f4f6'};color:${subTab==='journey'?'#fff':'var(--text-muted)'}">Client Journey</button>`:''}
       </div>
       ${subTab==='pipeline'?`<div style="display:flex;gap:6px;align-items:center">
@@ -419,7 +419,7 @@ function renderInternal(){
   }
 
   // ─── Acquisition Owner Filter Dropdown ───
-  if(state.pipeline==='acquisition' && (isAdmin()||isEmployee()) && state.acquisitionSubTab !== 'nurture'){
+  if(state.pipeline==='acquisition' && isStaff() && state.acquisitionSubTab !== 'nurture'){
     const campaignOwners = [...new Set(Object.values(state.campaignAssignments))].filter(Boolean);
     const userOwners = state.assignableUsers.map(u => u.name).filter(Boolean);
     const owners = [...new Set([...campaignOwners, ...userOwners])].sort();
@@ -477,14 +477,14 @@ function renderInternal(){
       <div style="display:flex;gap:4px">
         <button onclick="switchClientLeadsTab('pipeline')" style="${subCs};background:${clSubTab==='pipeline'?'var(--purple)':'#f3f4f6'};color:${clSubTab==='pipeline'?'#fff':'var(--text-muted)'}">Pipeline</button>
         ${isAdmin()?`<button onclick="switchClientLeadsTab('checkins')" style="${subCs};background:${clSubTab==='checkins'?'var(--purple)':'#f3f4f6'};color:${clSubTab==='checkins'?'#fff':'var(--text-muted)'}">Check-ins</button>`:''}
-        ${isAdmin()||isEmployee()?`<button onclick="switchClientLeadsTab('lead_tracker')" style="${subCs};background:${clSubTab==='lead_tracker'?'var(--purple)':'#f3f4f6'};color:${clSubTab==='lead_tracker'?'#fff':'var(--text-muted)'}">Lead Tracker</button>`:''}
+        ${isStaff()?`<button onclick="switchClientLeadsTab('lead_tracker')" style="${subCs};background:${clSubTab==='lead_tracker'?'var(--purple)':'#f3f4f6'};color:${clSubTab==='lead_tracker'?'#fff':'var(--text-muted)'}">Lead Tracker</button>`:''}
         ${isAdmin()?`<button onclick="switchClientLeadsTab('weekly_updates')" style="${subCs};background:${clSubTab==='weekly_updates'?'var(--purple)':'#f3f4f6'};color:${clSubTab==='weekly_updates'?'#fff':'var(--text-muted)'}">Weekly Updates</button>`:''}
-        ${isAdmin()||isEmployee()?`<button onclick="switchClientLeadsTab('analysis')" style="${subCs};background:${clSubTab==='analysis'?'var(--purple)':'#f3f4f6'};color:${clSubTab==='analysis'?'#fff':'var(--text-muted)'}">Analysis</button>`:''}
+        ${isStaff()?`<button onclick="switchClientLeadsTab('analysis')" style="${subCs};background:${clSubTab==='analysis'?'var(--purple)':'#f3f4f6'};color:${clSubTab==='analysis'?'#fff':'var(--text-muted)'}">Analysis</button>`:''}
       </div>
     </div>`;
 
     // Analysis — why clients missed their weekly KPI (lazy: pulls live Smartlead stats)
-    if(clSubTab === 'analysis' && (isAdmin()||isEmployee())){
+    if(clSubTab === 'analysis' && isStaff()){
       if(window._analysisModule){
         // Fail INSIDE the tab. render() is one big try/catch, so a throw here
         // used to abort before `app.innerHTML = html` and simply leave the
@@ -508,7 +508,7 @@ function renderInternal(){
         html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading analysis...</div>';
         if(!window._analysisLoading){
           window._analysisLoading=true;
-          import('./analysis.js?v=20261231100200').then(m=>{ window._analysisModule=m; render(); }).catch(()=>{ window._analysisLoading=false; });
+          import('./analysis.js?v=20261231100300').then(m=>{ window._analysisModule=m; render(); }).catch(()=>{ window._analysisLoading=false; });
         }
       }
       // The grid is long and wide, and every render replaces the DOM wholesale.
@@ -534,7 +534,7 @@ function renderInternal(){
         html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading check-ins...</div>';
         if(!window._checkinsLoading){
           window._checkinsLoading=true;
-          import('./checkins.js?v=20261231100200').then(m=>{ window._checkinsModule=m; render(); }).catch(()=>{ window._checkinsLoading=false; });
+          import('./checkins.js?v=20261231100300').then(m=>{ window._checkinsModule=m; render(); }).catch(()=>{ window._checkinsLoading=false; });
         }
       }
       if(state.selectedDeal) html+=renderDealModal(state.selectedDeal);
@@ -552,7 +552,7 @@ function renderInternal(){
         html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading weekly updates...</div>';
         if(!window._weeklyLoading){
           window._weeklyLoading=true;
-          import('./weekly-updates.js?v=20261231100200').then(m=>{ window._weeklyModule=m; render(); }).catch(()=>{ window._weeklyLoading=false; });
+          import('./weekly-updates.js?v=20261231100300').then(m=>{ window._weeklyModule=m; render(); }).catch(()=>{ window._weeklyLoading=false; });
         }
       }
       app.innerHTML=html;
@@ -560,7 +560,7 @@ function renderInternal(){
     }
 
 
-    if(clSubTab === 'lead_tracker' && (isAdmin()||isEmployee())){
+    if(clSubTab === 'lead_tracker' && isStaff()){
       // The weekly KPI strip that sat here was removed 2026-11-15 (it repeats the
       // Dashboard's). Without it the sheet takes the default --tracker-top.
       html+=`<div>`;
@@ -568,7 +568,7 @@ function renderInternal(){
       html+=`<div style="display:flex;gap:0;border-bottom:1px solid var(--border);padding:0 12px">
         <button class="topbar-tab ${state.trackerView==='entries'?'active':''}" onclick="switchTrackerView('entries')">PPM Meetings</button>
         <button class="topbar-tab ${state.trackerView==='trends'?'active':''}" onclick="switchTrackerView('trends')">Trends</button>
-        ${isAdmin()||isEmployee()?`<button class="topbar-tab ${state.trackerView==='passoffs'?'active':''}" onclick="switchTrackerView('passoffs')">Retainer Leads</button>`:''}
+        ${isStaff()?`<button class="topbar-tab ${state.trackerView==='passoffs'?'active':''}" onclick="switchTrackerView('passoffs')">Retainer Leads</button>`:''}
         <button class="topbar-tab ${state.trackerView==='passedoff'?'active':''}" onclick="switchTrackerView('passedoff')">Passed off</button>
       </div>`;
 
@@ -579,11 +579,11 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading trends...</div>';
           if(!window._trendsLoading){
             window._trendsLoading=true;
-            import('./trends.js?v=20261231100200').then(m=>{ window._trendsModule=m; render(); }).catch(()=>{ window._trendsLoading=false; });
+            import('./trends.js?v=20261231100300').then(m=>{ window._trendsModule=m; render(); }).catch(()=>{ window._trendsLoading=false; });
           }
           if(!state.trackerLoaded && !window._trackerLoading){
             window._trackerLoading=true;
-            import('./lead-tracker.js?v=20261231100200').then(m=>{
+            import('./lead-tracker.js?v=20261231100300').then(m=>{
               window._trackerModule=m;
               m.loadTrackerEntries().then(()=>render()).catch(()=>render());
             }).catch(()=>{ window._trackerLoading=false; });
@@ -596,7 +596,7 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading passed-off leads...</div>';
           if(!window._passedOffLoading){
             window._passedOffLoading=true;
-            import('./passed-off.js?v=20261231100200').then(m=>{ window._passedOffModule=m; render(); }).catch(()=>{ window._passedOffLoading=false; });
+            import('./passed-off.js?v=20261231100300').then(m=>{ window._passedOffModule=m; render(); }).catch(()=>{ window._passedOffLoading=false; });
           }
         }
       } else if(state.trackerView==='passoffs'){
@@ -606,7 +606,7 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading retainer leads...</div>';
           if(!window._passOffsLoading){
             window._passOffsLoading=true;
-            import('./pass-offs.js?v=20261231100200').then(m=>{ window._passOffsModule=m; render(); }).catch(()=>{ window._passOffsLoading=false; });
+            import('./pass-offs.js?v=20261231100300').then(m=>{ window._passOffsModule=m; render(); }).catch(()=>{ window._passOffsLoading=false; });
           }
         }
       } else {
@@ -616,14 +616,14 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading tracker...</div>';
           if(!window._trackerLoading){
             window._trackerLoading=true;
-            import('./lead-tracker.js?v=20261231100200').then(m=>{
+            import('./lead-tracker.js?v=20261231100300').then(m=>{
               window._trackerModule=m;
               if(!state.trackerLoaded){ m.loadTrackerEntries().then(()=>render()).catch(()=>render()); }
               else render();
             }).catch(()=>{ window._trackerLoading=false; });
             if(!window._invoiceLoading){
               window._invoiceLoading=true;
-              import('./invoice.js?v=20261231100200').then(m=>{ window._invoiceModule=m; }).catch(()=>{ window._invoiceLoading=false; });
+              import('./invoice.js?v=20261231100300').then(m=>{ window._invoiceModule=m; }).catch(()=>{ window._invoiceLoading=false; });
             }
           }
         }
@@ -631,7 +631,7 @@ function renderInternal(){
           html+=window._invoiceModule.renderInvoiceModal();
         } else if(state.invoiceModal && !window._invoiceLoading){
           window._invoiceLoading=true;
-          import('./invoice.js?v=20261231100200').then(m=>{ window._invoiceModule=m; render(); });
+          import('./invoice.js?v=20261231100300').then(m=>{ window._invoiceModule=m; render(); });
         }
       }
       html+=`</div>`; // close the --tracker-top wrapper
@@ -656,7 +656,7 @@ function renderInternal(){
   }
 
   // ─── Employee/Admin Archive View ───
-  if((isEmployee()||isAdmin()) && state.showEmployeeArchive){
+  if(isStaff() && state.showEmployeeArchive){
     // If archive not loaded yet (edge case), trigger background load (silent to avoid recursive render)
     if(!state.archiveLoaded){ loadArchive(true); }
     // Filter archive by current pipeline tab
@@ -793,7 +793,7 @@ function renderInternal(){
           <div class="col-title">${esc(stage.label)}${(()=>{if(state.pipeline!=='client_leads') return '';const ci=lookupClientInfo(stage.label);return ci&&ci.timeZone?` <span style="font-size:10px;font-weight:600;color:#94a3b8;background:#f1f5f9;padding:1px 6px;border-radius:8px;letter-spacing:.3px;vertical-align:middle">${esc(ci.timeZone)}</span>`:''})()}</div>
           <div class="col-meta">${sd.length} lead${sd.length!==1?'s':''}${state.pipeline==='cold_calling'?coldCallColumnMeta(stage.id):''}${(()=>{if(state.pipeline!=='client_leads') return '';const _cl=state.clients.find(c=>c.name===stage.label);if(!_cl) return '';const contactFull=[str(_cl.contactFirstName).trim(),str(_cl.contactLastName).trim()].filter(Boolean).join(' ');const st=str(_cl.clientStanding).toLowerCase()||'neutral';const standingMap={happy:{color:'#22c55e',bg:'#f0fdf4',label:'Happy',rule:'Pass all tiers'},neutral:{color:'#eab308',bg:'#fefce8',label:'Neutral',rule:'A & B freely, limit C\'s'},unhappy:{color:'#ef4444',bg:'#fef2f2',label:'Unhappy',rule:'A & B only, hold C\'s'}};const s=standingMap[st];const _cph=str(_cl.clientPhone).trim();return (contactFull?` · <span style="font-size:10px;color:#64748b">${esc(contactFull)}</span>`:'')+(_cph?` <a href="tel:${esc(_cph.replace(/[^+0-9]/g,''))}" onclick="event.stopPropagation()" style="font-size:9px;color:#1d4ed8;background:#dbeafe;padding:1px 6px;border-radius:8px;text-decoration:none;font-weight:600;vertical-align:middle">${esc(_cph)}</a>`:'')+(s?` <span title="${s.rule}" style="font-size:9px;font-weight:700;color:${s.color};background:${s.bg};padding:1px 6px;border-radius:8px;letter-spacing:.3px;vertical-align:middle;cursor:help;border:1px solid ${s.color}33">${s.label}</span>`:'');})()}</div>
         </div>
-        ${(isAdmin()||isEmployee())&&state.pipeline==='client_leads'?`<div style="display:flex;gap:6px;align-items:center">
+        ${isStaff()&&state.pipeline==='client_leads'?`<div style="display:flex;gap:6px;align-items:center">
           ${(()=>{const cl=state.clients.find(c=>c.name===stage.label);return cl&&cl.calendlyUrl?'<button title="Open Calendly for '+esc(stage.label)+'" style="background:none;border:none;color:#818cf8;font-size:14px;cursor:pointer" onclick="event.stopPropagation();openCalendlyEmbed(null,atob(\''+btoa(unescape(encodeURIComponent(cl.calendlyUrl||'')))+'\'),atob(\''+btoa(unescape(encodeURIComponent(stage.label)))+'\'))">'+svgIcon('calendar',14,'#818cf8')+'</button>':'';})()}
         </div>`:''}
       </div>

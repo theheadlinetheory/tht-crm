@@ -2,28 +2,28 @@
 // SETTINGS — Settings panel, auto-save, apply settings
 // ═══════════════════════════════════════════════════════════
 import { state, pendingWrites, settingsOpen, setSettingsOpen, settingsTab, setSettingsTab,
-         settingsDraft, setSettingsDraft, clientsSubTab, setClientsSubTab } from './app.js?v=20261231100200';
-import { ACQUISITION_STAGES, NURTURE_STAGES, SOP_DAYS, CLIENT_SOP_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, CLIENT_INFO_SHEET_ID, SEQUENCE_TEMPLATES } from './config.js?v=20261231100200';
-import { render } from './render.js?v=20261231100200';
-import { apiPost, apiGet, sbBatchUpdateClients, sbUpdateClient, sbSaveSettings, camelToSnake, supabase, invokeEdgeFunction, showToast, sbDeleteFile, sbGetSignedUrl } from './api.js?v=20261231100200';
-import { renderRoutingRules } from './routing-rules.js?v=20261231100200';
-import { renderCcSmsSwitches } from './cc-sms-switches.js?v=20261231100200';
-import { esc, jsArg, str, svgIcon } from './utils.js?v=20261231100200';
-import { isAdmin, isEmployee, currentUser, loadAllUsers, updateUserRole, updateUserName, updateUserTagColor, updateUserPhoto, deleteUser, getOwnerColor as authGetOwnerColor, TAG_PALETTE } from './auth.js?v=20261231100200';
-import { lookupClientInfo } from './client-info.js?v=20261231100200';
-import { findPolygonForClient, invalidateServiceAreaCache } from './maps.js?v=20261231100200';
-import { renderDocumentsSection, initDocumentHandlers } from './documents.js?v=20261231100200';
-import { DEFAULT_BOOKING_SMS_TEMPLATE } from './booking-sms.js?v=20261231100200';
-import { renderRetainerBilling } from './retainer-billing.js?v=20261231100200';
-import { renderCalendarShareField } from './calendar-share-setting.js?v=20261231100200';
-import { snapshotRows, diffRows, commitRows, snapshotSettings, diffSettings, commitSettings } from './settings-diff.js?v=20261231100200';
-import { renderAutoChargeToggle } from './auto-charge.js?v=20261231100200';
-import { showClientEndPicker, clearClientEnd } from './client-end.js?v=20261231100200';
-import { setupBadge, setupBanner } from './client-setup-status.js?v=20261231100200';
-import { renderExternalAccessSettings, loadExternalAccess } from './external-access.js?v=20261231100200';
-import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20261231100200';
-import { checked } from './write-safety.js?v=20261231100200';
-import { notSaved } from './not-saved.js?v=20261231100200';
+         settingsDraft, setSettingsDraft, clientsSubTab, setClientsSubTab } from './app.js?v=20261231100300';
+import { ACQUISITION_STAGES, NURTURE_STAGES, SOP_DAYS, CLIENT_SOP_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, CLIENT_INFO_SHEET_ID, SEQUENCE_TEMPLATES } from './config.js?v=20261231100300';
+import { render } from './render.js?v=20261231100300';
+import { apiPost, apiGet, sbBatchUpdateClients, sbUpdateClient, sbSaveSettings, camelToSnake, supabase, invokeEdgeFunction, showToast, sbDeleteFile, sbGetSignedUrl } from './api.js?v=20261231100300';
+import { renderRoutingRules } from './routing-rules.js?v=20261231100300';
+import { renderCcSmsSwitches } from './cc-sms-switches.js?v=20261231100300';
+import { esc, jsArg, str, svgIcon } from './utils.js?v=20261231100300';
+import { isAdmin, isStaff, currentUser, loadAllUsers, updateUserRole, updateUserName, updateUserTagColor, updateUserPhoto, deleteUser, getOwnerColor as authGetOwnerColor, TAG_PALETTE } from './auth.js?v=20261231100300';
+import { lookupClientInfo } from './client-info.js?v=20261231100300';
+import { findPolygonForClient, invalidateServiceAreaCache } from './maps.js?v=20261231100300';
+import { renderDocumentsSection, initDocumentHandlers } from './documents.js?v=20261231100300';
+import { DEFAULT_BOOKING_SMS_TEMPLATE } from './booking-sms.js?v=20261231100300';
+import { renderRetainerBilling } from './retainer-billing.js?v=20261231100300';
+import { renderCalendarShareField } from './calendar-share-setting.js?v=20261231100300';
+import { snapshotRows, diffRows, commitRows, snapshotSettings, diffSettings, commitSettings } from './settings-diff.js?v=20261231100300';
+import { renderAutoChargeToggle } from './auto-charge.js?v=20261231100300';
+import { showClientEndPicker, clearClientEnd } from './client-end.js?v=20261231100300';
+import { setupBadge, setupBanner } from './client-setup-status.js?v=20261231100300';
+import { renderExternalAccessSettings, loadExternalAccess } from './external-access.js?v=20261231100300';
+import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20261231100300';
+import { checked } from './write-safety.js?v=20261231100300';
+import { notSaved } from './not-saved.js?v=20261231100300';
 
 export function getDefaultSettings(){
   return {
@@ -36,9 +36,9 @@ export function getDefaultSettings(){
 }
 
 export function openSettings(defaultTab){
-  if(!isAdmin() && !isEmployee()) return;
+  if(!isStaff()) return;
   if(defaultTab) setSettingsTab(defaultTab);
-  else if(isEmployee() && !isAdmin()) setSettingsTab('pipeline');
+  else if(isStaff() && !isAdmin()) setSettingsTab('pipeline');
   const draft = getDefaultSettings();
   if(state.savedSettings){
     for(const k of Object.keys(draft)){
@@ -280,12 +280,12 @@ export function renderSettingsPanel(){
     <button class="modal-close" onclick="closeSettings()">\u00D7</button>
   </div>
   <div class="settings-tab-bar">
-    ${isAdmin()||isEmployee()?`<button class="settings-tab ${settingsTab==='pipeline'?'active':''}" onclick="settingsTab='pipeline';refreshSettingsBody()">Pipeline Config</button>
+    ${isStaff()?`<button class="settings-tab ${settingsTab==='pipeline'?'active':''}" onclick="settingsTab='pipeline';refreshSettingsBody()">Pipeline Config</button>
     <button class="settings-tab ${settingsTab==='clients'?'active':''}" onclick="settingsTab='clients';refreshSettingsBody()">Clients</button>`:''}
     ${isAdmin()?`<button class="settings-tab ${settingsTab==='users'?'active':''}" onclick="settingsTab='users';refreshSettingsBody()">Users</button>`:''}
-    ${isAdmin()||isEmployee()?`<button class="settings-tab ${settingsTab==='campaigns'?'active':''}" onclick="settingsTab='campaigns';refreshSettingsBody()">Campaigns</button>
+    ${isStaff()?`<button class="settings-tab ${settingsTab==='campaigns'?'active':''}" onclick="settingsTab='campaigns';refreshSettingsBody()">Campaigns</button>
     <button class="settings-tab ${settingsTab==='dialer'?'active':''}" onclick="settingsTab='dialer';refreshSettingsBody()">Dialer</button>`:''}
-    ${isAdmin()||isEmployee()?`<button class="settings-tab ${settingsTab==='ai'?'active':''}" onclick="settingsTab='ai';refreshSettingsBody()">AI</button>`:''}
+    ${isStaff()?`<button class="settings-tab ${settingsTab==='ai'?'active':''}" onclick="settingsTab='ai';refreshSettingsBody()">AI</button>`:''}
     <button class="settings-tab ${settingsTab==='templates'?'active':''}" onclick="settingsTab='templates';refreshSettingsBody()">Templates</button>
   </div>
   <div class="settings-body">`;
@@ -337,7 +337,7 @@ export function refreshSettingsBody(){
   else if(settingsTab==='dialer') {
     if (!window._dialerFieldsLoaded) {
       window._dialerFieldsLoaded = true;
-      import('./number-health.js?v=20261231100200').then(m => m.loadNumberHealth().then(() => refreshSettingsBody())).catch(() => {});
+      import('./number-health.js?v=20261231100300').then(m => m.loadNumberHealth().then(() => refreshSettingsBody())).catch(() => {});
     }
     h=renderDialerSettings();
     h+=renderCcSmsSwitches();
@@ -1954,7 +1954,7 @@ window.restoreClient = async function(clientId) {
   }
   showToast(`${c.name} restored — rebuilding their Smartlead portal…`, 'success');
   try {
-    const { createSmartleadPortal } = await import('./smartlead-portal.js?v=20261231100200');
+    const { createSmartleadPortal } = await import('./smartlead-portal.js?v=20261231100300');
     const r = await createSmartleadPortal(c);
     render();
     // crm-smartlead-client writes the id onto the clients row itself, with a
@@ -1982,7 +1982,7 @@ window.restoreClient = async function(clientId) {
 window.createClientPortal = async function(clientId) {
   const c = state.clients.find(x => str(x.id) === str(clientId));
   if (!c) return;
-  const { portalEmail, createSmartleadPortal } = await import('./smartlead-portal.js?v=20261231100200');
+  const { portalEmail, createSmartleadPortal } = await import('./smartlead-portal.js?v=20261231100300');
   const email = portalEmail(c);
   if (!email) { showToast('Add a contact email for this client first', 'error'); return; }
   if (!confirm(`Create a Smartlead portal for ${c.name}?\n\nLogin: ${email}\n\nSmartlead has no way to delete a client portal, so this cannot be undone.`)) return;
@@ -2022,7 +2022,7 @@ window.orderColdCallInbox = async function(clientId, btn) {
   if (!confirm(`Buy a contact@ .info cold-calling inbox for ${c.name}?\n\n~$4 domain + $3/month mailbox. It goes live in Zapmail and SmartLead on its own over the next hour or two.`)) return;
   if (btn) { btn.disabled = true; btn.textContent = 'Ordering…'; }
   try {
-    const { createColdCallInbox } = await import('./cold-call-inbox.js?v=20261231100200');
+    const { createColdCallInbox } = await import('./cold-call-inbox.js?v=20261231100300');
     const r = await createColdCallInbox(c);
     render();
     showToast(`${r.existed ? 'Already ordered' : 'Ordered'}: ${r.email} — live in ~1–3h, then warming up`, 'success');

@@ -3,9 +3,9 @@
 // ═══════════════════════════════════════════════════════════
 import { sbListFolders, sbCreateFolder, sbUpdateFolder, sbDeleteFolder,
          sbListDocuments, sbCreateDocument, sbDeleteDocument,
-         sbUploadFile, sbDeleteFile, sbGetSignedUrl, showToast } from './api.js?v=20261231100200';
-import { esc, escAttr, jsArg, str, uid, svgIcon } from './utils.js?v=20261231100200';
-import { isAdmin, isEmployee, currentUser } from './auth.js?v=20261231100200';
+         sbUploadFile, sbDeleteFile, sbGetSignedUrl, showToast } from './api.js?v=20261231100300';
+import { esc, escAttr, jsArg, str, uid, svgIcon } from './utils.js?v=20261231100300';
+import { isAdmin, isStaff, currentUser } from './auth.js?v=20261231100300';
 
 // Per-client UI state: which folder tab is selected
 const _selectedFolder = {}; // { clientId: folderId|'all'|'unfiled' }
@@ -63,7 +63,7 @@ export function renderDocumentsSection(client) {
   const folders = _foldersCache[clientId] || [];
   const sel = _selectedFolder[clientId] || 'all';
   const docs = getFilteredDocs(clientId);
-  const canUpload = isAdmin() || isEmployee();
+  const canUpload = isStaff();
   const canDelete = isAdmin();
   const canManageFolders = isAdmin();
 
@@ -140,7 +140,7 @@ async function refreshDocsSection(clientId) {
   await loadDocumentsData(clientId);
   const container = document.getElementById('docs-section-' + clientId);
   if (!container) return;
-  const { state } = await import('./app.js?v=20261231100200');
+  const { state } = await import('./app.js?v=20261231100300');
   const client = state.clients.find(c => c.id === clientId);
   if (!client) return;
   const newHtml = renderDocumentsSection(client);

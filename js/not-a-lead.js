@@ -26,12 +26,12 @@
 // Dragging a client lead onto the board's Lost / Delete zone opens this same
 // menu with Lost preselected (deal-modal.js doLostDrop). Only before any call: a lead that had a
 // discovery call or a demo is told to use Archive, which asks how that ended.
-import { state } from './app.js?v=20261231100200';
-import { esc, jsArg } from './utils.js?v=20261231100200';
-import { sbCreateInteraction, showToast } from './api.js?v=20261231100200';
-import { isAdmin, isEmployee, currentUser } from './auth.js?v=20261231100200';
-import { deleteDeal } from './deals.js?v=20261231100200';
-import { REMOVAL_PREFIX, writeRemovalNote, leadStage } from './removal-reason.js?v=20261231100200';
+import { state } from './app.js?v=20261231100300';
+import { esc, jsArg } from './utils.js?v=20261231100300';
+import { sbCreateInteraction, showToast } from './api.js?v=20261231100300';
+import { isAdmin, isStaff, currentUser } from './auth.js?v=20261231100300';
+import { deleteDeal } from './deals.js?v=20261231100300';
+import { REMOVAL_PREFIX, writeRemovalNote, leadStage } from './removal-reason.js?v=20261231100300';
 
 const REASONS = [
   { label: 'Not actually interested',        hint: 'the AI tagged a no / an auto-reply / a question as positive' },
@@ -66,7 +66,7 @@ export function isAcqLead(deal) {
 }
 
 export function renderNotALeadButton(deal) {
-  if (!(isClientLead(deal) || isAcqLead(deal)) || !(isAdmin() || isEmployee())) return '';
+  if (!(isClientLead(deal) || isAcqLead(deal)) || !isStaff()) return '';
   if (isClientLead(deal) && wasDelivered(deal)) return '';
   return `<div style="margin-top:12px;padding-top:10px;border-top:1px solid #e9d5ff">
     <button onclick="event.stopPropagation();openNotALead(${jsArg(deal.id)})" title="Take this lead off the board and stop Smartlead counting it as a positive reply"
