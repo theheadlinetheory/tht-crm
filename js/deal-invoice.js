@@ -3,14 +3,14 @@
 // Admin-only. One live invoice per deal. Body-level overlay so render()
 // cannot destroy it. Nothing is emailed except via diDoSend().
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261231100400';
-import { str, esc, escAttr, jsArg } from './utils.js?v=20261231100400';
-import { showToast } from './api.js?v=20261231100400';
-import { isAdmin } from './auth.js?v=20261231100400';
-import { render } from './render.js?v=20261231100400';
-import { newDraft, addLineItem, removeLineItem, addCustomField, centsFromInput, normalizePriceText, formatCents, toPayload } from './deal-invoice-state.js?v=20261231100400';
-import { renderComposeStep, renderReviewStep, renderDraftStep, renderSentStep, renderConfirmSend } from './deal-invoice-form.js?v=20261231100400';
-import * as api from './deal-invoice-api.js?v=20261231100400';
+import { state } from './app.js?v=20261231100500';
+import { str, esc, escAttr, jsArg } from './utils.js?v=20261231100500';
+import { showToast } from './api.js?v=20261231100500';
+import { isAdmin } from './auth.js?v=20261231100500';
+import { render } from './render.js?v=20261231100500';
+import { newDraft, addLineItem, removeLineItem, addCustomField, centsFromInput, normalizePriceText, formatCents, toPayload } from './deal-invoice-state.js?v=20261231100500';
+import { renderComposeStep, renderReviewStep, renderDraftStep, renderSentStep, renderConfirmSend } from './deal-invoice-form.js?v=20261231100500';
+import * as api from './deal-invoice-api.js?v=20261231100500';
 
 const INVOICE_STAGES = ['Under Review', 'Waiting for Payment/Contract'];
 const LIVE = ['draft', 'open', 'paid'];

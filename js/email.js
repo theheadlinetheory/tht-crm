@@ -1,16 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // EMAIL — Forward to client, lead tracker push, send to thread
 // ═══════════════════════════════════════════════════════════
-import { isSdr } from './auth.js?v=20261231100400';
-import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20261231100400';
-import { render, refreshModal } from './render.js?v=20261231100400';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api.js?v=20261231100400';
-import { esc, str, svgIcon, stripHtml, applyTemplate, jsArg } from './utils.js?v=20261231100400';
-import { DEFAULT_DELIVERY_TEMPLATE } from './settings.js?v=20261231100400';
-import { findClientForDeal, lookupClientInfo, getClientThreadId } from './client-info.js?v=20261231100400';
-import { forwardWithRetry, createPassoffRunner, passoffRunning } from './passoff-core.js?v=20261231100400';
-import { notePassoffStatus } from './passoff.js?v=20261231100400';
-import { CRM_BASE_URL, GEOCODIO_KEY } from './config.js?v=20261231100400';
+import { isSdr } from './auth.js?v=20261231100500';
+import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20261231100500';
+import { render, refreshModal } from './render.js?v=20261231100500';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api.js?v=20261231100500';
+import { esc, str, svgIcon, stripHtml, applyTemplate, jsArg } from './utils.js?v=20261231100500';
+import { DEFAULT_DELIVERY_TEMPLATE } from './settings.js?v=20261231100500';
+import { findClientForDeal, lookupClientInfo, getClientThreadId } from './client-info.js?v=20261231100500';
+import { forwardWithRetry, createPassoffRunner, passoffRunning } from './passoff-core.js?v=20261231100500';
+import { notePassoffStatus } from './passoff.js?v=20261231100500';
+import { CRM_BASE_URL } from './config.js?v=20261231100500';
 
 function formatEmailBody(html){
   if(!html) return '';
@@ -184,11 +184,10 @@ export async function confirmForward(dealId){
 async function resolveCountyPrice(address, countyPricing) {
   if (!address || !countyPricing) return null;
   try {
-    const resp = await fetch(`https://api.geocod.io/v1.7/geocode?q=${encodeURIComponent(address)}&fields=county&api_key=${GEOCODIO_KEY}`);
-    if (!resp.ok) return null;
-    const data = await resp.json();
-    const county = data.results?.[0]?.address_components?.county;
-    const state = data.results?.[0]?.address_components?.state;
+    const data = await invokeEdgeFunction('geocode', { addresses: [address], county: true });
+    const found = data.results?.[0]?.response?.results?.[0];
+    const county = found?.address_components?.county;
+    const state = found?.address_components?.state;
     if (!county) return null;
     const key = `${county}, ${state}`;
     if (key in countyPricing) return countyPricing[key];
@@ -199,6 +198,7 @@ async function resolveCountyPrice(address, countyPricing) {
     return null;
   } catch (e) {
     console.warn('County pricing lookup failed:', e);
+    showToast('County price lookup failed. The normal price was used: check the lead cost.', 'warning');
     return null;
   }
 }
@@ -246,7 +246,7 @@ export async function autoPushToTracker(deal){
   const month = `${months[billingDate.getMonth()]}/${String(billingDate.getFullYear()).slice(-2)}`;
 
   // Insert into lead_tracker table
-  const { sbCreateTrackerEntry, normalizeRow } = await import('./api.js?v=20261231100400');
+  const { sbCreateTrackerEntry, normalizeRow } = await import('./api.js?v=20261231100500');
   const entry = await sbCreateTrackerEntry({
     deal_id: deal.id,
     client_name: clientName,

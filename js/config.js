@@ -2,15 +2,11 @@
 // CONFIG — Constants, stage definitions, client palette, URLs
 // ═══════════════════════════════════════════════════════════
 
-export const API_URL = "https://script.google.com/macros/s/AKfycbwd4j6VLMVeLGJepqvSKp6Uh6UYNgma50tAx_-ILxL2jzlJWRBJoaJA57f7R_GXrlH_/exec";
-
 // Supabase
 export const SUPABASE_URL = 'https://api.theheadlinetheory.com';
 export const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZqd2thZm5sZ3FpZGZ0eGJlcWpwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4NTM3MzcsImV4cCI6MjA5MTQyOTczN30.27x_IdhtcJaAr0wdx6RhoWr1d6_o3zfzEPk9uneq1h8';
 export const CRM_BASE_URL = 'https://theheadlinetheory.github.io/tht-crm';
 export const SYNC_INTERVAL = 120000; // 2 min (Realtime handles live updates)
-export const REPLY_CHECK_INTERVAL = 15000;
-export const REPLY_BACKEND_POLL_INTERVAL = 300000; // 5 min
 
 // ─── Role Definitions ───
 export const ROLES = {
@@ -376,8 +372,7 @@ export const JUSTCALL_USER_MAP = {
 // ─── Client Info Sheet ID ───
 export const CLIENT_INFO_SHEET_ID = '1y8AoGopplKltre5ZOP2v0tJPy6Jp0c6C8rqUBO30xFg';
 
-// ─── Geocodio ───
-export const GEOCODIO_KEY = 'c9ca6a4ab56ca94ca65ac2c66646952d69d2d6a';
+// Browser key for Google Maps; limited to our site in the Google console
 export const GOOGLE_MAPS_API_KEY = 'AIzaSyDeVLh36Ms4R7WaHZA0mIT8fXIHylk1eKk';
 export const CA_PROVINCES = /\b(AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)\b/;
 export const CA_POSTAL = /\b[A-Za-z]\d[A-Za-z]\s?\d[A-Za-z]\d\b/;
