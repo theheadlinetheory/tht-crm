@@ -5,10 +5,10 @@
 // The confirmation text has no switch: the brief says it is always on (it still needs `enabled`,
 // the go-live switch, which stays off until Aidan has approved the copy).
 
-import { supabase } from './supabase-client.js?v=20261227205331';
-import { esc } from './utils.js?v=20261227205331';
-import { isAdmin } from './auth.js?v=20261227205331';
-import { mergeSetting } from './settings-merge.js?v=20261227205331';
+import { supabase } from './supabase-client.js?v=20261228053844';
+import { esc } from './utils.js?v=20261228053844';
+import { isAdmin } from './auth.js?v=20261228053844';
+import { mergeSetting } from './settings-merge.js?v=20261228053844';
 
 const KEY = 'cc_sms_texts';
 let cfg = null;      // last value read from / written to the database
@@ -41,7 +41,7 @@ async function save(patch) {
 }
 
 function notify(msg) {
-  import('./api.js?v=20261227205331').then(m => m.showToast(`Texts setting not saved: ${msg}`, 'error')).catch(() => {});
+  import('./api.js?v=20261228053844').then(m => m.showToast(`Texts setting not saved: ${msg}`, 'error')).catch(() => {});
 }
 
 function row(id, label, help, checked, disabled) {
