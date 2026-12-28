@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Finds every name the site uses that nothing imports, declares or puts on `window`.
+// Finds every name the site uses that nothing imports, declares or puts on `window`, and every import of a name
+// that the other file does not export.
 //
 //   node scripts/check-names.mjs [--root <dir>]
 //
@@ -11,9 +12,11 @@
 //   1. js/*.js (tests too) and the inline <script> blocks of the root *.html files: every name, with real scopes.
 //   2. Inline handlers (onclick="…") in the same files. They run in the page's global scope, so every name in them
 //      must be a browser global or assigned to `window` somewhere; an import does not help them.
+//   3. Imports between our own files, static and `await import()`: the browser refuses to load a module that asks for
+//      a name the other file does not export, and then the whole page stays blank for everybody.
 // The parser is acorn, kept in scripts/vendor so that publishing needs no install step.
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from './vendor/acorn.mjs';
 
@@ -171,6 +174,59 @@ export function windowNames(ast, into) {
   walk(ast);
 }
 
+/** The names a module exports. `stars` are the files of its `export * from`. */
+function exportsOf(ast) {
+  const names = new Set(), stars = [];
+  for (const n of ast.body) {
+    if (n.type === 'ExportDefaultDeclaration') names.add('default');
+    else if (n.type === 'ExportAllDeclaration') { if (n.exported) names.add(n.exported.name ?? n.exported.value); else stars.push(n.source.value); }
+    else if (n.type === 'ExportNamedDeclaration') {
+      n.specifiers.forEach(s => names.add(s.exported.name ?? s.exported.value));
+      if (n.declaration?.id) names.add(n.declaration.id.name);
+      else n.declaration?.declarations.forEach(d => bound(d.id, names));
+    }
+  }
+  return { names, stars };
+}
+
+/** Calls hit(source, name, node) for every name a file takes from another module; name '*' asks only for the file. */
+function importedNames(ast, hit) {
+  const isImport = n => n?.type === 'ImportExpression' && n.source.type === 'Literal';
+  const pattern = (p, src) => {
+    if (p?.type === 'ObjectPattern') p.properties.forEach(q => { if (q.type === 'Property' && !q.computed) hit(src, q.key.name ?? q.key.value, q); });
+  };
+  const walk = n => {
+    if (n.type === 'ImportDeclaration') {
+      hit(n.source.value, '*', n);
+      n.specifiers.forEach(s => {
+        if (s.type === 'ImportSpecifier') hit(n.source.value, s.imported.name ?? s.imported.value, s);
+        else if (s.type === 'ImportDefaultSpecifier') hit(n.source.value, 'default', s);
+      });
+    }
+    if (n.type === 'ExportNamedDeclaration' && n.source) n.specifiers.forEach(s => hit(n.source.value, s.local.name ?? s.local.value, s));
+    if (n.type === 'ExportAllDeclaration') hit(n.source.value, '*', n);
+    if (isImport(n)) hit(n.source.value, '*', n);
+    // const { a } = await import('./x.js')  ·  (await import('./x.js')).a  ·  import('./x.js').then(({ a }) => …) or m => m.a
+    if (n.type === 'VariableDeclarator' && n.init?.type === 'AwaitExpression' && isImport(n.init.argument)) pattern(n.id, n.init.argument.source.value);
+    if (n.type === 'MemberExpression' && !n.computed) {
+      if (n.object.type === 'AwaitExpression' && isImport(n.object.argument)) hit(n.object.argument.source.value, n.property.name, n);
+    }
+    if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && n.callee.property.name === 'then' && isImport(n.callee.object) && isFn(n.arguments[0] ?? {})) {
+      const src = n.callee.object.source.value, p = n.arguments[0].params[0];
+      pattern(p, src);
+      if (p?.type === 'Identifier') {
+        const uses = m => {
+          if (m.type === 'MemberExpression' && !m.computed && m.object.type === 'Identifier' && m.object.name === p.name) hit(src, m.property.name, m);
+          for (const c of children(m)) uses(c);
+        };
+        uses(n.arguments[0].body);
+      }
+    }
+    for (const c of children(n)) walk(c);
+  };
+  walk(ast);
+}
+
 const HOLE = '_X_'; // stands for a value filled in at run time: `state.${key}=1` is read as state._X_=1
 
 /** The texts a file builds, each ${…} or + value + replaced by HOLE, so a handler is read the way the page gets it. */
@@ -217,6 +273,24 @@ export function checkSite(root) {
   for (const { f, ast, line } of units) freeNames(ast, (name, n) => {
     if (!ok(name, f)) problems.push({ name, where: `${f}:${n.loc.start.line + line - 1}`, how: 'not imported or declared' });
   });
+  // Imports between our own files. An address outside js/ and the root is not ours to check.
+  const mods = new Map(units.filter(u => u.f.startsWith('js/')).map(u => [u.f, exportsOf(u.ast)]));
+  const file = (from, src) => /^\.\.?\//.test(src) ? posix.join(posix.dirname(from), src.split('?')[0]) : null;
+  const has = (f, name, seen = new Set()) => {
+    const m = mods.get(f);
+    if (!m || seen.has(f)) return false;
+    seen.add(f);
+    return m.names.has(name) || (name !== 'default' && m.stars.some(s => has(file(f, s), name, seen)));
+  };
+  let imports = 0;
+  for (const { f, ast, line } of units) importedNames(ast, (src, name, n) => {
+    const to = file(f, src);
+    if (!to || !/^js\/[^/]+\.m?js$/.test(to)) return;
+    const where = `${f}:${n.loc.start.line + line - 1}`;
+    if (name === '*') { if (!mods.has(to)) problems.push({ name: to, where, how: 'imported, but there is no such file' }); return; }
+    imports++;
+    if (mods.has(to) && !has(to, name)) problems.push({ name, where, how: `imported from ${to}, which does not export it` });
+  });
   let read = 0; const unread = [];
   const pieces = units.filter(u => u.f.endsWith('.js')).flatMap(u => texts(u.ast).flatMap(([s, l]) => handlers(s, l).map(([c, n]) => [u.f, c, n])))
     .concat([...srcs].filter(([f]) => f.endsWith('.html')).flatMap(([f, s]) => handlers(s, 1).map(([c, n]) => [f, c, n])));
@@ -230,13 +304,13 @@ export function checkSite(root) {
     if (ast) freeNames(ast.body[0].body, seen);
     else for (const m of code.matchAll(/(?<![\w$.'"])([A-Za-z_$][\w$]*)\s*\(/g)) if (!/^(if|for|while|switch|function|return|catch|typeof)$/.test(m[1])) seen(m[1]);
   }
-  return { problems, files: files.length, handlers: read + unread.length, unread, win: win.size };
+  return { problems, files: files.length, handlers: read + unread.length, unread, win: win.size, imports };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const r = checkSite(ROOT);
   for (const p of r.problems) console.error(`  ✗ [names] ${p.where}: "${p.name}" is ${p.how}`);
   if (process.argv.includes('--verbose')) for (const [w, c] of r.unread) console.log(`    read by pattern only: ${w}: ${c.slice(0, 120)}`);
-  console.log(`   checked ${r.files} files and ${r.handlers} inline handlers (${r.unread.length} by pattern only); ${r.win} names on window`);
+  console.log(`   checked ${r.files} files and ${r.handlers} inline handlers (${r.unread.length} by pattern only), ${r.imports} imported names; ${r.win} names on window`);
   process.exit(r.problems.length ? 1 : 0);
 }
