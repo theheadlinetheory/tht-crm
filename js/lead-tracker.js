@@ -1,16 +1,17 @@
 // ═══════════════════════════════════════════════════════════
 // LEAD TRACKER — Editable grid view for lead billing & status
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20261231090200';
-import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20261231090200';
-import { isAdmin, isEmployee } from './auth.js?v=20261231090200';
-import { esc, jsArg, svgIcon, str } from './utils.js?v=20261231090200';
-import { render } from './render.js?v=20261231090200';
-import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20261231090200';
-import { dealChannel } from './acquisition-channel.js?v=20261231090200';
-import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20261231090200';
-import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20261231090200';
-import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20261231090200';
+import { state, store, pendingWrites } from './app.js?v=20261231090300';
+import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20261231090300';
+import { isAdmin, isStaff } from './auth.js?v=20261231090300';
+import { esc, jsArg, svgIcon, str } from './utils.js?v=20261231090300';
+import { render } from './render.js?v=20261231090300';
+import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20261231090300';
+import { dealChannel } from './acquisition-channel.js?v=20261231090300';
+import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20261231090300';
+import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20261231090300';
+import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20261231090300';
+import { loadPayPlans, payPlansState, planFor, onPayPlansReset } from './pay-plans.js?v=20261231090300';
 
 // ─── Column Definitions ───
 // The billing "Month" ('July/26') is deliberately not a column — the sheet shows
@@ -44,7 +45,7 @@ const BULK_EDIT_COLUMNS = [
 
 function getVisibleColumns() {
   if (isAdmin()) return COLUMNS;
-  return COLUMNS.filter(c => !c.adminOnly && (!c.staffOnly || isEmployee()));
+  return COLUMNS.filter(c => !c.adminOnly && (!c.staffOnly || isStaff()));
 }
 
 // Dates are stored as 'M/D/YY'; show them in full so "7/26" can't be read as a
@@ -376,7 +377,7 @@ export function renderLeadTracker() {
     <span style="font-size:12px;color:var(--text-muted)">${entries.length} PPM meetings booked</span>
     ${isAdmin() ? `<button class="btn btn-primary" style="font-size:11px;padding:4px 12px" onclick="openInvoiceModal()">Generate Invoice</button>` : ''}
     ${isAdmin() ? `<button class="btn btn-primary" style="font-size:11px;padding:4px 12px;background:#7c3aed" onclick="openPayoutReport()">Payout Report</button>` : ''}
-    ${isAdmin()||isEmployee() ? `<button class="btn btn-ghost" style="font-size:11px;padding:4px 10px" onclick="trackerAddRow()">+ Add Row</button>` : ''}
+    ${isStaff() ? `<button class="btn btn-ghost" style="font-size:11px;padding:4px 10px" onclick="trackerAddRow()">+ Add Row</button>` : ''}
     ${isAdmin() ? `<button id="tracker-reconcile-btn" class="btn btn-ghost" style="font-size:11px;padding:4px 10px" onclick="reconcileSheet()">Reconcile Sheet</button>` : ''}
   </div>`;
 
@@ -708,7 +709,10 @@ function getPayoutData(month, year) {
   const good = total - calledBack.length;
   const goodEntries = entries.filter(e => !calledBack.includes(e));
   const coldCall = goodEntries.filter(isColdCallLead).length;
-  const commission = goodEntries.reduce((sum, e) => sum + leadPayout(e, payoutSetter(), good), 0);
+  const setter = payoutSetter();
+  const pays = goodEntries.map(e => leadPayout(e, setter, good));
+  // No plan, or a lead with no rate on file: the money is unknown, never zero.
+  const commission = !planFor(setter.name) || pays.includes(null) ? null : pays.reduce((sum, p) => sum + p, 0);
 
   const byClient = {};
   for (const e of entries) {
@@ -719,9 +723,12 @@ function getPayoutData(month, year) {
     else byClient[client].good++;
   }
 
-  const base = (payoutSetter().biweeklyBase || 0) * 2;
-  return { total, calledBack: calledBack.length, good, coldCall, email: good - coldCall, commission, base, grandTotal: commission + base, byClient };
+  const base = setter.biweeklyBase == null ? null : setter.biweeklyBase * 2;
+  return { total, calledBack: calledBack.length, good, coldCall, email: good - coldCall, commission, base, grandTotal: commission == null ? null : commission + (base ?? 0), byClient };
 }
+
+const usd = (v) => (v == null ? '—' : '$' + v);
+const times = (n, rate) => (rate == null ? null : n * rate);
 
 function renderPayoutModal() {
   const overlay = document.getElementById('payout-overlay');
@@ -730,11 +737,15 @@ function renderPayoutModal() {
   const now = new Date();
   const month = state._payoutMonth ?? now.getMonth() + 1;
   const year = state._payoutYear ?? now.getFullYear();
-  const data = getPayoutData(month, year);
+  const ready = payPlansState() === 'ready';
+  const data = ready ? getPayoutData(month, year) : null;
   const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
   const setter = payoutSetter();
-  const rates = setterRates(setter, data.good);
+  const rates = ready ? setterRates(setter, data.good) : null;
+  const blocked = !ready ? '' : !planFor(setter.name) ? `No pay plan on file for ${esc(setter.name)}: ask an admin to add one.`
+    : !setter.paypal ? `No PayPal address on file for ${esc(setter.name)}: pay outside the CRM, or ask an admin to add one.`
+    : data.grandTotal == null ? `Pay rates for ${esc(setter.name)} are incomplete: ask an admin to add them.` : '';
   let h = `<div class="modal" style="width:520px;max-height:80vh" onclick="event.stopPropagation()">
     <div class="modal-header"><h3>Payout Report — ${esc(setter.name)}</h3><button class="modal-close" onclick="this.closest('.modal-overlay').remove()">×</button></div>
     <div class="modal-body" style="max-height:60vh;overflow-y:auto">
@@ -746,8 +757,17 @@ function renderPayoutModal() {
         <select onchange="payoutSetYear(+this.value)" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:var(--font)">
           ${[year-1, year, year+1].map(y => `<option value="${y}" ${y===year?'selected':''}>${y}</option>`).join('')}
         </select>
-      </div>
+      </div>`;
 
+  if (!ready) {
+    h += payPlansState() === 'error'
+      ? `<div style="font-size:12px;color:#dc2626">Couldn't load pay plans. Close and reopen this report to retry.</div></div></div>`
+      : `<div style="font-size:12px;color:var(--text-muted)">Loading…</div></div></div>`;
+    overlay.innerHTML = h;
+    return;
+  }
+
+  h += `
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:20px">
         <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px;text-align:center">
           <div style="font-size:22px;font-weight:700;color:#16a34a">${data.good}</div>
@@ -777,32 +797,32 @@ function renderPayoutModal() {
 
       <div style="background:#f9fafb;border:1px solid var(--border);border-radius:8px;padding:16px">
         <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:13px">
-          <span>Email leads × $${rates.email}</span><span>${data.email} × $${rates.email} = <b>$${data.email * rates.email}</b></span>
+          <span>Email leads × ${usd(rates.email)}</span><span>${data.email} × ${usd(rates.email)} = <b>${usd(times(data.email, rates.email))}</b></span>
         </div>
         <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:13px">
-          <span>Cold call leads × $${rates.coldCall}</span><span>${data.coldCall} × $${rates.coldCall} = <b>$${data.coldCall * rates.coldCall}</b></span>
+          <span>Cold call leads × ${usd(rates.coldCall)}</span><span>${data.coldCall} × ${usd(rates.coldCall)} = <b>${usd(times(data.coldCall, rates.coldCall))}</b></span>
         </div>
         <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:13px">
-          <span>Base pay ${setter.biweeklyBase ? `($${setter.biweeklyBase} × 2)` : setter.biweeklyBase === 0 ? '(none)' : '(none on file)'}</span><span><b>$${data.base}</b></span>
+          <span>Base pay ${setter.biweeklyBase ? `($${setter.biweeklyBase} × 2)` : setter.biweeklyBase === 0 ? '(none)' : '(none on file)'}</span><span><b>${usd(data.base)}</b></span>
         </div>
         <div style="display:flex;justify-content:space-between;padding-top:10px;border-top:2px solid var(--border);font-size:15px;font-weight:700">
-          <span>Total Payout</span><span style="color:#7c3aed">$${data.grandTotal.toLocaleString()}</span>
+          <span>Total Payout</span><span style="color:#7c3aed">${data.grandTotal == null ? '—' : '$' + data.grandTotal.toLocaleString()}</span>
         </div>
       </div>
 
       <div style="margin-top:16px;display:flex;gap:8px">
         <div style="flex:1">
           <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:3px">Amount to send</label>
-          <input id="payout-amount" type="number" step="0.01" value="${data.grandTotal}" style="width:100%;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:var(--font)">
+          <input id="payout-amount" type="number" step="0.01" value="${data.grandTotal ?? ''}" style="width:100%;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:var(--font)">
         </div>
         <div style="flex:1">
           <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:3px">Note</label>
           <input id="payout-note" type="text" value="${months[month-1]} ${year} leads" placeholder="Payment note" style="width:100%;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:var(--font)">
         </div>
       </div>
-      ${setter.paypal
-        ? `<button id="payout-send-btn" class="btn btn-primary" style="width:100%;margin-top:8px" onclick="payoutSendPayPal(${data.good}, ${month}, ${year})">Send via PayPal → ${esc(setter.paypal)}</button>`
-        : `<div style="margin-top:8px;font-size:12px;color:var(--text-muted);text-align:center">No PayPal address on file for ${esc(setter.name)}: pay outside the CRM, or add one in js/lead-setter.js.</div>`}
+      ${blocked
+        ? `<div style="margin-top:8px;font-size:12px;color:var(--text-muted);text-align:center">${blocked}</div>`
+        : `<button id="payout-send-btn" class="btn btn-primary" style="width:100%;margin-top:8px" onclick="payoutSendPayPal(${data.good}, ${month}, ${year})">Send via PayPal → ${esc(setter.paypal)}</button>`}
 
       <div style="margin-top:20px;border-top:1px solid var(--border);padding-top:16px">
         <h4 style="margin:0 0 10px;font-size:13px;color:var(--text-muted)">Payment History</h4>
@@ -814,6 +834,14 @@ function renderPayoutModal() {
   overlay.innerHTML = h;
 }
 
+// Draws the report, loading pay plans first (again, if the last try failed).
+function showPayout() {
+  renderPayoutModal();
+  if (payPlansState() === 'ready') return loadPayoutHistory();
+  loadPayPlans().then(() => { renderPayoutModal(); loadPayoutHistory(); render(); });
+}
+onPayPlansReset(() => document.getElementById('payout-overlay')?.remove());
+
 window.openPayoutReport = () => {
   const now = new Date();
   state._payoutMonth = now.getMonth() + 1;
@@ -824,12 +852,11 @@ window.openPayoutReport = () => {
   overlay.className = 'modal-overlay';
   overlay.onclick = () => overlay.remove();
   document.body.appendChild(overlay);
-  renderPayoutModal();
-  loadPayoutHistory();
+  showPayout();
 };
-window.payoutSetMonth = (m) => { state._payoutMonth = m; renderPayoutModal(); loadPayoutHistory(); };
-window.payoutSetSetter = (n) => { state._payoutSetter = n; renderPayoutModal(); loadPayoutHistory(); };
-window.payoutSetYear = (y) => { state._payoutYear = y; renderPayoutModal(); loadPayoutHistory(); };
+window.payoutSetMonth = (m) => { state._payoutMonth = m; showPayout(); };
+window.payoutSetSetter = (n) => { state._payoutSetter = n; showPayout(); };
+window.payoutSetYear = (y) => { state._payoutYear = y; showPayout(); };
 
 async function loadPayoutHistory() {
   const el = document.getElementById('payout-history');
@@ -867,7 +894,8 @@ window.payoutSendPayPal = async (goodLeads, month, year) => {
 
   const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   const setter = payoutSetter();
-  if (!setter.paypal) return;
+  // Never send without a loaded plan, its rates and a payout address.
+  if (payPlansState() !== 'ready' || !planFor(setter.name) || !setter.paypal || getPayoutData(month, year).grandTotal == null) return;
   if (!confirm(`Send $${amount.toFixed(2)} to ${setter.name} (${setter.paypal}) via PayPal?`)) return;
 
   btn.disabled = true;
@@ -876,7 +904,7 @@ window.payoutSendPayPal = async (goodLeads, month, year) => {
     const createResp = await invokeEdgeFunction('paypal-payout', {
       action: 'create',
       employee_name: setter.name,
-      base_amount: (setter.biweeklyBase || 0) * 2,
+      base_amount: (setter.biweeklyBase ?? 0) * 2,
       booked_meetings: goodLeads,
       rate_per_meeting: setterRates(setter, goodLeads).email,
       subtotal: amount,

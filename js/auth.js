@@ -1,21 +1,25 @@
 // ═══════════════════════════════════════════════════════════
 // AUTH — Supabase Auth (Google OAuth), roles, campaign assignments
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261231090200';
-import { state } from './app.js?v=20261231090200';
-import { render } from './render.js?v=20261231090200';
-import { getVisiblePipelinesWithArchive } from './search.js?v=20261231090200';
-import { esc, svgIcon } from './utils.js?v=20261231090200';
-import { resolveRoutingOwner } from './routing-rules.js?v=20261231090200';
-import { mergeSetting } from './settings-merge.js?v=20261231090200';
-import { checked } from './write-safety.js?v=20261231090200';
+import { supabase } from './supabase-client.js?v=20261231090300';
+import { state } from './app.js?v=20261231090300';
+import { render } from './render.js?v=20261231090300';
+import { getVisiblePipelinesWithArchive } from './search.js?v=20261231090300';
+import { esc, svgIcon } from './utils.js?v=20261231090300';
+import { resolveRoutingOwner } from './routing-rules.js?v=20261231090300';
+import { mergeSetting } from './settings-merge.js?v=20261231090300';
+import { checked } from './write-safety.js?v=20261231090300';
+import { resetPayPlans } from './pay-plans.js?v=20261231090300';
 
 export let currentUser = null;
 
 export function isAdmin(){ return currentUser && currentUser.role === 'admin'; }
-// An SDR (cold caller) works like an employee on the cards they can reach, but their whole CRM is the
-// Cold Calling tab — search.js gives them no other tab.
-export function isEmployee(){ return currentUser && (currentUser.role === 'employee' || currentUser.role === 'sdr'); }
+export function isEmployee(){ return currentUser && currentUser.role === 'employee'; }
+// Everyone on the team: admin, employee or SDR. An SDR (cold caller) works like an employee on the cards they
+// can reach, but their whole CRM is the Cold Calling tab — search.js gives them no other tab.
+export function isStaff(){ return isAdmin() || isEmployee() || isSdr(); }
+// Admin or employee, not an SDR.
+export function isStaffNonSdr(){ return isAdmin() || isEmployee(); }
 export function isSdr(){ return currentUser && currentUser.role === 'sdr'; }
 // A company Google Workspace login. An approved personal-Gmail SDR has the same CRM access, but the features that
 // act on the caller's OWN Workspace account (their inbox's email history, their Google Tasks) can't reach a
@@ -137,6 +141,7 @@ export function setupAuthListener(onLogin){
     } else {
       _bootedUid = null;
       currentUser = null;
+      resetPayPlans();
       const app = document.getElementById('app');
       if(app){ app.style.display='none'; }
       const login = document.getElementById('login-screen');
@@ -217,7 +222,7 @@ async function persistAssignment(campaignName, userName){
     if(current) state.campaignAssignments = current;
   } catch(e){
     console.warn('Failed to save campaign assignment:', e);
-    import('./api.js?v=20261231090200').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
+    import('./api.js?v=20261231090300').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
     await loadCampaignAssignments(); // undo the optimistic change on screen
     render();
   }
@@ -309,6 +314,8 @@ export function resetAppState(){
   state.showSop = false;
   state.viewMode = 'board';
   location.hash = '';
+  resetPayPlans(); // also forgets the My Pay rows
+  localStorage.removeItem('tht_settings');
 }
 
 export function showTransitionScreen(msg){

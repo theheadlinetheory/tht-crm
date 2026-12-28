@@ -2,15 +2,15 @@
 // PASSOFF — Passoff instructions generator + transcript polling
 // ═══════════════════════════════════════════════════════════
 
-import { state, pendingWrites } from './app.js?v=20261231090200';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261231090200';
-import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261231090200';
-import { refreshModal } from './render.js?v=20261231090200';
-import { isAdmin, isEmployee } from './auth.js?v=20261231090200';
-import { renderCallPoints } from './call-points.js?v=20261231090200';
-import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261231090200'; // brief 7 B
-import { chooseCalls, callsBody, rememberCalls, renderCallsUsed } from './passoff-calls.js?v=20261231090200'; // several conversations, 2026-12-16
-import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS, bookingPhrases, fillAppointmentTime } from './passoff-core.js?v=20261231090200';
+import { state, pendingWrites } from './app.js?v=20261231090300';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20261231090300';
+import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20261231090300';
+import { refreshModal } from './render.js?v=20261231090300';
+import { isAdmin, isStaff } from './auth.js?v=20261231090300';
+import { renderCallPoints } from './call-points.js?v=20261231090300';
+import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20261231090300'; // brief 7 B
+import { chooseCalls, callsBody, rememberCalls, renderCallsUsed } from './passoff-calls.js?v=20261231090300'; // several conversations, 2026-12-16
+import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS, bookingPhrases, fillAppointmentTime } from './passoff-core.js?v=20261231090300';
 
 // passoffInFlight (passoff-core.js): what is running per deal + action (generate / revise / send /
 // gmail-draft). Renders draw the buttons from it, so a re-render mid-request can no longer bring them
@@ -299,7 +299,7 @@ export function cardFieldEdited(dealId, key, prevVal, val) {
   if (!str(val).trim()) { cardEditFrom.set(k, was); return; }
   cardEditFrom.delete(k);
   // The pass-off first: its lead-info part is the one copy, and the Calendly notes follow it.
-  if (!textLocked(passoffInFlight, dealId) && (isAdmin() || isEmployee())) {
+  if (!textLocked(passoffInFlight, dealId) && isStaff()) {
     const box = document.getElementById('passoff-text');
     const text = onScreenText(box ? box.value : '', currentCopy(dealId, 'passoffInstructions'));
     const next = relabelInfoLine(text, label, was, val);
@@ -326,7 +326,7 @@ export function cardFieldEdited(dealId, key, prevVal, val) {
 // Nothing happens without a full booking, for At Your Convenience, or while Claude is writing.
 export function fillPassoffAppointment(dealId, bookedDeal) {
   if (dealId === undefined || dealId === null || textLocked(passoffInFlight, dealId)) return;
-  if (!isAdmin() && !isEmployee()) return; // the pass-off is not the client's to write
+  if (!isStaff()) return; // the pass-off is not the client's to write
   const open = isOpen(dealId) ? state.selectedDeal : null;
   const row = state.deals.find(d => String(d.id) === String(dealId));
   if ((open || row || {})._archived) return;
@@ -445,7 +445,7 @@ function fmtSentDate(isoStr) {
 }
 
 export function renderPassoffSection(deal, clientName) {
-  if (!isAdmin() && !isEmployee()) return '';
+  if (!isStaff()) return '';
   if (deal.pipeline !== 'Client') return '';
 
   const hasInstructions = str(deal.passoffInstructions).trim();

@@ -3,10 +3,10 @@
 // Polls the last 36 h of calls every minute (the sync itself runs every 2 min) and repaints just the badge:
 // the nav is not re-rendered, as another tab may have a modal open. Admins: client + acquisition; Ioannis: acquisition.
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261231090200';
-import { isAdmin, isEmployee, isSdr } from './auth.js?v=20261231090200';
-import { selectAllPages } from './paging.js?v=20261231090200';
-import { renderCallingTab } from './calling-now.js?v=20261231090200';
+import { supabase } from './supabase-client.js?v=20261231090300';
+import { isAdmin, isStaffNonSdr } from './auth.js?v=20261231090300';
+import { selectAllPages } from './paging.js?v=20261231090300';
+import { renderCallingTab } from './calling-now.js?v=20261231090300';
 
 const POLL_MS = 60e3;
 const LOOKBACK_MS = 36 * 3600e3; // covers "today" in Eastern time from any time zone
@@ -20,7 +20,7 @@ export const navClientCalls = () => nav.clientCalls;
 /** Run fn once, after the first read has landed. */
 export function onNavCalls(fn) { if (_loadedOnce) fn(); else _firstLoad.push(fn); }
 
-const isManager = () => (isAdmin() || isEmployee()) && !isSdr();
+const isManager = () => isStaffNonSdr();
 
 export const callingTabHtml = () => (isManager() ? renderCallingTab({ ...nav, nowMs: Date.now(), admin: isAdmin() }) : '');
 

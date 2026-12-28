@@ -8,15 +8,15 @@
 // Gated per-client on clients.sms_enabled. Sends via Blooio,
 // the same account already used to text leads.
 
-import { state, pendingWrites } from './app.js?v=20261231090200';
-import { showToast, sbUpdateDeal, camelToSnake } from './api.js?v=20261231090200';
-import { registerActions } from './delegate.js?v=20261231090200';
-import { modalHeader } from './html-helpers.js?v=20261231090200';
-import { esc, str, applyTemplate, svgIcon, fmtDate, jsArg } from './utils.js?v=20261231090200';
-import { isAdmin, isEmployee } from './auth.js?v=20261231090200';
-import { sendBlooioText, formatDisplay } from './blooio.js?v=20261231090200';
-import { findClientForDeal } from './client-info.js?v=20261231090200';
-import { refreshModal } from './render.js?v=20261231090200';
+import { state, pendingWrites } from './app.js?v=20261231090300';
+import { showToast, sbUpdateDeal, camelToSnake } from './api.js?v=20261231090300';
+import { registerActions } from './delegate.js?v=20261231090300';
+import { modalHeader } from './html-helpers.js?v=20261231090300';
+import { esc, str, applyTemplate, svgIcon, fmtDate, jsArg } from './utils.js?v=20261231090300';
+import { isAdmin, isStaff } from './auth.js?v=20261231090300';
+import { sendBlooioText, formatDisplay } from './blooio.js?v=20261231090300';
+import { findClientForDeal } from './client-info.js?v=20261231090300';
+import { refreshModal } from './render.js?v=20261231090300';
 
 // Note: no line may end in a bare colon. applyTemplate() treats a trailing-colon
 // line as an empty label and deletes it, which silently ate the greeting.
@@ -53,7 +53,7 @@ function hasBooking(deal) {
  * Every condition must hold — a hidden button beats a broken click.
  */
 export function canTextClient(deal, client) {
-  if (!isAdmin() && !isEmployee()) return false;
+  if (!isStaff()) return false;
   if (!deal || !client) return false;
   if (str(deal.pipeline) !== 'Client') return false;
   if (!smsEnabled(client)) return false;

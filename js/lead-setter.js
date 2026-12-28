@@ -7,20 +7,17 @@
 //   every other lead → Ioannis.
 // The Setter cell is a dropdown so a wrong guess can be corrected by hand.
 // A new setter = add them here AND to setter_for_email() in that migration.
-import { esc, str, jsArg } from './utils.js?v=20261231090200';
+import { esc, str, jsArg } from './utils.js?v=20261231090300';
+import { planFor } from './pay-plans.js?v=20261231090300';
 
-// paypal / biweeklyBase drive the Payout Report. null = not on file yet: the
-// report still counts the leads but shows no base pay and no Send button.
-// emailPay / coldCallPay = per-lead rates (missing = Ioannis's, lead-payout.js);
-// they mirror tht-payroll employees.per_lead / cold_call_per_lead. tier = lead-payout.js setterRates.
+// Names and colours only. Pay (rates, base, payout address) is loaded from the server: pay-plans.js.
 export const SETTERS = [
-  { name: 'Ioannis', paypal: 'ioannis.serafeim@gmail.com', biweeklyBase: 250, color: '#2563eb', bg: '#dbeafe' },
-  { name: 'Marcell', paypal: null,                         biweeklyBase: 125, emailPay: 25, coldCallPay: 25, color: '#c2410c', bg: '#ffedd5' },
-  { name: 'Aidan',   paypal: null,                         biweeklyBase: null, color: '#7c3aed', bg: '#ede9fe' },
-  { name: 'Lars',    paypal: null,                         biweeklyBase: null, color: '#0f766e', bg: '#ccfbf1' },
-  { name: 'Krisha',  paypal: null,                         biweeklyBase: 250, emailPay: 25, coldCallPay: 25, color: '#be185d', bg: '#fce7f3' },
-  // Ali (Lars 2026-12-17): no base, $35 a meeting; a month with 50 or more paid meetings pays $50 for every one of them.
-  { name: 'Ali',     paypal: null,                         biweeklyBase: 0,   emailPay: 35, coldCallPay: 35, tier: { at: 50, pay: 50 }, color: '#4d7c0f', bg: '#ecfccb' },
+  { name: 'Ioannis', color: '#2563eb', bg: '#dbeafe' },
+  { name: 'Marcell', color: '#c2410c', bg: '#ffedd5' },
+  { name: 'Aidan',   color: '#7c3aed', bg: '#ede9fe' },
+  { name: 'Lars',    color: '#0f766e', bg: '#ccfbf1' },
+  { name: 'Krisha',  color: '#be185d', bg: '#fce7f3' },
+  { name: 'Ali',     color: '#4d7c0f', bg: '#ecfccb' },
 ];
 
 // Rows from before the column existed default to Ioannis, same as the backfill.
@@ -28,8 +25,10 @@ export function setterOf(entry) {
   return str(entry.setter).trim() || 'Ioannis';
 }
 
+/** Name and colours, plus the pay plan once loaded (paypal and biweeklyBase stay null without one). */
 export function setterInfo(name) {
-  return SETTERS.find(s => s.name === name) || { name, paypal: null, biweeklyBase: null, color: '#475569', bg: '#f1f5f9' };
+  const s = SETTERS.find(x => x.name === name) || { name, color: '#475569', bg: '#f1f5f9' };
+  return { ...s, paypal: null, biweeklyBase: null, ...planFor(name) };
 }
 
 // Coloured dropdown for the Setter column. Called-back rows are read-only.

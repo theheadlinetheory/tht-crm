@@ -3,15 +3,16 @@
 // this month and last month, worked out like payroll does (sdr-pay.js).
 // Reads only the setter's own lead_tracker rows and only fields with no client price.
 // ═══════════════════════════════════════════════════════════
-import { esc, getToday } from './utils.js?v=20261231090200';
-import { currentUser } from './auth.js?v=20261231090200';
-import { supabase } from './supabase-client.js?v=20261231090200';
-import { selectAllPages } from './paging.js?v=20261231090200';
-import { render } from './render.js?v=20261231090200';
-import { setterInfo } from './lead-setter.js?v=20261231090200';
-import { setterRates } from './lead-payout.js?v=20261231090200';
-import { setterForEmail } from './sdr-money.js?v=20261231090200';
-import { monthPay, prevMonth } from './sdr-pay.js?v=20261231090200';
+import { esc, getToday } from './utils.js?v=20261231090300';
+import { currentUser } from './auth.js?v=20261231090300';
+import { supabase } from './supabase-client.js?v=20261231090300';
+import { selectAllPages } from './paging.js?v=20261231090300';
+import { render } from './render.js?v=20261231090300';
+import { setterInfo } from './lead-setter.js?v=20261231090300';
+import { loadPayPlans, needsPayPlans, payPlansState, onPayPlansReset } from './pay-plans.js?v=20261231090300';
+import { setterRates } from './lead-payout.js?v=20261231090300';
+import { setterForEmail } from './sdr-money.js?v=20261231090300';
+import { monthPay, prevMonth } from './sdr-pay.js?v=20261231090300';
 
 const th = 'padding:6px 8px;text-align:left;font-weight:600;color:#64748b;font-size:11px;white-space:nowrap';
 const td = 'padding:7px 8px;border-top:1px solid #e2e8f0;font-size:12px';
@@ -25,18 +26,24 @@ const money = (v) => '$' + Number(v).toLocaleString('en-US');
 const monthLabel = (ym) => new Date(ym + '-15T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
 const mp = { rows: null, loading: false, error: '' };
+let login = 0; // rows asked for before a logout are dropped
+onPayPlansReset(() => { login++; Object.assign(mp, { rows: null, loading: false, error: '' }); });
 
 /** Forget the loaded rows so the next visit reads fresh ones. */
 export function resetMyPay() { mp.rows = null; }
 
 async function load(setter) {
+  const mine = login;
   mp.loading = true;
   try {
-    mp.rows = await selectAllPages(() => supabase.from('lead_tracker')
+    const rows = await selectAllPages(() => supabase.from('lead_tracker')
       .select('id,lead_name,client_name,date_added,appt_date,callback_status,lead_source')
       .eq('setter', setter).order('id'));
+    if (mine !== login) return;
+    mp.rows = rows;
     mp.error = '';
   } catch (e) {
+    if (mine !== login) return;
     mp.error = String(e?.message || e);
   }
   mp.loading = false;
@@ -70,17 +77,25 @@ function monthCard(p, ym, isCurrent) {
   </div>`;
 }
 
+const NO_PLAN = '<div style="font-size:12px;color:#94a3b8">No pay plan on file for this login. Ask Aidan.</div>';
+const LOADING = '<div style="padding:40px;text-align:center;color:var(--text-muted)">Loading your pay…</div>';
+
 export function renderMyPay() {
   const setter = setterForEmail(currentUser?.email);
-  const info = setter && setterInfo(setter);
-  if (!info || info.biweeklyBase == null) return '<div style="font-size:12px;color:#94a3b8">No pay plan on file for this login. Ask Aidan.</div>';
+  if (!setter) return NO_PLAN;
+  if (needsPayPlans()) loadPayPlans().then(render);
+  if (payPlansState() === 'error') return '<div style="font-size:12px;color:#dc2626">Couldn\'t load pay plans. Open this tab again to retry.</div>';
+  if (payPlansState() !== 'ready') return LOADING;
+  const info = setterInfo(setter);
+  const rates = setterRates(info);
+  if (info.biweeklyBase == null || rates.email == null || rates.coldCall == null) return NO_PLAN;
   if (!mp.rows && !mp.loading && !mp.error) load(setter);
   if (mp.error) return `<div style="font-size:12px;color:#dc2626">Couldn't load your pay: ${esc(mp.error)}</div>`;
-  if (!mp.rows) return '<div style="padding:40px;text-align:center;color:var(--text-muted)">Loading your pay…</div>';
+  if (!mp.rows) return LOADING;
 
   const today = getToday();
   const ym = today.slice(0, 7);
-  const opts = { rates: setterRates(info), monthlyBase: info.biweeklyBase * 2, today, tier: info.tier };
+  const opts = { rates, monthlyBase: info.biweeklyBase * 2, today, tier: info.tier };
   const rate = opts.rates.coldCall;
   const last = monthPay(mp.rows, { ...opts, ym: prevMonth(ym) }); // hidden before the setter's first month
   return `<div style="font-size:12px;color:#64748b;margin-bottom:12px">${money(rate)} per meeting${opts.monthlyBase ? ` + ${money(opts.monthlyBase)} a month base` : ''}.${info.tier ? ` Reach ${info.tier.at} meetings in a month and every meeting that month pays ${money(info.tier.pay)}.` : ''}
