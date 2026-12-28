@@ -10,8 +10,9 @@
 //
 // Sends the caller's CRM session, not a password: this repo is public, and
 // email-infra checks the token against our auth server (crm_auth.py).
-import { supabase } from './supabase-client.js?v=20261231100100';
-import { str } from './utils.js?v=20261231100100';
+import { supabase } from './supabase-client.js?v=20261231100200';
+import { str } from './utils.js?v=20261231100200';
+import { checked } from './write-safety.js?v=20261231100200';
 
 const FN_URL = 'https://email-infra.vercel.app/api/cold-call-inbox';
 
@@ -30,8 +31,8 @@ export async function createColdCallInbox(client) {
 
   // The address is fixed the moment the domain is bought, so record it now —
   // the mailbox itself goes live later.
-  const { error } = await supabase.from('clients')
-    .update({ cold_calling: true, cold_call_email: data.email }).eq('id', client.id);
+  const { error } = await checked(supabase.from('clients')
+    .update({ cold_calling: true, cold_call_email: data.email }).eq('id', client.id));
   if (error) throw new Error('Inbox ordered (' + data.email + ') but the client row did not save: ' + error.message);
   client.coldCalling = true;
   client.coldCallEmail = data.email;

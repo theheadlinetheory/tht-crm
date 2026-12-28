@@ -6,8 +6,9 @@
 // nothing about hiring may show up there. Admin-only by RLS.
 // Types: reply_in · message_out · note · stage · followup (due_at / done_at).
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261231100100';
-import { showToast } from './api.js?v=20261231100100';
+import { supabase } from './supabase-client.js?v=20261231100200';
+import { showToast } from './api.js?v=20261231100200';
+import { checked } from './write-safety.js?v=20261231100200';
 
 const TABLE = 'hiring_activities';
 const PAGE = 1000;
@@ -20,7 +21,7 @@ export async function loadActivities(candidateId) {
   let all = [];
   for (let off = 0; ; off += PAGE) {
     const { data, error } = await supabase.from(TABLE).select('*').eq('candidate_id', candidateId)
-      .order('created_at', { ascending: true }).range(off, off + PAGE - 1);
+      .order('created_at', { ascending: true }).order('id').range(off, off + PAGE - 1);
     if (error) { showToast('Could not load the timeline: ' + error.message); return; }
     all = all.concat(data);
     if (data.length < PAGE) break;
@@ -38,12 +39,12 @@ export async function addHiringActivity(candidateId, fields) {
 export async function updateHiringActivity(row, patch) {
   const before = { ...row };
   Object.assign(row, patch);
-  const { error } = await supabase.from(TABLE).update(patch).eq('id', row.id);
+  const { error } = await checked(supabase.from(TABLE).update(patch).eq('id', row.id));
   if (error) { Object.assign(row, before); showToast('Save failed: ' + error.message); }
 }
 
 export async function deleteHiringActivity(row) {
-  const { error } = await supabase.from(TABLE).delete().eq('id', row.id);
+  const { error } = await checked(supabase.from(TABLE).delete().eq('id', row.id));
   if (error) { showToast('Delete failed: ' + error.message); return; }
   const rows = _byCandidate.get(row.candidate_id);
   if (rows) _byCandidate.set(row.candidate_id, rows.filter(r => r.id !== row.id));

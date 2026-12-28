@@ -7,8 +7,9 @@
 // it must sign in with Google, it is always an SDR, and revoking it bans the account and ends its
 // sessions on the spot. This file is just the admin UI for that list — the rules live in the DB
 // (tht-crm-backend migrations-applied-by-hand/20261124120000_approved_gmail_sdr_access.sql).
-import { supabase } from './api.js?v=20261231100100';
-import { esc, jsArg } from './utils.js?v=20261231100100';
+import { supabase } from './api.js?v=20261231100200';
+import { esc, jsArg } from './utils.js?v=20261231100200';
+import { checked } from './write-safety.js?v=20261231100200';
 
 const COMPANY = /@theheadlinetheory\.com$/i;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -58,8 +59,8 @@ async function approveExternalAccount(){
 }
 
 async function setRevoked(email, revoked){
-  const { error } = await supabase.from('crm_external_access')
-    .update({ revoked_at: revoked ? new Date().toISOString() : null }).eq('email', email);
+  const { error } = await checked(supabase.from('crm_external_access')
+    .update({ revoked_at: revoked ? new Date().toISOString() : null }).eq('email', email), 'email');
   if(error) alert((revoked ? 'Revoke' : 'Restore') + ' failed: ' + error.message);
   loadExternalAccess();
 }

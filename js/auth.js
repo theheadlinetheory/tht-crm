@@ -1,13 +1,14 @@
 // ═══════════════════════════════════════════════════════════
 // AUTH — Supabase Auth (Google OAuth), roles, campaign assignments
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261231100100';
-import { state } from './app.js?v=20261231100100';
-import { render } from './render.js?v=20261231100100';
-import { getVisiblePipelinesWithArchive } from './search.js?v=20261231100100';
-import { esc, svgIcon } from './utils.js?v=20261231100100';
-import { resolveRoutingOwner } from './routing-rules.js?v=20261231100100';
-import { mergeSetting } from './settings-merge.js?v=20261231100100';
+import { supabase } from './supabase-client.js?v=20261231100200';
+import { state } from './app.js?v=20261231100200';
+import { render } from './render.js?v=20261231100200';
+import { getVisiblePipelinesWithArchive } from './search.js?v=20261231100200';
+import { esc, svgIcon } from './utils.js?v=20261231100200';
+import { resolveRoutingOwner } from './routing-rules.js?v=20261231100200';
+import { mergeSetting } from './settings-merge.js?v=20261231100200';
+import { checked } from './write-safety.js?v=20261231100200';
 
 export let currentUser = null;
 
@@ -175,23 +176,23 @@ export async function loadAssignableUsers(){
   return state.assignableUsers;
 }
 export async function updateUserName(uid, name){
-  const { error } = await supabase.from('profiles').update({ name }).eq('id', uid);
+  const { error } = await checked(supabase.from('profiles').update({ name }).eq('id', uid));
   if(error) throw error;
 }
 export async function updateUserRole(uid, role){
-  const { error } = await supabase.from('profiles').update({ role }).eq('id', uid);
+  const { error } = await checked(supabase.from('profiles').update({ role }).eq('id', uid));
   if(error) throw error;
 }
 export async function updateUserTagColor(uid, tagColor){
-  const { error } = await supabase.from('profiles').update({ tag_color: tagColor }).eq('id', uid);
+  const { error } = await checked(supabase.from('profiles').update({ tag_color: tagColor }).eq('id', uid));
   if(error) throw error;
 }
 export async function updateUserPhoto(uid, photoURL){
-  const { error } = await supabase.from('profiles').update({ photo_url: photoURL }).eq('id', uid);
+  const { error } = await checked(supabase.from('profiles').update({ photo_url: photoURL }).eq('id', uid));
   if(error) throw error;
 }
 export async function deleteUser(uid){
-  const { error } = await supabase.from('profiles').delete().eq('id', uid);
+  const { error } = await checked(supabase.from('profiles').delete().eq('id', uid));
   if(error) throw error;
 }
 
@@ -216,7 +217,7 @@ async function persistAssignment(campaignName, userName){
     if(current) state.campaignAssignments = current;
   } catch(e){
     console.warn('Failed to save campaign assignment:', e);
-    import('./api.js?v=20261231100100').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
+    import('./api.js?v=20261231100200').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
     await loadCampaignAssignments(); // undo the optimistic change on screen
     render();
   }

@@ -1,29 +1,26 @@
 // ═══════════════════════════════════════════════════════════
 // ACTIVITIES — Activity CRUD, SOP sequences, overdue tracking
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites, completedActivityIds, deletedActivityIds, inFlightActivityIds } from './app.js?v=20261231100100';
-import { SOP_DAYS, CLIENT_SOP_DAYS, PRE_CALL_SEQUENCE, NO_SHOW_SEQUENCE, REACTIVATION_DAYS } from './config.js?v=20261231100100';
-import { render, refreshModal } from './render.js?v=20261231100100';
-import { sbCreateActivity, sbUpdateActivity, sbDeleteActivity, camelToSnake } from './api.js?v=20261231100100';
-import { uid, getToday, isValidDate, fmtTime12, esc, jsArg } from './utils.js?v=20261231100100';
-import { findClientForDeal } from './client-info.js?v=20261231100100';
-import { isDay1EmailTask, askEmailTemplate } from './email-template-pick.js?v=20261231100100';
-import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261231100100';
+import { state, store, pendingWrites, completedActivityIds, deletedActivityIds, inFlightActivityIds } from './app.js?v=20261231100200';
+import { SOP_DAYS, CLIENT_SOP_DAYS, PRE_CALL_SEQUENCE, NO_SHOW_SEQUENCE, REACTIVATION_DAYS } from './config.js?v=20261231100200';
+import { render, refreshModal } from './render.js?v=20261231100200';
+import { sbCreateActivity, sbUpdateActivity, sbDeleteActivity, camelToSnake } from './api.js?v=20261231100200';
+import { notSaved } from './not-saved.js?v=20261231100200';
+import { uid, getToday, isValidDate, fmtTime12, esc, jsArg } from './utils.js?v=20261231100200';
+import { findClientForDeal } from './client-info.js?v=20261231100200';
+import { isDay1EmailTask, askEmailTemplate } from './email-template-pick.js?v=20261231100200';
+import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261231100200';
 
-async function retryActivityWrite(fn, label, maxRetries=3){
+// One retry loop, inside sbCall: it raises the "Not saved" notice only after the last try.
+const ACTIVITY_RETRIES = { retries: 3 };
+async function writeActivity(fn, label, undo){
   pendingWrites.value++;
-  for(let attempt=0;attempt<=maxRetries;attempt++){
-    try{
-      await fn();
-      pendingWrites.value--;
-      return;
-    }catch(e){
-      console.error(`${label} failed (attempt ${attempt+1}):`,e);
-      if(attempt<maxRetries) await new Promise(r=>setTimeout(r,1000*(attempt+1)));
-    }
+  try{ await fn(); }
+  catch(e){
+    console.error(`${label} failed:`,e);
+    if(undo){ undo(); if(state.selectedDeal) refreshModal(); else render(); }
   }
-  pendingWrites.value--;
-  console.error(`${label} failed after ${maxRetries+1} attempts`);
+  finally{ pendingWrites.value--; }
 }
 
 const WAL_KEY='tht_pendingActivities';
@@ -78,7 +75,7 @@ async function persistActivity(a, attempt=0){
   const maxRetries=4;
   pendingWrites.value++;
   try{
-    await sbCreateActivity(camelToSnake(a));
+    await sbCreateActivity(camelToSnake(a), { retries: 1, quiet: true });
     setTimeout(()=>inFlightActivityIds.delete(String(a.id)),5000);
     removePendingActivity(a.id);
   }catch(e){
@@ -101,7 +98,7 @@ async function persistActivity(a, attempt=0){
       setTimeout(()=>persistActivity(a,attempt+1),delay);
       return;
     }
-    alert('Activity failed to save after multiple attempts. Please check your connection and try again.'+(e&&e.message?'\n\nError: '+e.message:''));
+    notSaved('Create activity', e, { activity: String(a.id) }); // kept on this computer and sent again at the next load
     inFlightActivityIds.delete(String(a.id));
   }finally{
     pendingWrites.value--;
@@ -171,16 +168,20 @@ export function renderUpcomingMeetings(deal, clientName){
 export function updateActivityDate(actId, newDate){
   const act=state.activities.find(a=>a.id===actId);
   if(!act) return;
+  const before=act.dueDate;
   act.dueDate=newDate;
   act.updatedAt=new Date().toISOString();
   refreshModal();
-  retryActivityWrite(() => sbUpdateActivity(actId, camelToSnake({dueDate:newDate})), 'Update activity date');
+  writeActivity(() => sbUpdateActivity(actId, camelToSnake({dueDate:newDate}), ACTIVITY_RETRIES), 'Update activity date',
+    () => { const a=state.activities.find(x=>x.id===actId); if(a && a.dueDate===newDate) a.dueDate=before; });
 }
 
 export async function toggleActivity(actId){
   const act=state.activities.find(a=>a.id===actId);
   if(!act) return;
+  const before={done:act.done, completedAt:act.completedAt};
   act.done=!act.done;
+  const wanted=act.done;
   act.completedAt=act.done?new Date().toISOString():null;
   act.updatedAt=new Date().toISOString();
   if(act.done){
@@ -188,20 +189,26 @@ export async function toggleActivity(actId){
   } else {
     completedActivityIds.delete(String(actId));
   }
-  localStorage.setItem('tht_completedActs',JSON.stringify([...completedActivityIds]));
   if(state.selectedDeal) refreshModal();
   else render();
-  retryActivityWrite(() => sbUpdateActivity(actId, camelToSnake({done:act.done,completedAt:act.completedAt})), 'Toggle activity');
+  writeActivity(() => sbUpdateActivity(actId, camelToSnake({done:act.done,completedAt:act.completedAt}), ACTIVITY_RETRIES), 'Toggle activity', () => {
+    completedActivityIds.delete(String(actId));
+    const a=state.activities.find(x=>x.id===actId);
+    if(a && a.done===wanted) Object.assign(a, before);
+  });
   if(act.done && isDay1EmailTask(act)) askEmailTemplate(act.dealId); // which email went out (email-template-pick.js)
 }
 
 export async function deleteActivity(actId){
+  const gone=state.activities.find(a=>a.id===actId);
   deletedActivityIds.add(String(actId));
-  localStorage.setItem('tht_deletedActs',JSON.stringify([...deletedActivityIds]));
   store.removeActivity(actId, {silent: true});
   if(state.selectedDeal) refreshModal();
   else render();
-  retryActivityWrite(() => sbDeleteActivity(actId), 'Delete activity');
+  writeActivity(() => sbDeleteActivity(actId, ACTIVITY_RETRIES), 'Delete activity', () => {
+    deletedActivityIds.delete(String(actId));
+    if(gone && !state.activities.some(a=>a.id===actId)) store.addActivity(gone, {silent: true});
+  });
 }
 
 export function assignSequence(dealId,dayLabel,acts,targetDate){
@@ -263,11 +270,14 @@ export function reschedulePreCallSequence(deal){
 export function assignNoShowSequence(deal){
   if(!deal) return;
   const today = getToday();
+  // A step this card already has for the same day is not added again (two tabs, or two people, moving one card).
+  const have = new Set(state.activities.filter(a=>a.dealId===deal.id).map(a=>a.subject+'|'+String(a.dueDate||'').slice(0,10)));
   for(const step of NO_SHOW_SEQUENCE){
     const d = new Date(today+'T00:00:00');
     d.setDate(d.getDate() + step.dayOffset);
     const targetDate = d.toISOString().split('T')[0];
     const dayLabel = step.dayOffset === 0 ? 'Immediately' : '+' + step.dayOffset + 'd';
+    if(have.has(step.subject+'|'+targetDate)) continue;
     addActivity(deal.id, { type: step.type, subject: step.subject, dueDate: targetDate, dayLabel });
   }
 }

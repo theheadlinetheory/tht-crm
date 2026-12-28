@@ -31,13 +31,13 @@
 //
 // Admin-only, like the Renewals tab it replaced (the Schedule shows retainer amounts).
 // ═══════════════════════════════════════════════════════════
-import { state, store } from './app.js?v=20261231100100';
-import { render } from './render.js?v=20261231100100';
-import { supabase } from './supabase-client.js?v=20261231100100';
-import { sbCreateDeal, camelToSnake, showToast } from './api.js?v=20261231100100';
-import { RENEWAL_STAGES, JOURNEY_STAGES, UPSELL_STAGES } from './config.js?v=20261231100100';
-import { esc, str, uid, getToday, jsArg } from './utils.js?v=20261231100100';
-import { moveDeal, clearAllDragOver } from './deals.js?v=20261231100100';
+import { state, store } from './app.js?v=20261231100200';
+import { render } from './render.js?v=20261231100200';
+import { supabase } from './supabase-client.js?v=20261231100200';
+import { sbCreateDeal, camelToSnake, showToast } from './api.js?v=20261231100200';
+import { RENEWAL_STAGES, JOURNEY_STAGES, UPSELL_STAGES } from './config.js?v=20261231100200';
+import { esc, str, uid, getToday, jsArg } from './utils.js?v=20261231100200';
+import { moveDeal, clearAllDragOver } from './deals.js?v=20261231100200';
 
 export const RENEWAL_PIPELINE = 'Renewal';
 const FIRST_STAGE = JOURNEY_STAGES[0].id;
@@ -102,7 +102,7 @@ export async function loadRenewalDates() {
   try {
     const rows = [];
     for (let off = 0; ; off += 1000) { // PostgREST caps a response at 1000 rows
-      const { data, error } = await supabase.from('renewal_stage_dates').select('*').range(off, off + 999);
+      const { data, error } = await supabase.from('renewal_stage_dates').select('*').order('deal_id').range(off, off + 999);
       if (error) throw new Error(error.message);
       rows.push(...data);
       if (data.length < 1000) break;

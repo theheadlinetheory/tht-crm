@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════
 // HTML-HELPERS — Reusable HTML template builders (DRY)
 // ═══════════════════════════════════════════════════════════
-import { esc, svgIcon } from './utils.js?v=20261231100100';
+import { esc, svgIcon } from './utils.js?v=20261231100200';
 
 /**
  * Wraps content in a modal overlay + modal container.
