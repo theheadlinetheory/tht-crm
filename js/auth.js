@@ -1,13 +1,13 @@
 // ═══════════════════════════════════════════════════════════
 // AUTH — Supabase Auth (Google OAuth), roles, campaign assignments
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261227205331';
-import { state } from './app.js?v=20261227205331';
-import { render } from './render.js?v=20261227205331';
-import { getVisiblePipelinesWithArchive } from './search.js?v=20261227205331';
-import { esc, svgIcon } from './utils.js?v=20261227205331';
-import { resolveRoutingOwner } from './routing-rules.js?v=20261227205331';
-import { mergeSetting } from './settings-merge.js?v=20261227205331';
+import { supabase } from './supabase-client.js?v=20261231090100';
+import { state } from './app.js?v=20261231090100';
+import { render } from './render.js?v=20261231090100';
+import { getVisiblePipelinesWithArchive } from './search.js?v=20261231090100';
+import { esc, svgIcon } from './utils.js?v=20261231090100';
+import { resolveRoutingOwner } from './routing-rules.js?v=20261231090100';
+import { mergeSetting } from './settings-merge.js?v=20261231090100';
 
 export let currentUser = null;
 
@@ -216,7 +216,7 @@ async function persistAssignment(campaignName, userName){
     if(current) state.campaignAssignments = current;
   } catch(e){
     console.warn('Failed to save campaign assignment:', e);
-    import('./api.js?v=20261227205331').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
+    import('./api.js?v=20261231090100').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
     await loadCampaignAssignments(); // undo the optimistic change on screen
     render();
   }
