@@ -1,21 +1,22 @@
 // ═══════════════════════════════════════════════════════════
 // API — API layer (Google Sheets calls + Supabase CRUD)
 // ═══════════════════════════════════════════════════════════
-import { API_URL } from './config.js?v=20261231090300';
-import { supabase } from './supabase-client.js?v=20261231090300';
-import { callEdgeFunction } from './edge-auth.js?v=20261231090300';
-import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261231090300';
-import { selectAllPages } from './paging.js?v=20261231090300';
-import { requireRows, checked, NotSavedError } from './write-safety.js?v=20261231090300';
-import { notSaved } from './not-saved.js?v=20261231090300';
-import { reportError } from './error-report.js?v=20261231090300';
-import { createBackoff, singleFlight, withTimeout } from './sync-control.js?v=20261231090300';
-import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20261231090300';
-import { dealsVersion } from './state.js?v=20261231090300';
-import { ghlSetUp } from './ghl-config.js?v=20261231090300';
+import { API_URL } from './config.js?v=20261231090400';
+import { supabase } from './supabase-client.js?v=20261231090400';
+import { callEdgeFunction } from './edge-auth.js?v=20261231090400';
+import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261231090400';
+import { selectAllPages } from './paging.js?v=20261231090400';
+import { requireRows, checked, NotSavedError } from './write-safety.js?v=20261231090400';
+import { notSaved } from './not-saved.js?v=20261231090400';
+import { reportError } from './error-report.js?v=20261231090400';
+import { createBackoff, singleFlight, withTimeout } from './sync-control.js?v=20261231090400';
+import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20261231090400';
+import { readStoppedPassoffs } from './passoff-core.js?v=20261231090400';
+import { dealsVersion } from './state.js?v=20261231090400';
+import { ghlSetUp } from './ghl-config.js?v=20261231090400';
 export { supabase };
-import { state, store, pendingWrites, failedWriteQueue, pendingDealFields, deletedDealIds, deletedActivityIds, completedActivityIds, deletedClientIds, inFlightActivityIds } from './app.js?v=20261231090300';
-import { render, refreshModal } from './render.js?v=20261231090300';
+import { state, store, pendingWrites, failedWriteQueue, pendingDealFields, deletedDealIds, deletedActivityIds, completedActivityIds, deletedClientIds, inFlightActivityIds } from './app.js?v=20261231090400';
+import { render, refreshModal } from './render.js?v=20261231090400';
 
 // Cached auth check — populated lazily on first initialSync to avoid circular import
 let _cachedIsAdmin = null;
@@ -146,7 +147,7 @@ export async function syncFromSheet(){
       state.clients=data.clients.filter(c => !deletedClientIds.has(String(c.id)));
     }
     if(data.appointments && Array.isArray(data.appointments)){
-      const { getToday } = await import('./utils.js?v=20261231090300');
+      const { getToday } = await import('./utils.js?v=20261231090400');
       state.appointments=data.appointments;
       state.appointments.forEach(a=>{
         Object.keys(a).forEach(k=>{ if(a[k]!=null && typeof a[k]!=='string') a[k]=String(a[k]); });
@@ -201,17 +202,17 @@ export async function syncFromSheet(){
     state.loadFailed=false;
     // Run service area checks in background (all roles — clients need maps too)
     // Re-render after checks complete to show badges/maps
-    const { runServiceAreaChecks } = await import('./maps.js?v=20261231090300');
+    const { runServiceAreaChecks } = await import('./maps.js?v=20261231090400');
     runServiceAreaChecks().then(() => render()).catch(e => console.warn('Service area checks failed:', e));
     // Pre-load archive
-    const { isStaff } = await import('./auth.js?v=20261231090300');
+    const { isStaff } = await import('./auth.js?v=20261231090400');
     if(isStaff() && !state.archiveLoaded){
-      const { loadArchive } = await import('./archive.js?v=20261231090300');
+      const { loadArchive } = await import('./archive.js?v=20261231090400');
       loadArchive(true);
     }
   } else {
     if(state.deals.length===0){
-      const { getTestData } = await import('./config.js?v=20261231090300');
+      const { getTestData } = await import('./config.js?v=20261231090400');
       const { TEST_DEALS, TEST_ACTIVITIES, TEST_CLIENTS } = getTestData();
       state.deals=[...TEST_DEALS];
       state.activities=[...TEST_ACTIVITIES];
@@ -485,8 +486,8 @@ async function runSync(isStartup) {
   try {
     state.syncing = true;
     if (isStartup || !selfManagedTabActive()) render(); // background sync must not rebuild the weekly tab
-    const [deals, activities, clients, appointments, trackerEntries, demoEntries, passOffs, savedSettings] = await withTimeout(Promise.all([
-      sbGetDeals(), sbGetActivities(), sbGetClients({ light: !isStartup }), sbGetAppointments(), sbGetTrackerEntries(), sbGetDemoEntries(), sbGetPassOffs(), sbLoadSettings()
+    const [deals, activities, clients, appointments, trackerEntries, demoEntries, passOffs, savedSettings, stoppedPassoffs] = await withTimeout(Promise.all([
+      sbGetDeals(), sbGetActivities(), sbGetClients({ light: !isStartup }), sbGetAppointments(), sbGetTrackerEntries(), sbGetDemoEntries(), sbGetPassOffs(), sbLoadSettings(), sbGetStoppedPassoffs()
     ]), isStartup ? STARTUP_TIMEOUT_MS : SYNC_TIMEOUT_MS);
     // Guard: if background sync returns drastically fewer deals, keep old data
     if (!isStartup && state.deals.length > 10 && (!deals || deals.length < state.deals.length * 0.5)) {
@@ -497,7 +498,7 @@ async function runSync(isStartup) {
     }
     // Apply settings from Supabase if available
     if (savedSettings && Object.keys(savedSettings).length > 0) {
-      const { applySettings } = await import('./settings.js?v=20261231090300');
+      const { applySettings } = await import('./settings.js?v=20261231090400');
       applySettings(savedSettings);
     }
     state.deals = (deals || []).map(normalizeRow);
@@ -515,7 +516,7 @@ async function runSync(isStartup) {
     _lastSyncAt = Date.now();
     // Cache isAdmin for use in synchronous realtime handler
     if (!_cachedIsAdmin) {
-      const { isAdmin: _isAdmin } = await import('./auth.js?v=20261231090300');
+      const { isAdmin: _isAdmin } = await import('./auth.js?v=20261231090400');
       _cachedIsAdmin = _isAdmin;
     }
     // Strip sensitive GHL credentials for non-admin users but preserve a flag
@@ -531,6 +532,7 @@ async function runSync(isStartup) {
     state.demoEntries = (demoEntries || []).map(normalizeRow);
     state.passOffs = (passOffs || []).map(normalizeRow);
     state.passOffsLoaded = true;
+    state.stoppedPassoffs = stoppedPassoffs;
 
     // Normalize deal fields
     for (const d of state.deals) {
@@ -580,7 +582,7 @@ async function runSync(isStartup) {
 
     // Replay any pending activities from write-ahead log
     if (isStartup) {
-      import('./activities.js?v=20261231090300').then(m => m.replayPendingActivities && m.replayPendingActivities()).catch(() => {});
+      import('./activities.js?v=20261231090400').then(m => m.replayPendingActivities && m.replayPendingActivities()).catch(() => {});
     }
 
     // Realtime events received before these reads started are already in this snapshot.
@@ -593,7 +595,7 @@ async function runSync(isStartup) {
     if (isStartup || !selfManagedTabActive()) render();
 
     // Run service area checks in background, re-render when done
-    const { runServiceAreaChecks } = await import('./maps.js?v=20261231090300');
+    const { runServiceAreaChecks } = await import('./maps.js?v=20261231090400');
     runServiceAreaChecks().then(() => { if (isStartup || !selfManagedTabActive()) render(); }).catch(e => console.warn('Service area checks failed:', e));
   } catch (e) {
     console.error('Initial sync failed:', e);
@@ -711,12 +713,12 @@ export async function subscribeRealtime() {
   watch('demo-tracker-changes', 'demo_tracker');
 
   // Hiring tab's unread bubble (admin-only; its own table, no deal/activity counts).
-  import('./hiring-unread.js?v=20261231090300').then(m => m.watchHiringUnread(rid, onStatus)).catch(e => console.warn('Hiring unread watch failed:', e));
+  import('./hiring-unread.js?v=20261231090400').then(m => m.watchHiringUnread(rid, onStatus)).catch(e => console.warn('Hiring unread watch failed:', e));
 
   watch('pass-offs-changes', 'pass_offs');
 
   // Cold Calling tab's who's-dialing dot (managers only; polls today's calls, not realtime).
-  import('./calling-nav.js?v=20261231090300').then(m => m.watchCallingTab()).catch(e => console.warn('Calling tab watch failed:', e));
+  import('./calling-nav.js?v=20261231090400').then(m => m.watchCallingTab()).catch(e => console.warn('Calling tab watch failed:', e));
 }
 
 // Heavy fields to strip from realtime payloads to save memory
@@ -905,7 +907,7 @@ async function clientsWithCachedMaps() {
   if (!_lightCols) return null;
   try {
     const rows = await selectAllPages(() => supabase.rpc('clients_visible').select(_lightCols).order('id'));
-    const { attachMaps } = await import('./map-cache.js?v=20261231090300');
+    const { attachMaps } = await import('./map-cache.js?v=20261231090400');
     return await attachMaps(rows, async (ids) => {
       const { data, error } = await supabase.rpc('clients_visible')
         .select('id,service_area_version,service_area_polygons,service_area_variants').in('id', ids);
@@ -1157,6 +1159,13 @@ export const sbDeleteDemoEntry = (id) => sbCall(async (attempt) => {
 }, { label: 'Delete demo entry' });
 
 // ─── Pass-Offs CRUD ───
+// Admin and employee only: the board badge is theirs.
+async function sbGetStoppedPassoffs() {
+  const { isAdmin, isEmployee, isSdr } = await import('./auth.js?v=20261231090400');
+  if (!(isAdmin() || (isEmployee() && !isSdr()))) return new Set();
+  return readStoppedPassoffs(supabase, state.stoppedPassoffs);
+}
+
 export const sbGetPassOffs = () => sbCall(async () => {
   return selectAllPages(() => supabase.from('pass_offs').select('*').order('date_passed', { ascending: false }).order('id'));
 }, { label: 'Load pass-offs' });

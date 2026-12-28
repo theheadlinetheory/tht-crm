@@ -6,9 +6,9 @@
 // nothing about hiring may show up there. Admin-only by RLS.
 // Types: reply_in · message_out · note · stage · followup (due_at / done_at).
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261231090300';
-import { showToast } from './api.js?v=20261231090300';
-import { checked } from './write-safety.js?v=20261231090300';
+import { supabase } from './supabase-client.js?v=20261231090400';
+import { showToast } from './api.js?v=20261231090400';
+import { checked } from './write-safety.js?v=20261231090400';
 
 const TABLE = 'hiring_activities';
 const PAGE = 1000;

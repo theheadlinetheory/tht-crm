@@ -7,8 +7,8 @@
 // sequence mid-flight. Since 2026-12-12 the card shows EVERY text as a progress bar (confirmation, day before,
 // 1 hour before, no-show 1-3) and "Stop texts" stops whatever is still to come, before or after the call. All state lives in the backend (ghl_cc_sync); this file only calls
 // ghl-cc-texts {action: status | noshow | stop, dealId}.
-import { callEdgeFunction } from './edge-auth.js?v=20261231090300';
-import { esc, jsArg } from './utils.js?v=20261231090300';
+import { callEdgeFunction } from './edge-auth.js?v=20261231090400';
+import { esc, jsArg } from './utils.js?v=20261231090400';
 
 const FN = 'ghl-cc-texts';
 const STALE_MS = 60_000;
@@ -64,7 +64,9 @@ function panel(dealId) {
       <div style="margin-bottom:6px">📱 No booking texts on this card. Texts start when the demo is booked on the <b>Cold Calling demo link</b>.</div>
       <div style="display:flex;align-items:center;gap:10px">
         <button disabled style="padding:5px 12px;background:#cbd5e1;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:not-allowed">No-show: start texts</button>
-        <span>Unavailable: ${esc(d.blockedReason || 'this booking was never texted')}</span></div></div>`;
+        <span>Unavailable: ${esc(d.blockedReason || 'this booking was never texted')}</span></div>
+      ${d.lastError ? `<div style="margin-top:6px;color:#b91c1c">The confirmation did not go out: ${esc(d.lastError)}
+        <button ${c.busy ? 'disabled' : ''} onclick="ccBookingRetry(${jsArg(dealId)});event.stopPropagation()" style="margin-left:8px;padding:2px 8px;border:1px solid #fca5a5;background:#fff;border-radius:5px;cursor:pointer">Retry confirmation text</button></div>` : ''}</div>`;
   }
 
   return texted(dealId, c, d);
@@ -114,6 +116,10 @@ window.ccNoshowStart = (dealId) => {
   load(dealId, 'noshow');
 };
 window.ccNoshowRetry = (dealId) => load(dealId, 'status');
+window.ccBookingRetry = (dealId) => {
+  if (!confirm('Try to book the demo in GoHighLevel again? This texts the lead the confirmation.')) return;
+  load(dealId, 'retry');
+};
 window.ccNoshowStop = (dealId) => {
   if (!confirm('Stop all texts still to come for this lead (reminders and/or no-show texts)?')) return;
   load(dealId, 'stop');

@@ -1,13 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // EMAIL — Forward to client, lead tracker push, send to thread
 // ═══════════════════════════════════════════════════════════
-import { state, pendingWrites } from './app.js?v=20261231090300';
-import { render, refreshModal } from './render.js?v=20261231090300';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api.js?v=20261231090300';
-import { esc, str, svgIcon, stripHtml, applyTemplate, jsArg } from './utils.js?v=20261231090300';
-import { DEFAULT_DELIVERY_TEMPLATE } from './settings.js?v=20261231090300';
-import { findClientForDeal, lookupClientInfo, getClientThreadId } from './client-info.js?v=20261231090300';
-import { CRM_BASE_URL, GEOCODIO_KEY } from './config.js?v=20261231090300';
+import { isSdr } from './auth.js?v=20261231090400';
+import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20261231090400';
+import { render, refreshModal } from './render.js?v=20261231090400';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api.js?v=20261231090400';
+import { esc, str, svgIcon, stripHtml, applyTemplate, jsArg } from './utils.js?v=20261231090400';
+import { DEFAULT_DELIVERY_TEMPLATE } from './settings.js?v=20261231090400';
+import { findClientForDeal, lookupClientInfo, getClientThreadId } from './client-info.js?v=20261231090400';
+import { forwardWithRetry, createPassoffRunner, passoffRunning } from './passoff-core.js?v=20261231090400';
+import { notePassoffStatus } from './passoff.js?v=20261231090400';
+import { CRM_BASE_URL, GEOCODIO_KEY } from './config.js?v=20261231090400';
 
 function formatEmailBody(html){
   if(!html) return '';
@@ -39,9 +42,21 @@ export async function forwardDealToClient(dealId){
   if(!deal) return;
   const client=findClientForDeal(deal) || state.clients.find(c=>c.name===deal.stage);
   if(!client){alert('No client matched for this campaign. Add campaign keywords in Settings \u2192 Clients.');return;}
-  if(deal.forwardedAt && str(deal.forwardedAt).trim()!=='' && !confirm('Already forwarded. Send again?')) return;
+  // A second send is the server's decision now (it refuses SDRs and anything within 30 minutes of the last
+  // send), and it wants to be told this is deliberate, with a reason it keeps next to the send.
+  _forwardResend=null;
+  if(deal.forwardedAt && str(deal.forwardedAt).trim()!==''){
+    if(isSdr()){ alert('Already forwarded. Ask an admin in Slack if it needs sending again.'); return; }
+    if(!confirm('Already forwarded. Send again?')) return;
+    const reason=prompt('Why does it need sending again? (kept with the send)','');
+    if(reason===null) return;
+    _forwardResend={dealId:deal.id,reason:str(reason).trim()};
+  }
   showForwardPreview(deal, client);
 }
+
+// The deliberate resend the user just confirmed for one deal, read by confirmForward.
+let _forwardResend=null;
 
 function showForwardPreview(deal, client){
   const overlay=document.createElement('div');
@@ -145,17 +160,21 @@ export async function confirmForward(dealId){
   try{
     const deal=state.deals.find(d=>d.id===dealId);
     const client=deal ? (findClientForDeal(deal) || state.clients.find(c=>c.name===deal.stage)) : null;
-    const resp=await invokeEdgeFunction('send-email',{action:'forward_to_client', dealId:dealId, clientId: client ? client.id : ''});
-    // send-email can answer a refusal as {ok:false} with no error text (Tim, 2026-11-12).
-    if(!resp || resp.error || resp.ok===false){
-      const errMsg=resp?(resp.error||'send-email refused the forward'):'No response from server \u2014 check Apps Script deployment';
-      alert('Forward failed: '+errMsg);
-      if(btn){btn.innerHTML=svgIcon('mail',14)+' Retry';btn.disabled=false;}
+    const body={action:'forward_to_client', dealId:dealId, clientId: client ? client.id : ''};
+    if(_forwardResend && _forwardResend.dealId===dealId){ body.resend=true; body.resendReason=_forwardResend.reason; }
+    // The server claims the send before it emails, so a refusal is an answer, not a crash (passoff-core.js).
+    const v=await forwardWithRetry(b=>invokeEdgeFunction('send-email',b), body, msg=>confirm(msg), !isSdr());
+    if(v.kind==='sent' || v.kind==='already_sent'){
+      _forwardResend=null;
+      if(deal) deal.forwardedAt=v.sentAt||deal.forwardedAt||new Date().toISOString();
+      document.getElementById('fwd-preview-overlay')?.remove();
+      refreshModal();
+      if(v.kind==='already_sent') alert(v.message);
+      else if(v.warning) showToast(v.warning,'error');
       return;
     }
-    if(deal) deal.forwardedAt=new Date().toISOString();
-    document.getElementById('fwd-preview-overlay')?.remove();
-    refreshModal();
+    if(v.kind!=='declined') alert('Forward failed: '+v.message);
+    if(btn){btn.innerHTML=svgIcon('mail',14)+' Retry';btn.disabled=false;}
   }catch(e){
     alert('Forward failed: '+e.message);
     if(btn){btn.innerHTML=svgIcon('mail',14)+' Retry';btn.disabled=false;}
@@ -227,7 +246,7 @@ export async function autoPushToTracker(deal){
   const month = `${months[billingDate.getMonth()]}/${String(billingDate.getFullYear()).slice(-2)}`;
 
   // Insert into lead_tracker table
-  const { sbCreateTrackerEntry, normalizeRow } = await import('./api.js?v=20261231090300');
+  const { sbCreateTrackerEntry, normalizeRow } = await import('./api.js?v=20261231090400');
   const entry = await sbCreateTrackerEntry({
     deal_id: deal.id,
     client_name: clientName,
@@ -367,63 +386,57 @@ export async function openPassOffPreview(dealId, clientName){
   document.body.appendChild(overlay);
 }
 
-export async function executePassOff(dealId, clientName){
-  const btn=document.getElementById('passoff-confirm-btn');
+// The server does the pass-off (passoff-run); this only starts it and reads the progress.
+const passoffRunner=createPassoffRunner({
+  invoke: body=>invokeEdgeFunction('passoff-run', body, AbortSignal.timeout(body.action==='start'?30000:15000)),
+  confirm: msg=>confirm(msg),
+  canResend: ()=>!isSdr(),
+  sleep: ms=>new Promise(r=>setTimeout(r,ms)),
+});
+
+// Delivered: the server has already archived the deal, so only this screen's copy goes (no write).
+function dropPassedOffCard(dealId){
+  const wasOpen=!!state.selectedDeal && String(state.selectedDeal.id)===String(dealId);
+  deletedDealIds.add(String(dealId));
+  localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
+  store.removeDeal(dealId,{silent:true});
+  store.removeActivitiesForDeal(dealId,{silent:true});
+  if(wasOpen) store.set({selectedDeal:null}); else render();
+}
+
+export async function executePassOff(dealId){
+  if(passoffRunning.has(String(dealId))){ showToast('This pass-off is already running.','warning'); return; }
+  const overlay=document.getElementById('passoff-preview-overlay');
+  const btn=overlay?.querySelector('#passoff-confirm-btn');
+  const idle=btn?btn.textContent:'';
   if(btn){btn.disabled=true;btn.textContent='Passing off...';btn.style.opacity='0.6';}
-
-  const resetBtn=()=>{if(btn){btn.disabled=false;btn.textContent='Pass Off to '+clientName;btn.style.opacity='1';}};
-  const deal=state.deals.find(d=>d.id===dealId);
-  if(!deal){alert('Deal not found');resetBtn();return;}
-  const client=findClientForDeal(deal)||state.clients.find(c=>c.name===clientName);
-  if(!client){alert('Client not found');resetBtn();return;}
-
-  try{
-    if(!deal.forwardedAt || str(deal.forwardedAt).trim()===''){
-      if(btn) btn.textContent='Forwarding...';
-      const resp=await invokeEdgeFunction('send-email',{action:'forward_to_client',dealId:dealId,clientId:client.id||''});
-      if(!resp||resp.error||resp.ok===false) throw new Error('Forward failed: '+(resp?.error||(resp?'send-email refused the forward':'No response')));
-      deal.forwardedAt=new Date().toISOString();
-    }
-
-    const ghlConfigured=client.ghlConfigured||(str(client.ghlLocationId).trim()&&str(client.ghlApiKey).trim());
-    if(ghlConfigured){
-      if(btn) btn.textContent='Pushing to GHL...';
-      // A failed push used to be logged and the deal archived anyway, so the client never got the
-      // lead and it vanished from the board. Stop here instead; the forward is not repeated on retry
-      // (forwardedAt is set) (Tim, 2026-11-12).
-      let ghlResp;
-      try{ ghlResp=await invokeEdgeFunction('push-to-ghl',{dealId:dealId}); }
-      catch(ghlErr){ throw new Error('GHL push failed: '+ghlErr.message+'. The deal was NOT archived.'); }
-      if(!ghlResp||ghlResp.error||ghlResp.ok===false) throw new Error('GHL push failed: '+((ghlResp&&ghlResp.error)||'no response')+'. The deal was NOT archived.');
-    }
-
-    // Push to client sheet (logs to pass_offs for retainer clients)
-    const hasSheet=str(client.clientSheetId).trim();
-    if(hasSheet){
-      if(btn) btn.textContent='Pushing to client sheet...';
-      let sheetResp;
-      try{ sheetResp=await invokeEdgeFunction('push-to-client-sheet',{dealId:dealId}); }
-      catch(sheetErr){ throw new Error('Client sheet push failed: '+sheetErr.message+'. The deal was NOT archived.'); }
-      if(!sheetResp||sheetResp.error||sheetResp.ok===false) throw new Error('Client sheet push failed: '+((sheetResp&&sheetResp.error)||'no response')+'. The deal was NOT archived.');
-      // The row is on the client's sheet, but a later step (formatting, the pass_offs billing row) failed:
-      // say so instead of dropping it (A4#9, Tim 2026-11-13).
-      if(sheetResp.warning) showToast('Passed off, but: '+sheetResp.warning,'error');
-    }
-
-    if(btn) btn.textContent='Archiving...';
-    const { deleteDeal }=await import('./deals.js?v=20261231090300');
-    await deleteDeal(dealId,'Passed Off',clientName);
-
-    document.getElementById('passoff-preview-overlay')?.remove();
-    const toast=document.createElement('div');
-    toast.style.cssText='position:fixed;top:70px;left:50%;transform:translateX(-50%);background:#7c3aed;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;font-weight:600;z-index:100001;box-shadow:0 4px 12px rgba(0,0,0,.2)';
-    toast.textContent='Passed off '+(deal.company||deal.contact||'lead')+' to '+clientName;
-    document.body.appendChild(toast);
-    setTimeout(()=>toast.remove(),4000);
-  }catch(e){
-    alert('Pass-off failed: '+e.message);
-    resetBtn();
+  const running=passoffRunner.run(dealId,{
+    onStatus: resp=>{ notePassoffStatus(dealId,resp); if(btn && resp.view?.text) btn.textContent=resp.view.text; },
+    onLost: ()=>showToast('No answer from the server. It may still be running, checking…','warning'),
+  });
+  notePassoffStatus(dealId); // greys the card's Retry button while this runs
+  let out;
+  try{ out=await running; }
+  catch(e){ out={kind:'refused',text:e.message}; }
+  notePassoffStatus(dealId);
+  if(out.kind==='delivered'){
+    overlay?.remove();
+    dropPassedOffCard(dealId);
+    if(out.failed) alert(out.text||'The lead was passed off, but a step failed.');
+    else showToast(out.text||'Passed off.','success');
+    return;
   }
+  if(out.kind==='still_running' || out.kind==='unknown'){
+    overlay?.remove();
+    showToast(out.kind==='unknown'
+      ? 'Could not confirm the pass-off. It may still be running on the server, check the card in a minute.'
+      : 'Still running. It continues on the server.','warning');
+    return;
+  }
+  if(btn){btn.disabled=false;btn.textContent=idle;btn.style.opacity='1';}
+  if(out.kind==='refused') alert('Pass-off failed: '+out.text);
+  else if(out.kind==='not_started') alert('The pass-off did not start. Try again.');
+  else if(out.kind!=='busy' && out.text) alert(out.text);
 }
 
 // Expose to inline HTML handlers

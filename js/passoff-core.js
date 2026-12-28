@@ -222,7 +222,7 @@ export function isAlreadySent(x) {
 
 /** send_to_client_thread (C2). The server answers 409 already_sent when the pass-off went out
  *  before; we ask, and only then send again with resend:true. Returns null when they say no. */
-export async function sendOnce(invoke, body, { confirm, clientName, sentAt }) {
+export async function sendOnce(invoke, body, { confirm, clientName, sentAt, canResend = true }) {
   let resp;
   try {
     resp = await invoke(body);
@@ -237,8 +237,140 @@ export async function sendOnce(invoke, body, { confirm, clientName, sentAt }) {
     const err = new Error('already_sent'); err.inProgress = true; throw err;
   }
   const when = s((resp && resp.sentAt) || sentAt) || 'an earlier time';
+  if (!canResend) throw new Error(`Already sent to ${clientName} at ${when}. Ask an admin in Slack if it needs sending again.`);
   if (!confirm(`Already sent to ${clientName} at ${when}. Send again?`)) return null;
   return invoke({ ...body, resend: true });
+}
+
+/** What the server said about a forward_to_client call. `x` is the answer, or the error invokeEdgeFunction threw
+ *  (its .body carries the server's JSON). The server claims the send before emailing, so:
+ *    sent          the email went out now
+ *    already_sent  it went out earlier (another tab, a retry, the automatic pass-off): nothing was sent again
+ *    in_progress   someone else is sending it this second
+ *    cooldown      a resend was asked within 30 minutes of the last send
+ *    admin_only    an SDR asked for a resend
+ *    unsure        an earlier attempt may or may not have gone out: only a person can say send it again
+ *    failed        anything else: not sent
+ *  `message` is the server's own sentence, ready to show. */
+export function forwardVerdict(x) {
+  if (!x) return { kind: 'failed', sentAt: null, message: 'No response from the server' };
+  const body = (x instanceof Error || x.body) ? (x.body || {}) : x;
+  const code = s(body.code);
+  const message = s(body.error) || s(x.message) || 'The server refused the forward';
+  const sentAt = s(body.sentAt) || null;
+  if (!(x instanceof Error) && body.ok !== false && !body.error) {
+    return { kind: 'sent', sentAt, message: '', warning: s(body.warning) };
+  }
+  if (code === 'send_unsure') return { kind: 'unsure', sentAt, message };
+  if (code === 'already_sent' || body.alreadySent === true) return { kind: 'already_sent', sentAt, message };
+  if (code === 'send_in_progress' || body.inProgress === true) return { kind: 'in_progress', sentAt, message };
+  if (code === 'resend_cooldown') return { kind: 'cooldown', sentAt, message };
+  if (code === 'resend_admin_only') return { kind: 'admin_only', sentAt, message };
+  return { kind: 'failed', sentAt: null, message };
+}
+
+/** forward_to_client, asking once when the server can't tell whether an earlier attempt went out.
+ *  Only an OK repeats it, with retryUnsure; 'declined' = they said no. */
+export const ASK_ADMIN = 'Ask an admin in Slack to check it and send it again.';
+
+export async function forwardWithRetry(invoke, body, confirm, canResend = true) {
+  const once = async b => { try { return forwardVerdict(await invoke(b)); } catch (e) { return forwardVerdict(e); } };
+  const v = await once(body);
+  if (v.kind !== 'unsure') return v;
+  if (!canResend) return { ...v, kind: 'ask_admin', message: `${v.message} ${ASK_ADMIN}` };
+  if (!confirm(v.message)) return { ...v, kind: 'declined' };
+  return once({ ...body, retryUnsure: true });
+}
+
+// ─── Pass-off as a server job (passoff-run) ───
+// The browser only asks the server to run it and reads the progress, so closing the tab changes nothing.
+
+export const PASSOFF_POLL_MS = 3000;
+export const PASSOFF_WAIT_MS = 60000;
+export const UNSURE_QUESTION = 'The email may or may not have reached the client. Check, then send again?';
+export const passoffRunning = new Set(); // deal ids with a start in progress in this tab
+
+const unfinished = job => job.status === 'queued' || job.status === 'running';
+
+export function passoffDelivered(resp) {
+  const job = resp && resp.job;
+  return !!job && (job.status === 'done' || job.steps?.archive?.status === 'done');
+}
+
+/** The status line on the card, or null when there is nothing to say. */
+export function passoffCardStatus(resp) {
+  const job = resp && resp.job;
+  if (!job) return null;
+  const needs = job.status === 'needs_attention';
+  if (!needs && !resp.view?.needsPerson && !(unfinished(job) && !passoffDelivered(resp))) return null;
+  const text = s(resp.view?.text);
+  return text ? { text, retry: needs && !resp.view?.adminOnly } : null;
+}
+
+/** One answer from passoff-run (or the error it threw): { resp } | { refused, unsure } | { lost }.
+ *  lost = no usable answer, so the server may or may not be working on it. */
+function readAnswer(x) {
+  if (x instanceof Error) {
+    const body = x.body || {};
+    const rejected = body.ok === false || x.code === 'signed_out' || (x.status >= 400 && x.status < 500);
+    return rejected ? { refused: s(body.error) || x.message, unsure: body.emailUnsure === true } : { lost: true };
+  }
+  if (x && x.ok === false) return { refused: s(x.error) || 'The server refused the pass-off', unsure: x.emailUnsure === true };
+  return x && x.ok === true ? { resp: x } : { lost: true };
+}
+
+/** start, then poll status for about a minute. One run per deal at a time.
+ *  Ends as delivered / needs_attention / cancelled / still_running / refused / not_started / unknown / busy. */
+export function createPassoffRunner({ invoke, confirm, sleep, now = Date.now, running = passoffRunning, canResend = () => true }) {
+  const ask = async body => { try { return readAnswer(await invoke(body)); } catch (e) { return readAnswer(e instanceof Error ? e : new Error(s(e))); } };
+  async function follow(dealId, { onStatus, onLost }) {
+    let cur = await ask({ action: 'start', dealId });
+    let deadline = now() + PASSOFF_WAIT_MS;
+    let asked = false, last = null, sawNoJob = false;
+    const resend = async () => {
+      asked = true;
+      if (!confirm(UNSURE_QUESTION)) return false;
+      cur = await ask({ action: 'start', dealId, confirmResend: true });
+      deadline = now() + PASSOFF_WAIT_MS;
+      return true;
+    };
+    if (cur.lost && onLost) onLost();
+    for (;;) {
+      if (cur.refused !== undefined) {
+        if (cur.unsure && !canResend()) return { kind: 'refused', text: `${cur.refused} ${ASK_ADMIN}` };
+        if (cur.unsure && !asked && await resend()) continue;
+        return { kind: 'refused', text: cur.refused };
+      }
+      const resp = cur.resp;
+      if (resp && resp.job) {
+        last = resp;
+        if (onStatus) onStatus(resp);
+        const text = s(resp.view?.text);
+        // Delivered = the card is archived. `failed` = a step after that stopped, which the caller must show.
+        if (passoffDelivered(resp)) return { kind: 'delivered', text, ...(resp.job.status === 'needs_attention' ? { failed: true } : {}) };
+        if (!unfinished(resp.job)) {
+          if (resp.emailUnsure && !canResend()) return { kind: 'needs_attention', text: `${text} ${ASK_ADMIN}` };
+          if (resp.emailUnsure && !asked && await resend()) continue;
+          return { kind: resp.job.status === 'cancelled' ? 'cancelled' : 'needs_attention', text };
+        }
+      } else if (resp) sawNoJob = true;
+      if (now() >= deadline) {
+        if (last) return { kind: 'still_running', text: s(last.view?.text) };
+        return { kind: sawNoJob ? 'not_started' : 'unknown', text: '' };
+      }
+      await sleep(PASSOFF_POLL_MS);
+      const next = await ask({ action: 'status', dealId });
+      cur = next.resp ? next : {}; // a failed status read says nothing about the job: ask again
+    }
+  }
+  return {
+    async run(dealId, hooks = {}) {
+      const key = String(dealId);
+      if (running.has(key)) return { kind: 'busy', text: '' };
+      running.add(key);
+      try { return await follow(dealId, hooks); } finally { running.delete(key); }
+    },
+  };
 }
 
 /** Calendly's start_time as the date + time on the client's clock (their Calendly is in their zone),
@@ -260,4 +392,27 @@ export function zonedDateTime(iso, ianaTz) {
     date: dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()),
     time: pad(dt.getHours()) + ':' + pad(dt.getMinutes()),
   };
+}
+
+// ─── Stopped pass-offs on the board ───
+// One read per sync for every card: the ids of the deals whose pass-off stopped and needs a person.
+/** Never throws. No table yet = none; any other failed read keeps what was known. */
+export async function readStoppedPassoffs(client, previous) {
+  try {
+    const { data, error } = await client.from('passoff_jobs').select('deal_id').eq('status', 'needs_attention');
+    if (error) return error.code === 'PGRST205' || error.code === '42P01' ? new Set() : previous;
+    return new Set((data || []).map(r => String(r.deal_id)));
+  } catch { return previous; }
+}
+
+/** Keeps the set current with an answer about one deal, between syncs. */
+export function noteStoppedPassoff(ids, dealId, resp) {
+  if (!resp || resp.job === undefined) return;
+  if (resp.job?.status === 'needs_attention') ids.add(String(dealId));
+  else ids.delete(String(dealId));
+}
+
+export function stoppedPassoffBadge(ids, dealId, staff) {
+  if (!staff || !ids.has(String(dealId))) return '';
+  return '<span class="passoff-stopped-badge" title="Open the card to see what happened" style="font-size:9px;font-weight:700;color:#92400e;background:#fde68a;padding:1px 5px;border-radius:3px;letter-spacing:.3px;white-space:nowrap">PASS-OFF STOPPED</span>';
 }
