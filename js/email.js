@@ -1,16 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // EMAIL — Forward to client, lead tracker push, send to thread
 // ═══════════════════════════════════════════════════════════
-import { isSdr } from './auth.js?v=20261231090600';
-import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20261231090600';
-import { render, refreshModal } from './render.js?v=20261231090600';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api.js?v=20261231090600';
-import { esc, str, svgIcon, stripHtml, applyTemplate, jsArg } from './utils.js?v=20261231090600';
-import { DEFAULT_DELIVERY_TEMPLATE } from './settings.js?v=20261231090600';
-import { findClientForDeal, lookupClientInfo, getClientThreadId } from './client-info.js?v=20261231090600';
-import { forwardWithRetry, createPassoffRunner, passoffRunning } from './passoff-core.js?v=20261231090600';
-import { notePassoffStatus } from './passoff.js?v=20261231090600';
-import { CRM_BASE_URL } from './config.js?v=20261231090600';
+import { isSdr } from './auth.js?v=20261231090700';
+import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20261231090700';
+import { render, refreshModal } from './render.js?v=20261231090700';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api.js?v=20261231090700';
+import { esc, str, svgIcon, stripHtml, applyTemplate, jsArg } from './utils.js?v=20261231090700';
+import { DEFAULT_DELIVERY_TEMPLATE } from './settings.js?v=20261231090700';
+import { findClientForDeal, lookupClientInfo, getClientThreadId } from './client-info.js?v=20261231090700';
+import { forwardWithRetry, createPassoffRunner, passoffRunning } from './passoff-core.js?v=20261231090700';
+import { notePassoffStatus } from './passoff.js?v=20261231090700';
+import { CRM_BASE_URL } from './config.js?v=20261231090700';
 
 function formatEmailBody(html){
   if(!html) return '';
@@ -233,7 +233,7 @@ export async function autoPushToTracker(deal){
   }
 
   // Insert into lead_tracker table
-  const { sbCreateTrackerEntry, normalizeRow } = await import('./api.js?v=20261231090600');
+  const { sbCreateTrackerEntry, normalizeRow } = await import('./api.js?v=20261231090700');
   const entry = await sbCreateTrackerEntry({
     deal_id: deal.id,
     client_name: clientName,

@@ -1,17 +1,17 @@
 // ═══════════════════════════════════════════════════════════
 // LEAD TRACKER — Editable grid view for lead billing & status
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20261231090600';
-import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20261231090600';
-import { isAdmin, isStaff } from './auth.js?v=20261231090600';
-import { esc, jsArg, svgIcon, str } from './utils.js?v=20261231090600';
-import { render } from './render.js?v=20261231090600';
-import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20261231090600';
-import { dealChannel } from './acquisition-channel.js?v=20261231090600';
-import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20261231090600';
-import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20261231090600';
-import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20261231090600';
-import { loadPayPlans, payPlansState, planFor, onPayPlansReset } from './pay-plans.js?v=20261231090600';
+import { state, store, pendingWrites } from './app.js?v=20261231090700';
+import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20261231090700';
+import { isAdmin, isStaff } from './auth.js?v=20261231090700';
+import { esc, jsArg, svgIcon, str } from './utils.js?v=20261231090700';
+import { render } from './render.js?v=20261231090700';
+import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20261231090700';
+import { dealChannel } from './acquisition-channel.js?v=20261231090700';
+import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20261231090700';
+import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20261231090700';
+import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20261231090700';
+import { loadPayPlans, payPlansState, planFor, onPayPlansReset } from './pay-plans.js?v=20261231090700';
 
 // ─── Column Definitions ───
 // The billing "Month" ('July/26') is deliberately not a column — the sheet shows
