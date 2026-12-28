@@ -17,6 +17,7 @@ import { DEFAULT_BOOKING_SMS_TEMPLATE } from './booking-sms.js?v=20261228050557'
 import { renderRetainerBilling } from './retainer-billing.js?v=20261228050557';
 import { renderCalendarShareField } from './calendar-share-setting.js?v=20261228050557';
 import { snapshotRows, diffRows, commitRows, snapshotSettings, diffSettings, commitSettings } from './settings-diff.js?v=20261228050557';
+import { stripeCustomerFieldHtml, saveStripeCustomerId } from './stripe-customer.js?v=20261228050557';
 import { renderAutoChargeToggle } from './auto-charge.js?v=20261228050557';
 import { showClientEndPicker, clearClientEnd } from './client-end.js?v=20261228050557';
 import { setupBadge, setupBanner } from './client-setup-status.js?v=20261228050557';
@@ -494,6 +495,16 @@ function renderSopSequence(key,idx,seq){
   return h;
 }
 
+window.saveStripeCustomer = async (clientId, btn) => {
+  const client = state.clients.find(x => str(x.id) === str(clientId));
+  const input = document.getElementById(`stripe-customer-${clientId}`);
+  if (!client || !input) return;
+  btn.disabled = true;
+  try {
+    await saveStripeCustomerId({ client, value: input.value, rpc: (fn, args) => supabase.rpc(fn, args), confirm: (q) => window.confirm(q), toast: showToast });
+  } finally { btn.disabled = false; }
+};
+
 function renderClientsSettings(){
   let h=`<div style="padding:16px 0">
     <h4 style="font-size:13px;font-weight:700;color:var(--text);margin:0 0 4px">Client Configuration</h4>
@@ -749,6 +760,8 @@ function renderClientsSettings(){
           <option value="retainer" ${str(c.billingModel)==='retainer'?'selected':''}>Retainer</option>
         </select>
       </div>
+      ${isAdmin()?stripeCustomerFieldHtml(c,{esc,jsArg}):''}
+
       ${str(c.billingModel)!=='retainer'?`<div style="margin-bottom:8px">
         <label style="font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px">Lead Cost ($)</label>
         <input type="text" placeholder="e.g. 200" value="${esc(str(c.leadCost))}"
@@ -919,7 +932,7 @@ function renderClientsSettings(){
         ${_inactiveClients.map(c=>`<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px;border-top:1px solid var(--border)">
           <span style="font-size:13px;font-weight:500;color:var(--text-muted)">${esc(c.name)}</span>
           <button class="btn btn-ghost" style="font-size:11px;padding:3px 10px;background:#f0fdf4;color:#059669;border:1px solid #a7f3d0" onclick="restoreClient(${jsArg(c.id)})">Restore</button>
-        </div>`).join('')}
+        </div>${isAdmin()?`<div style="padding:0 14px">${stripeCustomerFieldHtml(c,{esc,jsArg})}</div>`:''}`).join('')}
       </div>
     </div>`;
   }
