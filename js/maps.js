@@ -7,12 +7,13 @@
 // moved to a separate data file (e.g., service_area_data.js).
 // This module provides the functions that operate on that data.
 
-import { state, pendingWrites } from './app.js?v=20261231090400';
-import { GEOCODIO_KEY, CA_PROVINCES, CA_POSTAL, CA_CITIES, detectCountry, isInternationalAddress } from './config.js?v=20261231090400';
-import { render, refreshModal } from './render.js?v=20261231090400';
-import { str, esc } from './utils.js?v=20261231090400';
-import { findClientForDeal, lookupClientInfo } from './client-info.js?v=20261231090400';
-import { attachCountyHover } from './county-hover.js?v=20261231090400';
+import { state, pendingWrites } from './app.js?v=20261231090500';
+import { CA_PROVINCES, CA_POSTAL, CA_CITIES, detectCountry, isInternationalAddress } from './config.js?v=20261231090500';
+import { render, refreshModal } from './render.js?v=20261231090500';
+import { invokeEdgeFunction, showToast } from './api.js?v=20261231090500';
+import { str, esc } from './utils.js?v=20261231090500';
+import { findClientForDeal, lookupClientInfo } from './client-info.js?v=20261231090500';
+import { attachCountyHover } from './county-hover.js?v=20261231090500';
 
 let SERVICE_AREA_POLYGONS = {};
 let POLYGON_ALIASES = {};
@@ -458,23 +459,20 @@ export async function batchGeocode(addresses){
 
   // Batch geocode US addresses via Geocodio
   if(usAddrs.length){
-    try {
-      const resp = await fetch('https://api.geocod.io/v1.7/geocode?api_key='+GEOCODIO_KEY, {
-        method:'POST',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(usAddrs)
-      });
-      const data = await resp.json();
-      if(data.results){
-        for(let i=0;i<data.results.length;i++){
-          const r=data.results[i];
-          if(r.response && r.response.results && r.response.results.length){
-            const loc=r.response.results[0].location;
-            geocodeCache[usAddrs[i]]={lat:loc.lat,lng:loc.lng};
-          }
-        }
+    // Looked up by the server (the geocode function), 500 at a time.
+    for(let start=0;start<usAddrs.length;start+=500){
+      const part=usAddrs.slice(start,start+500);
+      try {
+        const data = await invokeEdgeFunction('geocode', { addresses: part });
+        (data.results||[]).forEach((r,i)=>{
+          const loc=r.response?.results?.[0]?.location;
+          if(loc) geocodeCache[part[i]]={lat:loc.lat,lng:loc.lng};
+        });
+      } catch(e){
+        console.warn('Geocode batch error:', e);
+        showToast('Address lookup failed. Some map pins are missing.', 'warning');
       }
-    } catch(e){ console.warn('Geocodio batch error:', e); }
+    }
   }
 
   // Geocode Canadian + international addresses via OSM. This used to go through
