@@ -5,7 +5,7 @@
 import { state, COLD_CALL_SUBTABS, savedScrollLeft, setSavedScrollLeft } from './app.js?v=20261231090400';
 import { ACQUISITION_STAGES, NURTURE_STAGES, ACTIVITY_ICONS, DEAL_VERTICALS, detectCountry } from './config.js?v=20261231090400';
 import { esc, escAttr, svgIcon, getToday, fmtDate, fmtTime12, str, stripHtml, jsArg } from './utils.js?v=20261231090400';
-import { isAdmin, isStaff, isStaffNonSdr, isEmployee, currentUser, renderUserMenu, getOwnerForDeal, getOwnerNameForDeal, loadAssignableUsers } from './auth.js?v=20261231090400';
+import { isAdmin, isStaff, isStaffNonSdr, isEmployee, isSdr, currentUser, renderUserMenu, getOwnerForDeal, getOwnerNameForDeal, loadAssignableUsers } from './auth.js?v=20261231090400';
 import { initialSync as syncFromSheet } from './api.js?v=20261231090400';
 import { getStages, getPipelineDeals, getVisiblePipelinesWithArchive, globalSearch, clearSearch, getActivityBadge } from './search.js?v=20261231090400';
 import { openDeal, openNewDeal, showDeleteZone, hideDeleteZone, doLostDrop, doWonDrop, renderDealModal, renderNewDealModal, renderAddClientModal, toggleBadgeDropdown } from './deal-modal.js?v=20261231090400';
