@@ -8,17 +8,17 @@
 // their daily dial minimum (150; no hours target). Bookings come from the Lead Tracker
 // (cold-call rows, by setter; blank setter = Ioannis). Math: sdr-metrics.js.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261231090100';
-import { render } from './render.js?v=20261231090100';
-import { esc } from './utils.js?v=20261231090100';
-import { registerActions } from './delegate.js?v=20261231090100';
-import { supabase } from './supabase-client.js?v=20261231090100';
-import { selectAllPages } from './paging.js?v=20261231090100';
-import { scorecard, etDay, GAP_MIN, sessionsOf } from './sdr-metrics.js?v=20261231090100';
-import { timeForDay, timeTotals } from './sdr-time.js?v=20261231090100';
-import { renderTimeline } from './sdr-timeline.js?v=20261231090100';
-import { renderTeamView, teamOf } from './sdr-team-view.js?v=20261231090100';
-import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, mondayOf, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20261231090100';
+import { state } from './app.js?v=20261231090200';
+import { render } from './render.js?v=20261231090200';
+import { esc } from './utils.js?v=20261231090200';
+import { registerActions } from './delegate.js?v=20261231090200';
+import { supabase } from './supabase-client.js?v=20261231090200';
+import { selectAllPages } from './paging.js?v=20261231090200';
+import { scorecard, etDay, GAP_MIN, sessionsOf } from './sdr-metrics.js?v=20261231090200';
+import { timeForDay, timeTotals } from './sdr-time.js?v=20261231090200';
+import { renderTimeline } from './sdr-timeline.js?v=20261231090200';
+import { renderTeamView, teamOf } from './sdr-team-view.js?v=20261231090200';
+import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, mondayOf, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20261231090200';
 
 const PERIODS = [{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }];
 const DEFAULT_SETTER = 'Ioannis';
@@ -50,7 +50,7 @@ async function load(fromDay) {
       selectAllPages(() => supabase.from('cold_calls').select('call_id,agent_email,called_at,duration_sec,outcome')
         .gte('called_at', sinceUtc).order('call_id')),
       // Time put in, from JustCall's own dialer record (sdr-time-sync); both kinds — this view is admin-only.
-      selectAllPages(() => supabase.from('sdr_time_daily').select('*').gte('day', fromDay).order('day')),
+      selectAllPages(() => supabase.from('sdr_time_daily').select('*').gte('day', fromDay).order('day').order('agent_id').order('kind')),
       // Acquisition dials: only for the estimate and timeline of time put in — never counted as dials here.
       selectAllPages(() => supabase.from('acq_cold_calls').select('call_id,agent_email,called_at,duration_sec')
         .gte('called_at', sinceUtc).order('call_id')),

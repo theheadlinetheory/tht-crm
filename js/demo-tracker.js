@@ -1,12 +1,12 @@
 // ═══════════════════════════════════════════════════════════
 // DEMO TRACKER — SDR commission tracking for acquisition calls
 // ═══════════════════════════════════════════════════════════
-import { state, pendingWrites, pendingDealFields } from './app.js?v=20261231090100';
-import { sbCreateDemoEntry, sbUpdateDemoEntry, sbDeleteDemoEntry, sbUpdateDeal, camelToSnake, normalizeRow, showToast } from './api.js?v=20261231090100';
-import { render, refreshModal } from './render.js?v=20261231090100';
-import { isAdmin, isEmployee } from './auth.js?v=20261231090100';
-import { markDemo } from './disco-outcome.js?v=20261231090100';
-import { esc, str, svgIcon } from './utils.js?v=20261231090100';
+import { state, pendingWrites, pendingDealFields } from './app.js?v=20261231090200';
+import { sbCreateDemoEntry, sbUpdateDemoEntry, sbDeleteDemoEntry, sbUpdateDeal, camelToSnake, normalizeRow, showToast } from './api.js?v=20261231090200';
+import { render, refreshModal } from './render.js?v=20261231090200';
+import { isAdmin, isEmployee } from './auth.js?v=20261231090200';
+import { markDemo } from './disco-outcome.js?v=20261231090200';
+import { esc, str, svgIcon } from './utils.js?v=20261231090200';
 
 // Comp change agreed with Ioannis on the Dec 8 2026 call: a qualified show
 // pays $200 flat and the close bonus ends. Demos held before that keep the old
@@ -306,6 +306,7 @@ function markDemoPaid(entryId) {
   const newStatus = str(entry.paidStatus).toLowerCase() === 'paid' ? '' : 'Paid';
   const newDate = newStatus === 'Paid' ? datePaid : '';
 
+  const before = { paidStatus: entry.paidStatus, datePaid: entry.datePaid };
   entry.paidStatus = newStatus;
   entry.datePaid = newDate;
   render();
@@ -313,7 +314,7 @@ function markDemoPaid(entryId) {
   pendingWrites.value++;
   sbUpdateDemoEntry(entryId, camelToSnake({ paidStatus: newStatus, datePaid: newDate }))
     .then(() => flashSaveStatus(true))
-    .catch(e => { flashSaveStatus(false); console.error('Mark paid failed:', e); })
+    .catch(e => { if (entry.paidStatus === newStatus) Object.assign(entry, before); render(); flashSaveStatus(false); console.error('Mark paid failed:', e); })
     .finally(() => { pendingWrites.value--; });
 }
 
@@ -398,7 +399,8 @@ export async function pushToDemoTracker(dealId) {
 
     deal.pushedToDemoTracker = new Date().toISOString();
     pendingDealFields[dealId] = { ...pendingDealFields[dealId], pushedToDemoTracker: deal.pushedToDemoTracker };
-    sbUpdateDeal(deal.id, camelToSnake({ pushedToDemoTracker: deal.pushedToDemoTracker })).catch(e => console.error('Update deal failed:', e));
+    sbUpdateDeal(deal.id, camelToSnake({ pushedToDemoTracker: deal.pushedToDemoTracker })).catch(e => console.error('Update deal failed:', e))
+      .finally(() => { delete pendingDealFields[dealId]?.pushedToDemoTracker; });
 
     if (created) {
       state.demoEntries.unshift(normalizeRow(created));

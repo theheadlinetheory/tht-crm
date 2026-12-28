@@ -1,13 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // DEALS — CRUD operations, bulk actions, drag-drop
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites, pendingDealFields, deletedDealIds } from './app.js?v=20261231090100';
-import { render } from './render.js?v=20261231090100';
-import { sbCreateDeal, sbUpdateDeal, sbPurgeDeal, archiveDealNow, archiveDealsNow, sbRestoreFromArchive, sbCreateActivity, camelToSnake, invokeEdgeFunction, showToast } from './api.js?v=20261231090100';
-import { restoreClears, archiveCard, knownVersion } from './archive-core.js?v=20261231090100';
-import { showAcquisitionRemovalPicker, recordWonOnTimeline } from './removal-reason.js?v=20261231090100';
-import { uid, getToday, str } from './utils.js?v=20261231090100';
-import { requestTrackerRemoval } from './tracker-removal.js?v=20261231090100';
+import { state, store, pendingWrites, pendingDealFields, deletedDealIds } from './app.js?v=20261231090200';
+import { render } from './render.js?v=20261231090200';
+import { sbCreateDeal, sbUpdateDeal, sbPurgeDeal, archiveDealNow, archiveDealsNow, sbRestoreFromArchive, sbCreateActivity, camelToSnake, invokeEdgeFunction, showToast } from './api.js?v=20261231090200';
+import { restoreClears, archiveCard, knownVersion } from './archive-core.js?v=20261231090200';
+import { showAcquisitionRemovalPicker, recordWonOnTimeline } from './removal-reason.js?v=20261231090200';
+import { uid, getToday, str } from './utils.js?v=20261231090200';
+import { requestTrackerRemoval } from './tracker-removal.js?v=20261231090200';
+import { supabase } from './supabase-client.js?v=20261231090200';
+import { optimistic, moveCard, createKeyedQueue } from './write-safety.js?v=20261231090200';
+import { notSaved } from './not-saved.js?v=20261231090200';
 
 const TODAY = getToday;
 
@@ -79,7 +82,7 @@ export async function deleteDeal(id, archiveStatus, clientName, opts){
         // … and the won client moves on to the Renewal board. The archive row records the win (every won
         // metric reads it); the Renewal card is a new deal (renewal-pipeline.js). Both skip what already exists.
         if(wonAcq){
-          import('./renewal-pipeline.js?v=20261231090100').then(m=>m.createRenewalCard(deal, clientName||deal.company))
+          import('./renewal-pipeline.js?v=20261231090200').then(m=>m.createRenewalCard(deal, clientName||deal.company))
             .catch(e=>console.error('[deleteDeal] renewal card not created:', e));
         }
         requestTrackerRemoval(invokeEdgeFunction, id, status); // never for a delivered lead (A1#1, 2026-11-13)
@@ -102,35 +105,104 @@ export async function purgeDeal(id){
   finally { pendingWrites.value--; }
 }
 
+const MOVE_TIMEOUT_MS = 15000; // a request that never answers counts as a lost answer
+async function moveRow(id, from, to){
+  let q = supabase.from('deals').update({ stage: to }).eq('id', id).eq('lead_status', 'active');
+  q = from == null ? q.is('stage', null) : q.eq('stage', from);
+  const { data, error } = await q.select('updated_at').abortSignal(AbortSignal.timeout(MOVE_TIMEOUT_MS));
+  if(error) throw error;
+  return data && data.length ? data[0].updated_at : null;
+}
+async function readRow(id){
+  const { data, error } = await supabase.from('deals').select('stage,updated_at,lead_status').eq('id', id).abortSignal(AbortSignal.timeout(MOVE_TIMEOUT_MS)).maybeSingle();
+  if(error) throw error;
+  return data ? { stage: data.stage, updatedAt: data.updated_at, live: data.lead_status === 'active' } : null;
+}
+const clearPendingStage = (id, stage) => {
+  const pending = pendingDealFields[String(id)];
+  if(pending && pending.stage === stage) delete pending.stage;
+  if(pending && Object.keys(pending).length === 0) delete pendingDealFields[String(id)];
+};
+// Show the move at once, save it only if the card is still in the column it was dragged from, and put the card
+// back (or where the server has it) when it did not move. Moves of one card are saved one after another, so a second
+// drag made while the first is still saving starts from where the first left the card.
+// Resolves null when it did not move, else { from, elsewhere } (elsewhere: someone else had already made the move).
+const latestMove = new Map();   // card → the newest move asked for; an older one leaves the screen alone
+const serverStage = new Map();  // card → where the server has it, kept while moves of it are queued
+let moveCount = 0;
+const moveQueue = createKeyedQueue(key => { serverStage.delete(key); latestMove.delete(key); });
+function saveMove(id, from, to){
+  const key = String(id), mine = ++moveCount;
+  const card = () => state.deals.find(x => String(x.id) === key);
+  const newest = () => latestMove.get(key) === mine;
+  let done = null;
+  latestMove.set(key, mine);
+  // On screen now, whatever is still saving.
+  const shown = card(); if(shown) shown.stage = to;
+  // So a sync landing during the save doesn't show the old column.
+  (pendingDealFields[key] ||= {}).stage = to;
+  render();
+  return moveQueue(key, () => optimistic({
+    apply(){},
+    async write(){
+      try {
+        let start = serverStage.has(key) ? serverStage.get(key) : from;
+        if(start === undefined) start = (await readRow(id))?.stage; // the move before could not be confirmed
+        if(start === to) done = { from: to, elsewhere: true };
+        else {
+          const r = await moveCard({ id, from: start, to, update: moveRow, read: readRow });
+          done = { from: start, elsewhere: !!r.elsewhere };
+          const d = card(); if(d) d.lastUpdated = r.updatedAt;
+        }
+        serverStage.set(key, to);
+        if(newest()){
+          clearPendingStage(key, to);
+          const d = card(); if(d && d.stage !== to){ d.stage = to; render(); }
+        }
+      } catch(e) {
+        const before = serverStage.has(key) ? serverStage.get(key) : from;
+        serverStage.set(key, e.stage !== undefined ? e.stage : e.unconfirmed ? undefined : before);
+        throw e;
+      }
+    },
+    rollback(){
+      if(!newest()) return;
+      clearPendingStage(key, to);
+      const d = card();
+      if(d && d.stage === to) d.stage = serverStage.get(key) ?? from;
+      render();
+    },
+    onFail(e){
+      const d = card();
+      notSaved('Move card', e, { deal: key }, 'Move ' + ((d && (d.company || d.contact)) || 'card') + ' to ' + to);
+    },
+  })).then(() => done);
+}
+
 export async function moveDeal(dealId,newStage){
   const d=state.deals.find(x=>x.id===dealId);
-  const fromStage=d?d.stage:null;
-  if(d){d.stage=newStage;d.lastUpdated=TODAY();}
-  // Track pending stage so sync doesn't revert it
-  if(!pendingDealFields[String(dealId)]) pendingDealFields[String(dealId)]={};
-  pendingDealFields[String(dealId)].stage=newStage;
-  render();
+  const shownStage=d?d.stage:null;
+  if(d && shownStage===newStage) return;
   pendingWrites.value++;
-  try {
-    await sbUpdateDeal(dealId, {stage:newStage});
-    // Clear pending after successful save
-    const pending=pendingDealFields[String(dealId)];
-    if(pending && pending.stage===newStage) delete pending.stage;
-    if(pending && Object.keys(pending).length===0) delete pendingDealFields[String(dealId)];
-  } finally { pendingWrites.value--; }
+  let moved=null;
+  try { moved = await saveMove(dealId, shownStage, newStage); }
+  finally { pendingWrites.value--; }
+  if(!moved) return;
+  const fromStage=moved.from;
   if(d && (newStage==='Discovery Scheduled' || newStage==='Demo Scheduled') && d.bookedDate && /^\d{4}-\d{2}-\d{2}$/.test(d.bookedDate)){
-    const { generateAppointmentSequence } = await import('./activities.js?v=20261231090100');
-    generateAppointmentSequence(d);
+    const { generateAppointmentSequence } = await import('./activities.js?v=20261231090200');
+    generateAppointmentSequence({ ...d, stage: newStage }); // skips steps the card already has
   }
   if(d && newStage==='No Show'){
-    const { assignNoShowSequence } = await import('./activities.js?v=20261231090100');
-    assignNoShowSequence(d);
+    const { assignNoShowSequence } = await import('./activities.js?v=20261231090200');
+    assignNoShowSequence(d); // skips steps the card already has for the same day
+    if(moved.elsewhere) return; // whoever made the move wrote the mark
     // The stage is overwritten the moment the card moves on; the Timeline is not. Write the no-show as the mark
     // the outcome dropdown would have written, dated at the booked day, so the sales pipeline keeps it after the lead
     // rebooks (Cole McRae, 2026-10-09: no-show on 10-05, rebooked, card moved to Under Review — the no-show vanished
     // and the ledger read the missed slot as the held demo).
     try {
-      const { markDemo, markDisco } = await import('./disco-outcome.js?v=20261231090100');
+      const { markDemo, markDisco } = await import('./disco-outcome.js?v=20261231090200');
       const asOf = /^\d{4}-\d{2}-\d{2}$/.test(String(d.bookedDate||'')) ? d.bookedDate : undefined;
       const opts = asOf ? { asOf } : undefined;
       if (['Demo Scheduled','Under Review','Waiting for Payment/Contract'].includes(fromStage)) await markDemo(dealId, 'No-Show', opts);
@@ -169,16 +241,14 @@ export async function bulkMoveStage(){
   if(!stage){ alert('Select a stage to move to.'); return; }
   const ids=[...state.bulkSelected];
   if(!confirm('Move '+ids.length+' deal'+(ids.length!==1?'s':'')+' to "'+stage+'"?')) return;
-  for(const id of ids){
-    const d=state.deals.find(x=>x.id===id);
-    if(d){ d.stage=stage; d.lastUpdated=TODAY(); }
-  }
+  const from=new Map(ids.map(id=>[id, state.deals.find(x=>x.id===id)?.stage]));
   state.bulkSelected=new Set();
   state.bulkMode=false;
   render();
   pendingWrites.value++;
   try{
-    for(const id of ids){ await sbUpdateDeal(id, {stage}); }
+    // Each card on its own: one that cannot move goes back and is named, the rest still move.
+    for(const id of ids){ if(from.get(id)!==stage) await saveMove(id, from.get(id), stage); }
   }finally{ pendingWrites.value--; }
 }
 
@@ -191,7 +261,7 @@ export async function bulkAddActivity(){
   if(!dueDate||!dueDate.match(/^\d{4}-\d{2}-\d{2}$/)) return;
   const ids=[...state.bulkSelected];
   if(!confirm('Add "'+subject+'" activity to '+ids.length+' deal'+(ids.length!==1?'s':'')+'?')) return;
-  const { addActivity } = await import('./activities.js?v=20261231090100');
+  const { addActivity } = await import('./activities.js?v=20261231090200');
   for(const dealId of ids){
     addActivity(dealId,{type,subject,dueDate,dayLabel:''});
   }
@@ -279,7 +349,7 @@ window.doBulkMoveToNurture = () => {
 
 export async function bulkRestoreFromArchive(){
   const ids=[...state.bulkSelected];
-  const { confirmRestore } = await import('./archive.js?v=20261231090100');
+  const { confirmRestore } = await import('./archive.js?v=20261231090200');
   if(!await confirmRestore(ids)) return;
   state.bulkSelected=new Set();
   state.bulkMode=false;
@@ -301,7 +371,7 @@ export async function bulkRestoreFromArchive(){
   // A card that moved column, or came back without its appointment, is worth a word.
   else if(notes.length) showToast(`${notes.length} of ${ids.length} restored: ${notes[0]}${notes.length>1?' (and others like it)':''}`, 'success');
   // After the counter is back down: initialSync does nothing while a write is in flight.
-  const { initialSync } = await import('./api.js?v=20261231090100');
+  const { initialSync } = await import('./api.js?v=20261231090200');
   await initialSync();
 }
 

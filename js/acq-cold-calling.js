@@ -5,18 +5,18 @@
 // dialer time, sdr_time_daily) and the day's sessions. Math: acq-metrics.js, sdr-time.js, sdr-metrics.js.
 // Spec: docs/superpowers/specs/2026-12-02-acquisition-cold-calling-visibility-design.md
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261231090100';
-import { render } from './render.js?v=20261231090100';
-import { supabase } from './supabase-client.js?v=20261231090100';
-import { esc } from './utils.js?v=20261231090100';
-import { isAdmin } from './auth.js?v=20261231090100';
-import { registerActions } from './delegate.js?v=20261231090100';
-import { selectAllPages } from './paging.js?v=20261231090100';
-import { etDay, sessionsOf } from './sdr-metrics.js?v=20261231090100';
-import { timeForDay } from './sdr-time.js?v=20261231090100';
-import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261231090100';
-import { renderTimeline } from './sdr-timeline.js?v=20261231090100';
-import { section, th, td } from './cold-calling-tab.js?v=20261231090100';
+import { state } from './app.js?v=20261231090200';
+import { render } from './render.js?v=20261231090200';
+import { supabase } from './supabase-client.js?v=20261231090200';
+import { esc } from './utils.js?v=20261231090200';
+import { isAdmin } from './auth.js?v=20261231090200';
+import { registerActions } from './delegate.js?v=20261231090200';
+import { selectAllPages } from './paging.js?v=20261231090200';
+import { etDay, sessionsOf } from './sdr-metrics.js?v=20261231090200';
+import { timeForDay } from './sdr-time.js?v=20261231090200';
+import { acqLeaderboard, acqOutcomes, listFeedback } from './acq-metrics.js?v=20261231090200';
+import { renderTimeline } from './sdr-timeline.js?v=20261231090200';
+import { section, th, td } from './cold-calling-tab.js?v=20261231090200';
 
 const LOOKBACK_DAYS = 365;
 const POLL_MS = 60000;
@@ -38,7 +38,7 @@ async function load() {
     const [calls, time, profiles] = await Promise.all([
       selectAllPages(() => supabase.from('acq_cold_calls').select('call_id,campaign_name,company,phone10,agent_email,called_at,call_date,duration_sec,outcome,disposition')
         .gte('call_date', since).order('call_id', { ascending: true })),
-      selectAllPages(() => supabase.from('sdr_time_daily').select('*').eq('kind', 'acquisition').gte('day', since).order('day', { ascending: true })),
+      selectAllPages(() => supabase.from('sdr_time_daily').select('*').eq('kind', 'acquisition').gte('day', since).order('day', { ascending: true }).order('agent_id')),
       supabase.from('profiles').select('email,name'),
     ]);
     // Days are Eastern everywhere (call_date is the rep's local date); worked out once here, not per render.

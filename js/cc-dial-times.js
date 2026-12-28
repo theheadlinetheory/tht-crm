@@ -8,14 +8,16 @@
 //                            that ends on the picked day, for every rep or one. Hours read at the prospect (the dial in
 //                            its client's time zone) or on the Eastern clock.
 //
-// The dials, the connection rule and "a meeting" are the Manager tab's own (cold_calls, passed in ready-made), so a
-// period here adds up to the Reps table for the same days. Math: cc-dial-hours.js (tested).
+// The dials, the connection rule and "a meeting" are the Manager tab's own, so a period here adds up to the Reps table
+// for the same days. The database hands over one day's dials for the bars and the per-hour counts for the table
+// (cold-calling-tab.js asks for them when a day or period is picked). Math: cc-dial-hours.js and cc-stats.js (tested).
 // ═══════════════════════════════════════════════════════════
-import { esc } from './utils.js?v=20261231090100';
-import { render } from './render.js?v=20261231090100';
-import { registerActions } from './delegate.js?v=20261231090100';
-import { sessionsOf } from './sdr-metrics.js?v=20261231090100';
-import { EASTERN, ianaOf, hourLabel, hourTable, barSlice, periodRange, mondayOf, addDays } from './cc-dial-hours.js?v=20261231090100';
+import { esc } from './utils.js?v=20261231090200';
+import { render } from './render.js?v=20261231090200';
+import { registerActions } from './delegate.js?v=20261231090200';
+import { sessionsOf } from './sdr-metrics.js?v=20261231090200';
+import { EASTERN, hourLabel, hourTableFromCounts, barSlice, periodRange, addDays } from './cc-dial-hours.js?v=20261231090200';
+import { hourCounts } from './cc-stats.js?v=20261231090200';
 
 const FROM_H = 6, TO_H = 21;
 const COLOR = { client: '#2563eb', acquisition: '#0891b2' };
@@ -40,16 +42,15 @@ registerActions({
 const chip = (action, attr, value, label, on, disabled = false) => `<button data-action="${action}" data-${attr}="${value}" ${disabled ? 'disabled' : ''} style="padding:4px 10px;font-size:11px;font-weight:600;font-family:var(--font);cursor:${disabled ? 'default' : 'pointer'};border:none;border-radius:6px;margin-left:4px;background:${on ? 'var(--purple)' : '#e2e8f0'};color:${on ? '#fff' : disabled ? '#cbd5e1' : '#475569'}">${label}</button>`;
 const fmtDay = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
 
-function barsHtml(day, calls, acqCalls, nameOf) {
+const waitNote = (d) => (d && d.error ? `<div style="font-size:12px;color:#dc2626">Couldn't load these dials: ${esc(d.error)}</div>` : '<div style="font-size:12px;color:#94a3b8">Loading…</div>');
+
+function barsHtml(day, dials, acqCalls, nameOf) {
+  if (!dials || dials.error) return waitNote(dials);
   // Rows: every rep who dialed in that day's week (the Reps table's rule), so a rep who was off that day shows an empty bar.
-  const monday = mondayOf(day), sunday = addDays(monday, 6);
   const byRep = new Map();
   const row = (email) => { if (!byRep.has(email)) byRep.set(email, []); return byRep.get(email); };
-  for (const c of calls) {
-    if (!c.email || c.day < monday || c.day > sunday) continue;
-    const mine = row(c.email);
-    if (c.day === day) mine.push({ calledAt: c.calledAt, durationS: c.durationS, kind: 'client' });
-  }
+  for (const e of dials.weekEmails) if (e) row(e);
+  for (const c of dials.calls) if (c.e) row(c.e).push({ calledAt: c.t, durationS: c.s, kind: 'client' });
   const lo = addDays(day, -1), hi = addDays(day, 2); // only instants near the day are worth an Eastern-day lookup
   for (const c of acqCalls) if (c.email && c.calledAt >= lo && c.calledAt < hi && c.day === day) row(c.email).push({ calledAt: c.calledAt, durationS: c.durationS, kind: 'acquisition' });
   if (!byRep.size) return '<div style="font-size:12px;color:#94a3b8">No dials that week.</div>';
@@ -75,11 +76,11 @@ function barsHtml(day, calls, acqCalls, nameOf) {
   return `${rows}<div style="display:flex;gap:8px"><div style="width:130px"></div><div style="flex:1;position:relative;height:14px">${axis}</div><div style="width:44px"></div></div>${legend}`;
 }
 
-function hoursHtml(calls, range) {
-  const rows = calls.filter((c) => c.day >= range.from && c.day <= range.to && (!ui.rep || c.email === ui.rep))
-    .map((c) => ({ calledAt: c.calledAt, connected: c.connected, meeting: c.meeting, tz: ui.clock === 'eastern' ? EASTERN : ianaOf(c.zone) }));
-  if (!rows.length) return '<div style="font-size:12px;color:#94a3b8">No dials in this period.</div>';
-  const t = hourTable(rows);
+function hoursHtml(hours) {
+  if (!hours || hours.error) return waitNote(hours);
+  const counts = hourCounts({ rows: hours.rows, meets: hours.meets, clock: ui.clock, rep: ui.rep });
+  if (!counts.some((c) => c.dials)) return '<div style="font-size:12px;color:#94a3b8">No dials in this period.</div>';
+  const t = hourTableFromCounts(counts);
   const best = Math.max(0, ...t.rows.map((r) => r.rate || 0));
   const pct = (v) => (v == null ? '—' : (v * 100).toFixed(1) + '%');
   const line = (label, cell, bold = false) => `<tr><td style="${td};text-align:left;color:#64748b;white-space:nowrap${bold ? ';font-weight:700;color:#0f172a' : ''}">${label}</td>${t.rows.map((r) => cell(r, false)).join('')}${cell(t.total, true)}</tr>`;
@@ -98,16 +99,18 @@ function hoursHtml(calls, range) {
 /**
  * The two Manager sections.
  *   section   cold-calling-tab's section(title, body, right)
- *   calls     client dials: [{ email, calledAt, day ('YYYY-MM-DD', cold_calls.call_date), durationS, connected, meeting, zone (the client's folded time zone label) }]
+ *   dayDials  (day) → { weekEmails, calls: [{ e, t, s }] } for that day's bars; null while loading, { error } on failure
+ *   hours     ({ from, to }) → { rows (per rep and hour, both clocks), meets } for the table; null / { error } likewise
+ *   firstDay  the first day with a dial ('' when there is none): the day picker cannot go before it
  *   acqCalls  acquisition dials that only draw on the bar: [{ email, calledAt, day, durationS }]
  *   reps      [{ email, name }] for the rep dropdown; nameOf(email) names a bar row
  */
-export function renderDialTimes({ section, calls, acqCalls, reps, nameOf, today }) {
+export function renderDialTimes({ section, dayDials, hours, firstDay, acqCalls, reps, nameOf, today }) {
   _today = today;
   const day = ui.day && ui.day <= today ? ui.day : today;
   if (ui.rep && !reps.some((r) => r.email === ui.rep)) ui.rep = '';
   const range = periodRange(PERIODS.some(([k]) => k === ui.period) ? ui.period : 'all', day);
-  const first = calls.reduce((m, c) => (c.day < m ? c.day : m), day);
+  const first = firstDay && firstDay < day ? firstDay : day;
   const from = range.from && range.from > first ? range.from : first;
   const to = range.to > today ? today : range.to; // this week runs to Sunday; the title stops at today
   const dayCtl = `<div style="display:flex;align-items:center">${chip('ccDialShift', 'd', -1, '‹', false)}
@@ -117,6 +120,6 @@ export function renderDialTimes({ section, calls, acqCalls, reps, nameOf, today 
     <select data-action="ccDialRep" style="width:150px;padding:4px 8px;font-size:12px;border:1px solid var(--border);border-radius:6px"><option value="">All reps</option>${reps.map((r) => `<option value="${esc(r.email)}" ${ui.rep === r.email ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
     <span style="width:6px"></span>${PERIODS.map(([k, label]) => chip('ccDialPeriod', 'p', k, label, ui.period === k)).join('')}
     <span style="width:6px"></span>${CLOCKS.map(([k, label]) => chip('ccDialClock', 'c', k, label, ui.clock === k)).join('')}</div>`;
-  return section(`When they were dialing · ${esc(fmtDay(day))} (Eastern)`, barsHtml(day, calls, acqCalls, nameOf), dayCtl)
-    + section(`Meetings booked by hour of day · ${esc(from === to ? fmtDay(from) : fmtDay(from) + ' – ' + fmtDay(to))}`, hoursHtml(calls, range), hourCtl);
+  return section(`When they were dialing · ${esc(fmtDay(day))} (Eastern)`, barsHtml(day, dayDials(day), acqCalls, nameOf), dayCtl)
+    + section(`Meetings booked by hour of day · ${esc(from === to ? fmtDay(from) : fmtDay(from) + ' – ' + fmtDay(to))}`, hoursHtml(hours(range)), hourCtl);
 }

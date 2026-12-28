@@ -12,10 +12,11 @@
 // figure is read from there. A live metric with no row yet still shows,
 // marked "where / when not filled in", so a new metric never goes missing.
 
-import { esc } from './utils.js?v=20261231090100';
-import { supabase } from './supabase-client.js?v=20261231090100';
-import { isAdmin } from './auth.js?v=20261231090100';
-import { showToast } from './api.js?v=20261231090100';
+import { esc } from './utils.js?v=20261231090200';
+import { supabase } from './supabase-client.js?v=20261231090200';
+import { isAdmin } from './auth.js?v=20261231090200';
+import { showToast } from './api.js?v=20261231090200';
+import { checked } from './write-safety.js?v=20261231090200';
 
 const STAGES = { '01': 'Outreach → positive reply', '02': 'Positive → disco booked', '03': 'Disco held', '04': 'Demo booked', '05': 'Demo held', '06': 'Closed', '07': 'Retained' };
 const UNITS = { median_minutes_to_first_call: ' min' };
@@ -29,7 +30,7 @@ let _ownerFilter = '';   // '' = everyone, NONE = unassigned, else a name
 let _adding = null;      // the level whose "add a gap" form is open
 let _levels = [];        // the cards last rendered, for an owner set on a metric with no row yet
 
-const rerender = () => import('./render.js?v=20261231090100').then(m => m.render());
+const rerender = () => import('./render.js?v=20261231090200').then(m => m.render());
 const fmt = (n) => (n === null || n === undefined) ? '—' : Number(n).toLocaleString('en-US');
 
 async function load() {
@@ -166,6 +167,6 @@ window.funnelMapAddSave = async (level) => {
   _rows = [..._rows, data]; _adding = null; rerender();
 };
 window.funnelMapRemove = async (id) => {
-  if (await save(supabase.from('funnel_metric_map').delete().eq('id', id), 'Removed')) { _rows = _rows.filter(r => r.id !== id); rerender(); }
+  if (await save(checked(supabase.from('funnel_metric_map').delete().eq('id', id)), 'Removed')) { _rows = _rows.filter(r => r.id !== id); rerender(); }
 };
 window.funnelMapFilter = (owner) => { _ownerFilter = owner; rerender(); };

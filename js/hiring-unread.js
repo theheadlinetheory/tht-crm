@@ -5,8 +5,8 @@
 // live through a hiring_candidates realtime channel. Reads nothing but
 // hiring_candidates: no other tab's counts, banners or stats are touched.
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261231090100';
-import { isAdmin } from './auth.js?v=20261231090100';
+import { supabase } from './supabase-client.js?v=20261231090200';
+import { isAdmin } from './auth.js?v=20261231090200';
 
 const DEBOUNCE_MS = 800;
 let _count = 0;
@@ -43,10 +43,10 @@ function changed() {
 }
 
 /** Started from subscribeRealtime (api.js), which tears every channel down on reconnect. */
-export function watchHiringUnread(rid) {
+export function watchHiringUnread(rid, onStatus) {
   if (!isAdmin()) return;
   refreshHiringUnread();
   supabase.channel(`hiring-candidates-${rid}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'hiring_candidates' }, changed)
-    .subscribe();
+    .subscribe(onStatus);
 }

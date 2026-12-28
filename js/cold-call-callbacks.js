@@ -25,19 +25,22 @@
 // An unmatched caller's voicemail is transcribed by callback-sync (Aidan 2026-12-22) and shown under the row; a company,
 // full name or number they said can become a suggestion the same way ("in their voicemail they said …").
 
-import { state } from './app.js?v=20261231090100';
-import { render } from './render.js?v=20261231090100';
-import { supabase } from './supabase-client.js?v=20261231090100';
-import { esc, str } from './utils.js?v=20261231090100';
-import { currentUser, isSdr } from './auth.js?v=20261231090100';
-import { registerActions } from './delegate.js?v=20261231090100';
-import { callNumberInJustCall } from './dialer.js?v=20261231090100';
+import { state } from './app.js?v=20261231090200';
+import { render } from './render.js?v=20261231090200';
+import { supabase } from './supabase-client.js?v=20261231090200';
+import { esc, str } from './utils.js?v=20261231090200';
+import { currentUser, isSdr } from './auth.js?v=20261231090200';
+import { registerActions } from './delegate.js?v=20261231090200';
+import { callNumberInJustCall } from './dialer.js?v=20261231090200';
+import { selectAllPages } from './paging.js?v=20261231090200';
+import { applyCallEvent, liveClaim } from './callback-state.js?v=20261231090200';
+import { reportError } from './error-report.js?v=20261231090200';
 
 const LOOKBACK_DAYS = 30;
 const RECENT_DAYS = 14;     // open callbacks older than this fold away under "Older"
 const DONE_SHOW_DAYS = 7;
 
-const cb = { rows: null, loading: false, error: '', attaching: null, showOlder: false, showDone: false, channel: null, rep: '', side: 'all', dialer: new Map(), nameEmail: new Map() };
+const cb = { rows: null, loading: false, error: '', attaching: null, showOlder: false, showDone: false, channel: null, pending: [], dropped: false, rep: '', side: 'all', dialer: new Map(), nameEmail: new Map() };
 
 const SOURCE = {
   deal: ['CRM card', '#dcfce7', '#15803d'],
@@ -68,30 +71,36 @@ const isAcqRow = r => r.side === 'acquisition' || sugg(r)?.side === 'acquisition
 const isSide = (r, k) => k === 'all' || r.side === k || (r.side === 'unknown' && sugg(r)?.side === k);
 const inSide = r => isSide(r, cb.side);
 
+const sinceIso = () => new Date(Date.now() - LOOKBACK_DAYS * 864e5).toISOString();
+
 async function loadCallbacks() {
   if (cb.loading) return;
   cb.loading = true;
-  const since = new Date(Date.now() - LOOKBACK_DAYS * 864e5).toISOString();
-  const { data, error } = await supabase.from('inbound_calls').select('*').gte('called_at', since)
-    .order('called_at', { ascending: false }).limit(1000);
-  cb.rows = error ? [] : (data || []);
-  await loadDialers(cb.rows).catch(() => null);
+  cb.pending = [];
+  watch(); // listen before reading, so nothing that changes during the read is lost
+  let error = null, rows = [];
+  try {
+    rows = await selectAllPages(() => supabase.from('inbound_calls').select('*').gte('called_at', sinceIso())
+      .order('called_at', { ascending: false }).order('call_id', { ascending: false }));
+  } catch (e) { error = e; reportError('callbacks_load', e); }
+  for (const p of cb.pending) rows = applyCallEvent(rows, p, sinceIso());
+  cb.pending = [];
+  await loadDialers(rows).catch(() => null);
+  cb.rows = rows;
   cb.error = error ? error.message : '';
   cb.loading = false;
-  watch();
   render();
 }
 
 /** Which login made each caller's last dial. Fills cb.dialer (inbound call_id → email) and cb.nameEmail (a JustCall
  *  display name → email, only for names that belong to one login) as the fallback when the dial row is not found. */
-async function loadDialers(rows) {
+async function loadDialers(rows, keep = false) {
   const phones = [...new Set(rows.filter(r => r.last_dial_at && r.phone10).map(r => r.phone10))];
   const dials = [];
   for (let i = 0; i < phones.length; i += 150) {
-    const { data, error } = await supabase.from('cold_calls').select('phone10,agent_email,agent_name,called_at')
-      .in('phone10', phones.slice(i, i + 150)).order('called_at', { ascending: false }).limit(5000);
-    if (error) throw error;
-    dials.push(...(data || []));
+    const part = phones.slice(i, i + 150);
+    dials.push(...await selectAllPages(() => supabase.from('cold_calls').select('call_id,phone10,agent_email,agent_name,called_at')
+      .in('phone10', part).order('called_at', { ascending: false }).order('call_id', { ascending: false })));
   }
   const byPhone = new Map(), names = new Map();
   for (const d of dials) {
@@ -108,22 +117,34 @@ async function loadDialers(rows) {
     const hit = list.find(d => Math.abs(d.t - t) < 60000) || list.find(d => d.t <= t);
     if (hit) dialer.set(r.call_id, hit.e);
   }
-  cb.dialer = dialer;
-  cb.nameEmail = new Map([...names].filter(([, e]) => e));
+  const known = new Map([...names].filter(([, e]) => e));
+  cb.dialer = keep ? new Map([...cb.dialer, ...dialer]) : dialer;
+  cb.nameEmail = keep ? new Map([...cb.nameEmail, ...known]) : known;
 }
 /** The login that dialled this caller last, or '' when there is no dial (or it can't be tied to a login). */
 const dialerOf = r => cb.dialer.get(r.call_id) || cb.nameEmail.get(r.last_dial_agent) || '';
 
-/** Realtime: a new call or a close shows up without a reload (skipped while someone is typing). */
+const typing = () => document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+const repaint = () => { if (state.pipeline === 'cold_calling' && !typing()) render(); };
+
+/** Realtime: the one row that changed is updated in place. After a dropped connection the list is read again. */
 function watch() {
   if (cb.channel) return;
   cb.channel = supabase.channel('inbound-calls-' + Math.random().toString(36).slice(2, 8))
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'inbound_calls' }, () => {
-      cb.rows = null;
-      const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-      if (state.pipeline === 'cold_calling' && !typing) loadCallbacks();
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'inbound_calls' }, async (p) => {
+      if (cb.loading) { cb.pending.push(p); return; }
+      if (!cb.rows) return;
+      cb.rows = applyCallEvent(cb.rows, p, sinceIso());
+      const row = p.new;
+      if (row && row.last_dial_at && !cb.dialer.has(row.call_id)) {
+        await loadDialers([row], true).catch(() => null);
+      }
+      repaint();
     })
-    .subscribe();
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') { if (cb.dropped) { cb.dropped = false; loadCallbacks(); } }
+      else cb.dropped = true;
+    });
 }
 
 /** One entry per caller: every call from that number, newest first. */
@@ -216,6 +237,13 @@ function callerCard(calls, repNames) {
   const onBoard = r.deal_id && !r.deal_archived && (state.deals || []).some(d => String(d.id) === String(r.deal_id));
   const phone = esc(r.phone10 || '');
   const done = r.status !== 'open';
+  const claim = liveClaim(calls);
+  const mine = !!claim && claim.email === str(currentUser && currentUser.email).toLowerCase();
+  const blocked = !!claim && !mine && isSdr(); // a manager may still act; the database enforces the same rule
+  const off = blocked ? ' disabled' : '';
+  const dim = blocked ? ';opacity:.45;cursor:default' : '';
+  const callId = esc(String((open[0] || r).call_id));
+  const claimLine = !claim ? '' : `<div style="font-size:12px;margin-top:6px;color:${mine ? '#15803d' : '#b45309'};font-weight:700">${mine ? "You're on this one" : esc(claim.name) + ' is on this one'}<span style="font-weight:400;color:#94a3b8"> · until ${esc(new Date(claim.until).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }))}</span>${mine || !isSdr() ? ' ' + btn('cbRelease', 'Release', `data-id="${callId}"`) : ''}</div>`;
   const doneTxt = r.status === 'called_back' ? `Called back${r.handled_by ? ' by ' + esc(r.handled_by) : ''}${r.handled_at ? ', ' + esc(when(r.handled_at)) : ''}`
     : r.status === 'dismissed' ? `Dismissed${r.handled_by ? ' by ' + esc(r.handled_by) : ''}` : 'Answered live';
   return `<div style="background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:8px${done ? ';opacity:.75' : ''}">
@@ -229,12 +257,13 @@ function callerCard(calls, repNames) {
     <div style="font-size:12px;color:#475569;margin-top:6px">${matchLine(r, repNames)}</div>
     ${transcriptLine(calls)}
     ${done ? `<div style="font-size:11px;margin-top:6px;color:#15803d"><b>${doneTxt}</b>${r.handled_note ? ' · ' + esc(r.handled_note) : ''}</div>` : `
+    ${claimLine}
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
-      ${btn('cbCall', 'Call back', `data-phone="${phone}" data-line="${esc(r.justcall_number || '')}" data-title="${esc(name)}" data-deal="${esc(onBoard ? r.deal_id : '')}"`, 'background:#f97316;border-color:#f97316;color:#fff')}
+      ${btn('cbCall', 'Call back', `data-id="${callId}" data-phone="${phone}" data-line="${esc(r.justcall_number || '')}" data-title="${esc(name)}" data-deal="${esc(onBoard ? r.deal_id : '')}"${off}`, 'background:#f97316;border-color:#f97316;color:#fff' + dim)}
       ${onBoard ? btn('ccOpenDeal', 'Open card', `data-id="${esc(r.deal_id)}"`) : ''}
       ${vm ? `<a href="${esc(vm.recording_url)}" target="_blank" rel="noopener" style="font-size:11px;padding:4px 10px;border:1px solid var(--border);border-radius:6px;font-weight:600;color:#0f172a;text-decoration:none">▶ Voicemail</a>` : ''}
-      ${btn('cbClose', 'Called back', `data-phone="${phone}" data-status="called_back"`, 'border-color:#16a34a;color:#15803d')}
-      ${btn('cbClose', 'Dismiss', `data-phone="${phone}" data-status="dismissed"`, 'color:#64748b')}
+      ${btn('cbClose', 'Called back', `data-id="${callId}" data-status="called_back"${off}`, 'border-color:#16a34a;color:#15803d' + dim)}
+      ${btn('cbClose', 'Dismiss', `data-id="${callId}" data-status="dismissed"${off}`, 'color:#64748b' + dim)}
       ${sOnBoard ? btn('cbAttachSuggested', `It's them: attach ${esc(s.company || 'that card')}`, `data-phone="${phone}" data-deal="${esc(s.deal_id)}"`, 'border-color:#92400e;color:#92400e') : ''}
       ${btn('cbAttach', r.match_source === 'deal' || r.match_source === 'manual' ? 'Change card' : 'Attach to card', `data-phone="${phone}"`)}
     </div>
@@ -293,9 +322,6 @@ export function renderCallbacks(section, canSee, reps = []) {
     + (done.length ? section(`Dealt with, last ${DONE_SHOW_DAYS} days (${done.length})`, toggle('cbToggleDone', cb.showDone, done.length, 'them') + (cb.showDone ? '<div style="margin-top:8px">' + list(done) + '</div>' : '')) : '');
 }
 
-const me = () => (currentUser && (currentUser.name || currentUser.email)) || '';
-const openIdsFor = phone => (cb.rows || []).filter(r => r.phone10 === phone && r.status === 'open').map(r => r.call_id);
-
 /** The client a card belongs to, the same way callback-sync reads it. */
 const dealClient = d => str(d.coldCallClient) || (str(d.pipeline) === 'Client' ? str(d.stage) : '') || null;
 /** The card's side, by callback-sync's rule (lib.ts candidateSide): keep the two in step. */
@@ -305,30 +331,56 @@ const dealSide = d => (dealClient(d) ? 'client' : ['Acquisition', 'Nurture', 'Re
 async function attachTo(el, phone, d) {
   const ids = (cb.rows || []).filter(r => r.phone10 === phone).map(r => r.call_id);
   el.disabled = true;
-  const { error } = await supabase.from('inbound_calls').update({
+  const { data, error } = await supabase.from('inbound_calls').update({
     match_source: 'manual', side: dealSide(d), suggestion: null, deal_id: String(d.id), deal_archived: false,
     deal_stage: str(d.stage) || null, deal_pipeline: str(d.pipeline) || null, client_name: dealClient(d),
     company: str(d.company) || null, contact_name: str(d.contact) || null, interaction_written: false,
     matched_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-  }).in('call_id', ids);
-  if (error) { alert('Could not attach: ' + error.message); el.disabled = false; return; }
+  }).in('call_id', ids).select('call_id');
+  // No rows back = nothing was written (no permission, or the calls are gone): that is a failure, not a save.
+  const failed = error || (!data || data.length < ids.length ? new Error('the change was not saved') : null);
+  if (failed) { reportError('write_failed', failed, { op: 'attach_callback' }); alert('Could not attach: ' + failed.message); el.disabled = false; return; }
   cb.attaching = null; cb.rows = null; loadCallbacks();
 }
 
+/** Why the database said no, in words. */
+const refusal = (res) => {
+  if (res.result === 'held') return `${res.claimed_by_name || 'Another rep'} is on this one.`;
+  if (res.result === 'state_changed' || res.result === 'not_open' || res.result === 'already_closed') return `This callback was already dealt with${res.handled_by ? ' by ' + res.handled_by : ''}.`;
+  if (res.result === 'forbidden') return 'Your sign-in has expired or has no access. Reload the page.';
+  return 'This callback is no longer there.';
+};
+
 registerActions({
-  cbCall(el) {
+  /** Take the caller first, so two reps do not ring the same person, then dial. */
+  async cbCall(el) {
+    el.disabled = true;
+    const { data, error } = await supabase.rpc('claim_callback', { p_id: Number(el.dataset.id), p_expected_state: 'open' });
+    el.disabled = false;
+    // A request that failed outright must not stop the rep ringing back: dial, and record that nobody was told.
+    if (error) reportError('write_failed', error, { op: 'claim_callback' });
+    else if (data && !data.ok) { alert(refusal(data)); loadCallbacks(); return; }
     callNumberInJustCall(el.dataset.phone, el.dataset.title, el.dataset.line || null, el.dataset.deal || null);
+    repaint(); // the claim itself arrives over realtime
+  },
+  async cbRelease(el) {
+    el.disabled = true;
+    const { data, error } = await supabase.rpc('release_callback', { p_id: Number(el.dataset.id) });
+    if (error || (data && data.result !== 'released' && data.result !== 'not_claimed')) {
+      if (error) reportError('write_failed', error, { op: 'release_callback' });
+      alert('Could not release: ' + (error ? error.message : refusal(data)));
+    }
+    loadCallbacks();
   },
   async cbClose(el) {
-    const ids = openIdsFor(el.dataset.phone);
-    if (!ids.length) return;
     el.disabled = true;
-    const { error } = await supabase.from('inbound_calls').update({
-      status: el.dataset.status, handled_by: me(), handled_at: new Date().toISOString(),
-      handled_note: el.dataset.status === 'called_back' ? 'Marked by hand' : null, updated_at: new Date().toISOString(),
-    }).in('call_id', ids);
-    if (error) { alert('Could not save: ' + error.message); el.disabled = false; return; }
-    cb.rows = null; loadCallbacks();
+    const { data, error } = await supabase.rpc('close_callback', { p_id: Number(el.dataset.id), p_status: el.dataset.status });
+    if (error || !data || !data.ok) {
+      if (error) reportError('write_failed', error, { op: 'close_callback' });
+      alert('Could not save: ' + (error ? error.message : data ? refusal(data) : 'the server did not confirm it'));
+      el.disabled = false;
+    }
+    loadCallbacks();
   },
   cbAttach(el) { cb.attaching = el.dataset.phone; render(); },
   cbAttachCancel() { cb.attaching = null; render(); },

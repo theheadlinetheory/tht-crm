@@ -4,7 +4,8 @@
 // All mutations go through store.* methods to prevent direct
 // state tampering and ensure consistent re-renders.
 
-import { render, refreshModal } from './render.js?v=20261231090100';
+import { ExpiringSet } from './write-safety.js?v=20261231090200';
+import { render, refreshModal } from './render.js?v=20261231090200';
 
 // ─── Raw State (private — modules should use store.*) ───
 /** Cold Calling sub-tabs a #cold_calling/<id> link can open ('queue' is the bare #cold_calling). */
@@ -132,9 +133,13 @@ export const dealsVersion = { value: 0 };
 export const inFlightActivityIds = new Set();
 
 // ─── Deletion/completion caches ───
-export const deletedDealIds = new Set(JSON.parse(localStorage.getItem('tht_deletedDeals')||'[]'));
-export const deletedActivityIds = new Set(JSON.parse(localStorage.getItem('tht_deletedActs')||'[]'));
-export const completedActivityIds = new Set(JSON.parse(localStorage.getItem('tht_completedActs')||'[]'));
+// These only stop a read that started before a save from bringing the old state back, so they are kept in memory and
+// lapse. They used to be kept in localStorage for good, which hid a failed delete or completion in that browser.
+const IN_FLIGHT_MS = 2 * 60000;
+export const deletedDealIds = new ExpiringSet(IN_FLIGHT_MS);
+export const deletedActivityIds = new ExpiringSet(IN_FLIGHT_MS);
+export const completedActivityIds = new ExpiringSet(IN_FLIGHT_MS);
+try { for (const k of ['tht_deletedDeals', 'tht_deletedActs', 'tht_completedActs']) localStorage.removeItem(k); } catch (_) { /* no storage */ }
 export const deletedClientIds = new Set();
 
 // ─── Scroll preservation ───

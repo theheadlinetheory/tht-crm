@@ -18,23 +18,24 @@
 // red count on the Hiring tab (hiring-unread.js). The detail modal, timeline
 // and follow-ups live in hiring-modal.js / hiring-activity.js.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261231090100';
-import { render } from './render.js?v=20261231090100';
-import { supabase } from './supabase-client.js?v=20261231090100';
-import { showToast } from './api.js?v=20261231090100';
-import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261231090100';
-import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261231090100';
-import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261231090100';
-import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261231090100';
-import { onHiringChange } from './hiring-unread.js?v=20261231090100';
-import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261231090100';
-import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261231090100';
-import { genderMarkHtml } from './hiring-gender.js?v=20261231090100';
-import { videoButtonHtml } from './hiring-video.js?v=20261231090100';
-import { renderHiringList } from './hiring-list.js?v=20261231090100';
-import { renderHiringStats } from './hiring-stats.js?v=20261231090100';
-import { needsReason, openReasonBox, renderReasonBox } from './hiring-reasons.js?v=20261231090100';
-import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, noShowTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261231090100';
+import { state } from './app.js?v=20261231090200';
+import { render } from './render.js?v=20261231090200';
+import { supabase } from './supabase-client.js?v=20261231090200';
+import { showToast } from './api.js?v=20261231090200';
+import { candidateChannel, channelPill, channelSelectHtml } from './hiring-channel.js?v=20261231090200';
+import { esc, escAttr, safeUrl, str, svgIcon, jsArg } from './utils.js?v=20261231090200';
+import { renderHiringModal, openHiringCard, withScheme } from './hiring-modal.js?v=20261231090200';
+import { addHiringActivity, loadActivities } from './hiring-activity.js?v=20261231090200';
+import { onHiringChange } from './hiring-unread.js?v=20261231090200';
+import { needsEmailPrompt, openEmailBox, renderEmailBox } from './hiring-email-box.js?v=20261231090200';
+import { tickBoxHtml, bulkBarHtml, pruneTicks } from './hiring-bulk.js?v=20261231090200';
+import { genderMarkHtml } from './hiring-gender.js?v=20261231090200';
+import { videoButtonHtml } from './hiring-video.js?v=20261231090200';
+import { renderHiringList } from './hiring-list.js?v=20261231090200';
+import { renderHiringStats } from './hiring-stats.js?v=20261231090200';
+import { needsReason, openReasonBox, renderReasonBox } from './hiring-reasons.js?v=20261231090200';
+import { needsScorecard, openScorecard, renderScorecardBox, interviewTagHtml, noShowTagHtml, scoreTagHtml, recordingTagHtml, byScore, INTERVIEWED_STAGE } from './hiring-scorecard.js?v=20261231090200';
+import { checked } from './write-safety.js?v=20261231090200';
 
 // Applicants want a job with us; partners are companies that hire (recruiting
 // partners who could send us candidates). Each gets its own board.
@@ -99,7 +100,7 @@ async function loadCandidates() {
     let all = [];
     for (let off = 0; ; off += PAGE) {
       const { data, error } = await supabase.from('hiring_candidates').select('*')
-        .order('applied_at', { ascending: false, nullsFirst: false }).range(off, off + PAGE - 1);
+        .order('applied_at', { ascending: false, nullsFirst: false }).order('id').range(off, off + PAGE - 1);
       if (error) throw error;
       all = all.concat(data);
       if (data.length < PAGE) break;
@@ -369,7 +370,7 @@ export async function saveFields(c, fields) {
   const before = { ...c };
   Object.assign(c, fields);
   render();
-  const { error } = await supabase.from('hiring_candidates').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', c.id);
+  const { error } = await checked(supabase.from('hiring_candidates').update({ ...fields, updated_at: new Date().toISOString() }).eq('id', c.id));
   if (error) { Object.assign(c, before); render(); showToast('Save failed: ' + error.message); return false; }
   return true;
 }

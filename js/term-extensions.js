@@ -4,12 +4,13 @@
 // the term end itself is derived in client-terms.js, never stored.
 // Admin-only, like the Renewals tab that hosts it.
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261231090100';
-import { render } from './render.js?v=20261231090100';
-import { showToast } from './api.js?v=20261231090100';
-import { esc, str, jsArg } from './utils.js?v=20261231090100';
-import { currentUser, isAdmin } from './auth.js?v=20261231090100';
-import { TERM_UNITS } from './client-terms.js?v=20261231090100';
+import { supabase } from './supabase-client.js?v=20261231090200';
+import { render } from './render.js?v=20261231090200';
+import { showToast } from './api.js?v=20261231090200';
+import { esc, str, jsArg } from './utils.js?v=20261231090200';
+import { currentUser, isAdmin } from './auth.js?v=20261231090200';
+import { TERM_UNITS } from './client-terms.js?v=20261231090200';
+import { checked } from './write-safety.js?v=20261231090200';
 
 const PAGE = 1000; // PostgREST caps a response at 1000 rows
 let _byClient = null; // { [clientId]: row[] } once loaded
@@ -27,7 +28,7 @@ export async function loadTermExtensions() {
     const rows = [];
     for (let off = 0; ; off += PAGE) {
       const { data, error } = await supabase.from('client_term_extensions')
-        .select('*').order('created_at').range(off, off + PAGE - 1);
+        .select('*').order('created_at').order('id').range(off, off + PAGE - 1);
       if (error) throw new Error(error.message);
       rows.push(...data);
       if (data.length < PAGE) break;
@@ -115,7 +116,7 @@ export async function saveTermExtension(clientId) {
 
 export async function removeTermExtension(id, clientId) {
   if (!confirm('Remove this extension? The term end date moves back.')) return;
-  const { error } = await supabase.from('client_term_extensions').delete().eq('id', id);
+  const { error } = await checked(supabase.from('client_term_extensions').delete().eq('id', id));
   if (error) { showToast('Could not remove: ' + error.message, 'error'); return; }
   if (_byClient?.[clientId]) _byClient[clientId] = _byClient[clientId].filter((r) => r.id !== id);
   const hist = document.getElementById('extend-history');
