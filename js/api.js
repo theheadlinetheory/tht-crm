@@ -197,6 +197,7 @@ export async function syncFromSheet(){
     const { runServiceAreaChecks } = await import('./maps.js?v=20261227205331');
     runServiceAreaChecks().then(() => render()).catch(e => console.warn('Service area checks failed:', e));
     // Pre-load archive
+    const { isAdmin, isEmployee } = await import('./auth.js?v=20261227205331');
     if((isAdmin()||isEmployee()) && !state.archiveLoaded){
       const { loadArchive } = await import('./archive.js?v=20261227205331');
       loadArchive(true);
