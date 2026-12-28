@@ -1,6 +1,6 @@
 // ═══════════════════════════════════════════════════════════
 // SDR PAY — what a setter is owed for a month, the same way payroll pays it.
-// Pure and import-free; tested by scripts/test-sdr-pay.mjs. Shown by my-pay.js.
+// Pure and import-free; tested by scripts/test-sdr-pay.mjs. Used by my-pay.js and lead-tracker.js.
 // Mirrors tht-payroll ledger-sync: a lead pays in the month of its appointment
 // (date_added if there is none), a called-back lead pays nothing, and the base is
 // one line a month. Change both together.
@@ -15,6 +15,24 @@ export function mdyToIso(v) {
 }
 
 export const payDay = (row) => mdyToIso(String(row.appt_date || '').includes('/') ? row.appt_date : row.date_added);
+
+/** Mon–Fri days from `from` to `to`, both 'YYYY-MM-DD' and included. */
+function businessDays(from, to) {
+  let n = 0;
+  for (const d = new Date(`${from}T00:00:00Z`), end = new Date(`${to}T00:00:00Z`); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+    if (d.getUTCDay() % 6 !== 0) n++;
+  }
+  return n;
+}
+
+/** One month of base, prorated by business days when the setter started or left partway. Mirrors payroll ledger-sync base.ts. */
+export function proratedBase(monthly, ym, start, end) {
+  const [y, m] = ym.split('-').map(Number);
+  const first = `${ym}-01`, last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const total = businessDays(first, last);
+  const worked = businessDays(start && start > first ? start : first, end && end < last ? end : last);
+  return { amount: Math.round(monthly * worked / total * 100) / 100, worked, total };
+}
 
 const calledBack = (row) => String(row.callback_status || '').trim().toLowerCase() === 'called back';
 

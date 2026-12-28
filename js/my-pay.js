@@ -3,15 +3,15 @@
 // this month and last month, worked out like payroll does (sdr-pay.js).
 // Reads only the setter's own lead_tracker rows and only fields with no client price.
 // ═══════════════════════════════════════════════════════════
-import { esc, getToday } from './utils.js?v=20261228130613';
-import { currentUser } from './auth.js?v=20261228130613';
-import { supabase } from './supabase-client.js?v=20261228130613';
-import { selectAllPages } from './paging.js?v=20261228130613';
-import { render } from './render.js?v=20261228130613';
-import { setterInfo } from './lead-setter.js?v=20261228130613';
-import { setterRates } from './lead-payout.js?v=20261228130613';
-import { setterForEmail } from './sdr-money.js?v=20261228130613';
-import { monthPay, prevMonth } from './sdr-pay.js?v=20261228130613';
+import { esc, getToday } from './utils.js?v=20261228131619';
+import { currentUser } from './auth.js?v=20261228131619';
+import { supabase } from './supabase-client.js?v=20261228131619';
+import { selectAllPages } from './paging.js?v=20261228131619';
+import { render } from './render.js?v=20261228131619';
+import { setterInfo } from './lead-setter.js?v=20261228131619';
+import { setterRates } from './lead-payout.js?v=20261228131619';
+import { setterForEmail } from './sdr-money.js?v=20261228131619';
+import { monthPay, prevMonth, proratedBase } from './sdr-pay.js?v=20261228131619';
 
 const th = 'padding:6px 8px;text-align:left;font-weight:600;color:#64748b;font-size:11px;white-space:nowrap';
 const td = 'padding:7px 8px;border-top:1px solid #e2e8f0;font-size:12px';
@@ -82,10 +82,11 @@ export function renderMyPay() {
   const ym = today.slice(0, 7);
   const opts = { rates: setterRates(info), monthlyBase: info.biweeklyBase * 2, today, tier: info.tier };
   const rate = opts.rates.coldCall;
-  const last = monthPay(mp.rows, { ...opts, ym: prevMonth(ym) }); // hidden before the setter's first month
+  const payFor = (m) => monthPay(mp.rows, { ...opts, ym: m, monthlyBase: proratedBase(opts.monthlyBase, m, info.startDate, info.endDate).amount });
+  const last = payFor(prevMonth(ym)); // hidden before the setter's first month
   return `<div style="font-size:12px;color:#64748b;margin-bottom:12px">${money(rate)} per meeting${opts.monthlyBase ? ` + ${money(opts.monthlyBase)} a month base` : ''}.${info.tier ? ` Reach ${info.tier.at} meetings in a month and every meeting that month pays ${money(info.tier.pay)}.` : ''}
       A meeting counts in the month of its appointment and pays nothing if the lead calls back.
       Each month is paid early the next month, once client callbacks have settled.</div>`
-    + monthCard(monthPay(mp.rows, { ...opts, ym }), ym, true)
+    + monthCard(payFor(ym), ym, true)
     + (last.leads.length ? monthCard(last, prevMonth(ym), false) : '');
 }

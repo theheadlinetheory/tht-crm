@@ -1,16 +1,17 @@
 // ═══════════════════════════════════════════════════════════
 // LEAD TRACKER — Editable grid view for lead billing & status
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20261228130613';
-import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20261228130613';
-import { isAdmin, isEmployee } from './auth.js?v=20261228130613';
-import { esc, jsArg, svgIcon, str } from './utils.js?v=20261228130613';
-import { render } from './render.js?v=20261228130613';
-import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20261228130613';
-import { dealChannel } from './acquisition-channel.js?v=20261228130613';
-import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20261228130613';
-import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20261228130613';
-import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20261228130613';
+import { state, store, pendingWrites } from './app.js?v=20261228131619';
+import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20261228131619';
+import { isAdmin, isEmployee } from './auth.js?v=20261228131619';
+import { esc, jsArg, svgIcon, str } from './utils.js?v=20261228131619';
+import { render } from './render.js?v=20261228131619';
+import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20261228131619';
+import { dealChannel } from './acquisition-channel.js?v=20261228131619';
+import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20261228131619';
+import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20261228131619';
+import { proratedBase } from './sdr-pay.js?v=20261228131619';
+import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20261228131619';
 
 // ─── Column Definitions ───
 // The billing "Month" ('July/26') is deliberately not a column — the sheet shows
@@ -713,8 +714,10 @@ function getPayoutData(month, year) {
     else byClient[client].good++;
   }
 
-  const base = (payoutSetter().biweeklyBase || 0) * 2;
-  return { total, calledBack: calledBack.length, good, coldCall, email: good - coldCall, commission, base, grandTotal: commission + base, byClient };
+  const { biweeklyBase, startDate, endDate } = payoutSetter();
+  const { amount: base, worked, total: monthDays } = proratedBase((biweeklyBase || 0) * 2, `${year}-${String(month).padStart(2, '0')}`, startDate, endDate);
+  const baseDays = worked < monthDays ? `, ${worked} of ${monthDays} business days` : '';
+  return { total, calledBack: calledBack.length, good, coldCall, email: good - coldCall, commission, base, baseDays, grandTotal: Math.round((commission + base) * 100) / 100, byClient };
 }
 
 function renderPayoutModal() {
@@ -777,7 +780,7 @@ function renderPayoutModal() {
           <span>Cold call leads × $${rates.coldCall}</span><span>${data.coldCall} × $${rates.coldCall} = <b>$${data.coldCall * rates.coldCall}</b></span>
         </div>
         <div style="display:flex;justify-content:space-between;margin-bottom:8px;font-size:13px">
-          <span>Base pay ${setter.biweeklyBase ? `($${setter.biweeklyBase} × 2)` : setter.biweeklyBase === 0 ? '(none)' : '(none on file)'}</span><span><b>$${data.base}</b></span>
+          <span>Base pay ${setter.biweeklyBase ? `($${setter.biweeklyBase} × 2${data.baseDays})` : setter.biweeklyBase === 0 ? '(none)' : '(none on file)'}</span><span><b>$${data.base}</b></span>
         </div>
         <div style="display:flex;justify-content:space-between;padding-top:10px;border-top:2px solid var(--border);font-size:15px;font-weight:700">
           <span>Total Payout</span><span style="color:#7c3aed">$${data.grandTotal.toLocaleString()}</span>

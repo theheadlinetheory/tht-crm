@@ -7,8 +7,9 @@
 //   every other lead → Ioannis.
 // The Setter cell is a dropdown so a wrong guess can be corrected by hand.
 // A new setter = add them here AND to setter_for_email() in that migration.
-import { esc, str, jsArg } from './utils.js?v=20261228130613';
+import { esc, str, jsArg } from './utils.js?v=20261228131619';
 
+// startDate / endDate ('YYYY-MM-DD', optional) prorate the base for a partial month, same as payroll employees.start_date / end_date.
 // paypal / biweeklyBase drive the Payout Report. null = not on file yet: the
 // report still counts the leads but shows no base pay and no Send button.
 // emailPay / coldCallPay = per-lead rates (missing = Ioannis's, lead-payout.js);
@@ -18,7 +19,7 @@ export const SETTERS = [
   { name: 'Marcell', paypal: null,                         biweeklyBase: 125, emailPay: 25, coldCallPay: 25, color: '#c2410c', bg: '#ffedd5' },
   { name: 'Aidan',   paypal: null,                         biweeklyBase: null, color: '#7c3aed', bg: '#ede9fe' },
   { name: 'Lars',    paypal: null,                         biweeklyBase: null, color: '#0f766e', bg: '#ccfbf1' },
-  { name: 'Krisha',  paypal: null,                         biweeklyBase: 125, emailPay: 25, coldCallPay: 25, color: '#be185d', bg: '#fce7f3' },
+  { name: 'Krisha',  paypal: null,                         biweeklyBase: 125, startDate: '2026-11-30', emailPay: 25, coldCallPay: 25, color: '#be185d', bg: '#fce7f3' },
   // Ali (Lars 2026-12-17): no base, $35 a meeting; a month with 50 or more paid meetings pays $50 for every one of them.
   { name: 'Ali',     paypal: null,                         biweeklyBase: 0,   emailPay: 35, coldCallPay: 35, tier: { at: 50, pay: 50 }, color: '#4d7c0f', bg: '#ecfccb' },
 ];
