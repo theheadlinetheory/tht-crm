@@ -71,6 +71,7 @@ import { renderCallingNow, renderCallingFor } from './calling-now.js?v=202612280
 import { renderDialTimes } from './cc-dial-times.js?v=20261228050557';
 import { etDay } from './sdr-metrics.js?v=20261228050557';
 import { renderCallReviews } from './call-reviews.js?v=20261228050557';
+import { removeBookingText } from './remove-booking-text.js?v=20261228050557';
 
 export const CALLBACK_STAGE = 'Cold Call Callback';
 
@@ -1665,7 +1666,7 @@ async function bringBack(id) {
 function removeBookingButton(deal) {
   if (!(isAdmin() || isEmployee()) || isSdr() || deal.pipeline !== 'Client') return '';
   return `<div style="margin-top:10px;padding-top:10px;border-top:1px solid #bae6fd">
-    <button onclick="event.stopPropagation();ccRemoveBooking(${jsArg(deal.id)})" title="Archive this lead and stop its meeting counting toward the client's weekly cap and the tracker"
+    <button onclick="event.stopPropagation();ccRemoveBooking(${jsArg(deal.id)})" title="${esc(removeBookingText(deal).title)}"
       style="padding:7px 14px;background:#fff;color:#b91c1c;border:1px solid #fca5a5;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;font-family:var(--font)">
       Remove lead + its appointment</button></div>`;
 }
@@ -1676,7 +1677,8 @@ window.ccRemoveBooking = (dealId) => removeBooking(dealId);
 async function removeBooking(dealId) {
   const deal = state.deals.find(d => d.id === dealId);
   if (!deal) return;
-  const reason = (prompt(`Remove ${deal.company || deal.contact || 'this lead'} and its appointment?\n\nIt leaves the board and the lead tracker, and its meeting stops counting toward ${deal.stage}'s weekly cap.\n\nWhy? (e.g. cancelled, wrong contact, not a real appointment)`) || '').trim();
+  const text = removeBookingText(deal);
+  const reason = (prompt(text.confirm) || '').trim();
   if (!reason) return;
   const who = (currentUser && currentUser.email) || 'CRM';
   // 1. Un-count the meeting first: if this fails nothing is archived, so the card is still there to retry.
@@ -1692,7 +1694,7 @@ async function removeBooking(dealId) {
   catch (e) { console.warn('[removeBooking] note not saved', e && e.message); }
   // deleteDeal rejects when the card was not archived (it puts the card back and says why).
   try { await deleteDeal(dealId, 'Removed — ' + reason); }
-  catch (e) { alert('The meeting no longer counts, but the lead could NOT be archived and is still on the board. Press "Remove lead + its appointment" again.'); }
+  catch (e) { alert(text.failed); }
   cc.tracker = null; // rebuild "All booked meetings" on the next view
   render();
 }
