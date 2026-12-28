@@ -1,15 +1,15 @@
 // ═══════════════════════════════════════════════════════════
 // ARCHIVE — Admin archive (Deals sheet archive), load/render
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20261228050557';
-import { render } from './render.js?v=20261228050557';
-import { sbGetArchive, sbGetArchiveSnapshots, sbRestoreFromArchive, normalizeRow, supabase } from './api.js?v=20261228050557';
-import { snapshotToCard, restoreClears, deliveredOn } from './archive-core.js?v=20261228050557';
-import { esc, str, fmtDate } from './utils.js?v=20261228050557';
-import { registerActions } from './delegate.js?v=20261228050557';
-import { openDeal } from './deal-modal.js?v=20261228050557';
-import { filterSelect } from './html-helpers.js?v=20261228050557';
-import { loadJourneys, journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20261228050557';
+import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20261228180000';
+import { render } from './render.js?v=20261228180000';
+import { sbGetArchive, sbGetArchiveSnapshots, sbRestoreFromArchive, normalizeRow, supabase } from './api.js?v=20261228180000';
+import { snapshotToCard, restoreClears, deliveredOn } from './archive-core.js?v=20261228180000';
+import { esc, str, fmtDate } from './utils.js?v=20261228180000';
+import { registerActions } from './delegate.js?v=20261228180000';
+import { openDeal } from './deal-modal.js?v=20261228180000';
+import { filterSelect } from './html-helpers.js?v=20261228180000';
+import { loadJourneys, journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20261228180000';
 
 export async function loadArchive(silent){
   if(!silent){
@@ -207,7 +207,7 @@ export async function restoreFromArchive(id){
   deletedDealIds.delete(String(id));
   localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
   store.removeArchiveItem(id);
-  const { initialSync, showToast } = await import('./api.js?v=20261228050557');
+  const { initialSync, showToast } = await import('./api.js?v=20261228180000');
   showToast(out.already ? 'That deal was already back on the board.' : ('Restored. ' + (out.note || '')).trim(), 'success');
   await initialSync();
 }

@@ -1,13 +1,13 @@
 // ═══════════════════════════════════════════════════════════
 // EMAIL — Forward to client, lead tracker push, send to thread
 // ═══════════════════════════════════════════════════════════
-import { state, pendingWrites } from './app.js?v=20261228050557';
-import { render, refreshModal } from './render.js?v=20261228050557';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api.js?v=20261228050557';
-import { esc, str, svgIcon, stripHtml, applyTemplate, jsArg } from './utils.js?v=20261228050557';
-import { DEFAULT_DELIVERY_TEMPLATE } from './settings.js?v=20261228050557';
-import { findClientForDeal, lookupClientInfo, getClientThreadId } from './client-info.js?v=20261228050557';
-import { CRM_BASE_URL, GEOCODIO_KEY } from './config.js?v=20261228050557';
+import { state, pendingWrites } from './app.js?v=20261228180000';
+import { render, refreshModal } from './render.js?v=20261228180000';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api.js?v=20261228180000';
+import { esc, str, svgIcon, stripHtml, applyTemplate, jsArg } from './utils.js?v=20261228180000';
+import { DEFAULT_DELIVERY_TEMPLATE } from './settings.js?v=20261228180000';
+import { findClientForDeal, lookupClientInfo, getClientThreadId } from './client-info.js?v=20261228180000';
+import { CRM_BASE_URL, GEOCODIO_KEY } from './config.js?v=20261228180000';
 
 function formatEmailBody(html){
   if(!html) return '';
@@ -214,7 +214,7 @@ export async function autoPushToTracker(deal){
   }
 
   // Insert into lead_tracker table
-  const { sbCreateTrackerEntry, normalizeRow } = await import('./api.js?v=20261228050557');
+  const { sbCreateTrackerEntry, normalizeRow } = await import('./api.js?v=20261228180000');
   const entry = await sbCreateTrackerEntry({
     deal_id: deal.id,
     client_name: clientName,
@@ -397,7 +397,7 @@ export async function executePassOff(dealId, clientName){
     }
 
     if(btn) btn.textContent='Archiving...';
-    const { deleteDeal }=await import('./deals.js?v=20261228050557');
+    const { deleteDeal }=await import('./deals.js?v=20261228180000');
     await deleteDeal(dealId,'Passed Off',clientName);
 
     document.getElementById('passoff-preview-overlay')?.remove();
