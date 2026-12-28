@@ -71,7 +71,7 @@ await test('call sites: no bare remove-lead left in the files that archive', asy
   assert.match(routing, /await autoPushToTracker\(deal\);[\s\S]*await deleteDeal\(deal\.id, 'Meeting Booked'/);
   const email = readFileSync(new URL('../js/email.js', import.meta.url), 'utf8');
   assert.match(email, /await invokeEdgeFunction\('sync-lead-tracker'/, 'sync-row is awaited before archiving');
-  assert.match(email, /sheetResp\.warning/, 'push-to-client-sheet warning is shown');
+  assert.equal(/'push-to-client-sheet'/.test(email), false, 'the client sheet push is the server job now');
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

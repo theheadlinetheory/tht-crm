@@ -1,11 +1,11 @@
 // ═══════════════════════════════════════════════════════════
 // CLIENT-INFO — Client data, thread IDs, lookup functions
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20261231100300';
-import { CLIENT_PALETTE } from './config.js?v=20261231100300';
-import { str, uid } from './utils.js?v=20261231100300';
-import { sbCreateClient, sbUpdateClient, camelToSnake } from './api.js?v=20261231100300';
-import { answeredQuestions } from './client-acquisition.js?v=20261231100300';
+import { state, store, pendingWrites } from './app.js?v=20261231100400';
+import { CLIENT_PALETTE } from './config.js?v=20261231100400';
+import { str, uid } from './utils.js?v=20261231100400';
+import { sbCreateClient, sbUpdateClient, camelToSnake } from './api.js?v=20261231100400';
+import { answeredQuestions } from './client-acquisition.js?v=20261231100400';
 
 // ─── Derive campaign keyword from client name ───
 const SKIP_PREFIXES = /^(the|a|an)\s+/i;

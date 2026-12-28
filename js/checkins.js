@@ -14,16 +14,16 @@
 // Admin-only: it shows retainer amounts and reads three founder inboxes.
 // Data and caches live in checkins-data.js.
 
-import { state } from './app.js?v=20261231100300';
-import { esc, str, getToday, svgIcon } from './utils.js?v=20261231100300';
-import { buildRenewalRow, money } from './renewals.js?v=20261231100300';
-import { prettyDate } from './retainer-billing.js?v=20261231100300';
-import { extensionsFor, extensionsStatus, loadTermExtensions } from './term-extensions.js?v=20261231100300';
+import { state } from './app.js?v=20261231100400';
+import { esc, str, getToday, svgIcon } from './utils.js?v=20261231100400';
+import { buildRenewalRow, money } from './renewals.js?v=20261231100400';
+import { prettyDate } from './retainer-billing.js?v=20261231100400';
+import { extensionsFor, extensionsStatus, loadTermExtensions } from './term-extensions.js?v=20261231100400';
 import {
   CALL_DAYS, callsState, statsState, emailsState, campaignsState, loadCalls, loadStats, loadEmails, loadCampaigns,
   callClientName, defaultCall, knownContacts, lastHeardFrom, recentLeads,
-} from './checkins-data.js?v=20261231100300';
-import { loadConfirmations, confirmChip, confirmPanel, wireConfirmHandlers } from './checkin-confirm.js?v=20261231100300';
+} from './checkins-data.js?v=20261231100400';
+import { loadConfirmations, confirmChip, confirmPanel, wireConfirmHandlers } from './checkin-confirm.js?v=20261231100400';
 
 const paint = () => window.render && window.render();
 // esc() leaves quotes alone, so anything inside an attribute or an inline handler needs these.

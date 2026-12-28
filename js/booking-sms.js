@@ -8,15 +8,15 @@
 // Gated per-client on clients.sms_enabled. Sends via Blooio,
 // the same account already used to text leads.
 
-import { state, pendingWrites } from './app.js?v=20261231100300';
-import { showToast, sbUpdateDeal, camelToSnake } from './api.js?v=20261231100300';
-import { registerActions } from './delegate.js?v=20261231100300';
-import { modalHeader } from './html-helpers.js?v=20261231100300';
-import { esc, str, applyTemplate, svgIcon, fmtDate, jsArg } from './utils.js?v=20261231100300';
-import { isAdmin, isStaff } from './auth.js?v=20261231100300';
-import { sendBlooioText, formatDisplay } from './blooio.js?v=20261231100300';
-import { findClientForDeal } from './client-info.js?v=20261231100300';
-import { refreshModal } from './render.js?v=20261231100300';
+import { state, pendingWrites } from './app.js?v=20261231100400';
+import { showToast, sbUpdateDeal, camelToSnake } from './api.js?v=20261231100400';
+import { registerActions } from './delegate.js?v=20261231100400';
+import { modalHeader } from './html-helpers.js?v=20261231100400';
+import { esc, str, applyTemplate, svgIcon, fmtDate, jsArg } from './utils.js?v=20261231100400';
+import { isAdmin, isStaff } from './auth.js?v=20261231100400';
+import { sendBlooioText, formatDisplay } from './blooio.js?v=20261231100400';
+import { findClientForDeal } from './client-info.js?v=20261231100400';
+import { refreshModal } from './render.js?v=20261231100400';
 
 // Note: no line may end in a bare colon. applyTemplate() treats a trailing-colon
 // line as an empty label and deletes it, which silently ate the greeting.
@@ -176,8 +176,14 @@ export async function sendBookingSms(dealId) {
   const btn = document.getElementById('booking-sms-send');
   if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; btn.style.opacity = '0.6'; }
 
+  // The server sends this text once per deal however often it is asked (two tabs, a retry after a lost answer)
+  // and marks the card itself. "Text Again?" on a card already texted is a deliberate resend and says so; the
+  // server refuses it within 30 minutes of the last text.
+  const wasSent = !!str(deal.bookingSmsSentAt).trim();
+  let sent;
   try {
-    await sendBlooioText(clientPhone(client), message);
+    sent = await sendBlooioText(clientPhone(client), message,
+      { sendKey: 'booking-sms:' + deal.id, sendKind: 'booking-sms', dealId: deal.id, ...(wasSent ? { resend: true } : {}) });
   } catch (e) {
     // Stamp nothing on failure — an un-flipped button is the signal it did not go.
     showToast('Text failed: ' + e.message, 'error');
@@ -186,7 +192,14 @@ export async function sendBookingSms(dealId) {
   }
 
   closeBookingSmsPreview();
-  deal.bookingSmsSentAt = new Date().toISOString();
+  if (sent && sent.alreadySent) {
+    // Someone else (or an earlier click whose answer was lost) already texted the client: show that, send nothing.
+    deal.bookingSmsSentAt = sent.sentAt || deal.bookingSmsSentAt || new Date().toISOString();
+    showToast(str(client.name) + ' was already texted about this meeting — not sent again', 'warning');
+    if (state.selectedDeal && str(state.selectedDeal.id) === str(deal.id)) refreshModal(true);
+    return;
+  }
+  deal.bookingSmsSentAt = (sent && sent.sentAt) || new Date().toISOString();
   pendingWrites.value++;
   try {
     await sbUpdateDeal(deal.id, camelToSnake({ bookingSmsSentAt: deal.bookingSmsSentAt }));

@@ -8,13 +8,13 @@
 // Not a Fit always opens it, even when no email is owed, because the move needs
 // a reason (hiring-reasons.js). The reason is saved on the card only, never in the email.
 // ═══════════════════════════════════════════════════════════
-import { render } from './render.js?v=20261231100300';
-import { supabase } from './supabase-client.js?v=20261231100300';
-import { showToast } from './api.js?v=20261231100300';
-import { esc, escAttr, jsArg } from './utils.js?v=20261231100300';
-import { findCandidate, applyMove } from './hiring.js?v=20261231100300';
-import { addHiringActivity } from './hiring-activity.js?v=20261231100300';
-import { REASONS, needsReason, newReasonDraft, reasonMove, reasonPickerHtml } from './hiring-reasons.js?v=20261231100300';
+import { render } from './render.js?v=20261231100400';
+import { supabase } from './supabase-client.js?v=20261231100400';
+import { showToast } from './api.js?v=20261231100400';
+import { esc, escAttr, jsArg } from './utils.js?v=20261231100400';
+import { findCandidate, applyMove } from './hiring.js?v=20261231100400';
+import { addHiringActivity } from './hiring-activity.js?v=20261231100400';
+import { REASONS, needsReason, newReasonDraft, reasonMove, reasonPickerHtml } from './hiring-reasons.js?v=20261231100400';
 
 export const REJECT_STAGE = 'Not a Fit';
 const TOKEN = '{first_name}';
@@ -54,7 +54,11 @@ export async function openEmailBox(ids, stage, onConfirm = null) {
 }
 
 async function sendOne(c, cfg, subject, body) {
-  const { data, error } = await supabase.functions.invoke(cfg.fn, { body: { candidateId: c.id, subject, body } });
+  const send = (extra) => supabase.functions.invoke(cfg.fn, { body: { candidateId: c.id, subject, body, ...extra } });
+  let { data, error } = await send();
+  // An earlier attempt that did not finish cleanly: only a person says send again.
+  const answer = error?.context ? await error.context.clone().json().catch(() => null) : data;
+  if (answer?.code === 'send_unsure' && confirm(`${c.name || c.email}: ${answer.error}\n\nSend it again?`)) ({ data, error } = await send({ retryUnsure: true }));
   if (error || data?.error) { showToast(`${cfg.label} NOT sent to ${c.name || c.email}: ${error?.message || data.error}`); return false; }
   c[cfg.column] = data.sentAt;
   if (data.alreadySent) return false;

@@ -4,8 +4,8 @@
 // All mutations go through store.* methods to prevent direct
 // state tampering and ensure consistent re-renders.
 
-import { ExpiringSet } from './write-safety.js?v=20261231100300';
-import { render, refreshModal } from './render.js?v=20261231100300';
+import { ExpiringSet } from './write-safety.js?v=20261231100400';
+import { render, refreshModal } from './render.js?v=20261231100400';
 
 // ─── Raw State (private — modules should use store.*) ───
 /** Cold Calling sub-tabs a #cold_calling/<id> link can open ('queue' is the bare #cold_calling). */
@@ -110,6 +110,7 @@ export const state = {
   trackerBulkValue: '',
   passOffs: [],
   passOffsLoaded: false,
+  stoppedPassoffs: new Set(), // deal ids whose pass-off needs a person (board badge)
   passOffsFilters: { client: '', dateFrom: '', dateTo: '' },
   passOffsSort: { field: 'datePassed', dir: 'desc' },
   invoiceModal: null,

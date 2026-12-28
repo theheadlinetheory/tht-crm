@@ -1,13 +1,14 @@
 // ═══════════════════════════════════════════════════════════
 // BLOOIO — In-CRM texting via Blooio API (thread viewer + send)
 // ═══════════════════════════════════════════════════════════
-import { state, pendingWrites } from './app.js?v=20261231100300';
-import { showToast, sbCreateActivity, sbUpdateDeal, camelToSnake } from './api.js?v=20261231100300';
-import { uid, getToday, esc, applyTemplate } from './utils.js?v=20261231100300';
-import { refreshModal } from './render.js?v=20261231100300';
-import { SEQUENCE_TEMPLATES, CLIENT_LEAD_TEMPLATES } from './config.js?v=20261231100300';
-import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261231100300';
-import { findClientForDeal } from './client-info.js?v=20261231100300';
+import { isSdr } from './auth.js?v=20261231100400';
+import { state, pendingWrites } from './app.js?v=20261231100400';
+import { showToast, sbCreateActivity, sbUpdateDeal, camelToSnake } from './api.js?v=20261231100400';
+import { uid, getToday, esc, applyTemplate } from './utils.js?v=20261231100400';
+import { refreshModal } from './render.js?v=20261231100400';
+import { SEQUENCE_TEMPLATES, CLIENT_LEAD_TEMPLATES } from './config.js?v=20261231100400';
+import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261231100400';
+import { findClientForDeal } from './client-info.js?v=20261231100400';
 
 let cachedFromNumber = null;
 
@@ -20,7 +21,7 @@ async function blooio(action, payload = {}){
   const r = await invokeEdgeFunctionAsUser('blooio-proxy', { action, ...payload });
   const status = r.ok ? 200 : (r.upstream_status || 500);
   const raw = r.ok ? JSON.stringify(r.data ?? null) : String(r.upstream_body || '');
-  return { ok: !!r.ok, status, text: async () => raw, json: async () => (r.ok ? r.data : JSON.parse(raw)) };
+  return { ok: !!r.ok, status, text: async () => raw, json: async () => (r.ok ? r.data : JSON.parse(raw)), answer: r };
 }
 
 function formatE164(phone){
@@ -94,26 +95,39 @@ async function fetchThread(phone){
   }
 }
 
-export async function sendBlooioText(phone, message){
+// `claim` (optional): { sendKey, sendKind, dealId, resend, resendReason }. With a sendKey the server sends this text
+// once however many times it is asked (two tabs, a retry) and answers a repeat with alreadySent; see booking-sms.js.
+export async function sendBlooioText(phone, message, claim){
   const e164 = formatE164(phone);
   const fromNumber = await getFromNumber();
   if(!fromNumber) throw new Error('No Blooio number linked. Go to Blooio dashboard → Numbers tab and link a number to this API key.');
   const body = { text: message, from_number: fromNumber };
 
   console.log('[Blooio] Sending to', e164, 'from', fromNumber, 'body:', JSON.stringify(body));
-  const res = await blooio('send', { phone: e164, text: body.text, from_number: body.from_number });
+  const res = await blooio('send', { phone: e164, text: body.text, from_number: body.from_number, ...(claim || {}) });
 
   if(!res.ok){
     const errText = await res.text().catch(() => '');
     console.error('[Blooio] Send failed:', res.status, errText);
-    let errMsg = '';
+    let errMsg = '', code = '';
     try {
       const parsed = JSON.parse(errText);
+      code = parsed.code || '';
       errMsg = parsed.message || parsed.error || parsed.detail || '';
       if(parsed.error && parsed.message && parsed.error !== parsed.message) errMsg = parsed.error + ': ' + parsed.message;
     } catch(_){}
     if(res.status === 429 || /limit|quota|rate/i.test(errMsg)) errMsg = 'Daily new contact limit reached — try again tomorrow or upgrade Blooio plan';
+    // An earlier attempt that did not finish cleanly: only a person says send again.
+    if(code === 'send_unsure' && isSdr()) errMsg += ' Ask an admin in Slack to check it and send it again.';
+    else if(code === 'send_unsure' && claim && !claim.retryUnsure && confirm(errMsg + '\n\nSend it again?')){
+      return sendBlooioText(phone, message, { ...claim, retryUnsure: true });
+    }
     throw new Error(errMsg || 'Send failed (HTTP ' + res.status + '): ' + (errText||'').slice(0, 200));
+  }
+  // A claimed send also says whether the text went out now or had already gone (nothing sent this time).
+  if(claim && claim.sendKey){
+    const a = res.answer || {};
+    return { data: a.data ?? null, alreadySent: a.alreadySent === true, sentAt: a.sentAt || null, warning: a.warning || '' };
   }
   return await res.json();
 }
