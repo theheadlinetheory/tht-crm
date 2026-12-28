@@ -1,17 +1,17 @@
 // ═══════════════════════════════════════════════════════════
 // LEAD TRACKER — Editable grid view for lead billing & status
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20261231090500';
-import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20261231090500';
-import { isAdmin, isStaff } from './auth.js?v=20261231090500';
-import { esc, jsArg, svgIcon, str } from './utils.js?v=20261231090500';
-import { render } from './render.js?v=20261231090500';
-import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20261231090500';
-import { dealChannel } from './acquisition-channel.js?v=20261231090500';
-import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20261231090500';
-import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20261231090500';
-import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20261231090500';
-import { loadPayPlans, payPlansState, planFor, onPayPlansReset } from './pay-plans.js?v=20261231090500';
+import { state, store, pendingWrites } from './app.js?v=20261231090600';
+import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20261231090600';
+import { isAdmin, isStaff } from './auth.js?v=20261231090600';
+import { esc, jsArg, svgIcon, str } from './utils.js?v=20261231090600';
+import { render } from './render.js?v=20261231090600';
+import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20261231090600';
+import { dealChannel } from './acquisition-channel.js?v=20261231090600';
+import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20261231090600';
+import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20261231090600';
+import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20261231090600';
+import { loadPayPlans, payPlansState, planFor, onPayPlansReset } from './pay-plans.js?v=20261231090600';
 
 // ─── Column Definitions ───
 // The billing "Month" ('July/26') is deliberately not a column — the sheet shows
@@ -810,24 +810,9 @@ function renderPayoutModal() {
         </div>
       </div>
 
-      <div style="margin-top:16px;display:flex;gap:8px">
-        <div style="flex:1">
-          <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:3px">Amount to send</label>
-          <input id="payout-amount" type="number" step="0.01" value="${data.grandTotal ?? ''}" style="width:100%;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:var(--font)">
-        </div>
-        <div style="flex:1">
-          <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:3px">Note</label>
-          <input id="payout-note" type="text" value="${months[month-1]} ${year} leads" placeholder="Payment note" style="width:100%;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:var(--font)">
-        </div>
-      </div>
-      ${blocked
-        ? `<div style="margin-top:8px;font-size:12px;color:var(--text-muted);text-align:center">${blocked}</div>`
-        : `<button id="payout-send-btn" class="btn btn-primary" style="width:100%;margin-top:8px" onclick="payoutSendPayPal(${data.good}, ${month}, ${year})">Send via PayPal → ${esc(setter.paypal)}</button>`}
-
-      <div style="margin-top:20px;border-top:1px solid var(--border);padding-top:16px">
-        <h4 style="margin:0 0 10px;font-size:13px;color:var(--text-muted)">Payment History</h4>
-        <div id="payout-history" style="font-size:12px;color:var(--text-muted)">Loading...</div>
-      </div>
+      <button class="btn btn-primary" style="width:100%;margin-top:16px;opacity:0.5;cursor:not-allowed" disabled>Paying from the CRM is not set up</button>
+      <div style="margin-top:8px;font-size:12px;color:var(--text-muted);text-align:center">${blocked
+        || `Pay in PayPal, to ${esc(setter.paypal)}. The CRM does not send or record the payment.`}</div>
     </div>
   </div>`;
 
@@ -837,8 +822,8 @@ function renderPayoutModal() {
 // Draws the report, loading pay plans first (again, if the last try failed).
 function showPayout() {
   renderPayoutModal();
-  if (payPlansState() === 'ready') return loadPayoutHistory();
-  loadPayPlans().then(() => { renderPayoutModal(); loadPayoutHistory(); render(); });
+  if (payPlansState() === 'ready') return;
+  loadPayPlans().then(() => { renderPayoutModal(); render(); });
 }
 onPayPlansReset(() => document.getElementById('payout-overlay')?.remove());
 
@@ -857,81 +842,3 @@ window.openPayoutReport = () => {
 window.payoutSetMonth = (m) => { state._payoutMonth = m; showPayout(); };
 window.payoutSetSetter = (n) => { state._payoutSetter = n; showPayout(); };
 window.payoutSetYear = (y) => { state._payoutYear = y; showPayout(); };
-
-async function loadPayoutHistory() {
-  const el = document.getElementById('payout-history');
-  if (!el) return;
-  try {
-    const resp = await invokeEdgeFunction('paypal-payout', { action: 'list' });
-    // History is shared across setters; rows without a name predate Marcell and are Ioannis's.
-    const who = payoutSetter().name;
-    if (resp.ok && resp.payments) resp.payments = resp.payments.filter(p => (p.employee_name || 'Ioannis') === who);
-    if (!resp.ok || !resp.payments?.length) { el.innerHTML = '<div style="color:var(--text-muted)">No payments recorded yet.</div>'; return; }
-    el.innerHTML = `<table style="width:100%;border-collapse:collapse">
-      <thead><tr style="border-bottom:1px solid var(--border)">
-        <th style="text-align:left;padding:4px 6px">Date</th>
-        <th style="text-align:left;padding:4px 6px">Amount</th>
-        <th style="text-align:left;padding:4px 6px">Method</th>
-        <th style="text-align:left;padding:4px 6px">Status</th>
-        <th style="text-align:left;padding:4px 6px">Notes</th>
-      </tr></thead>
-      <tbody>${resp.payments.map(p => `<tr style="border-bottom:1px solid #f3f4f6">
-        <td style="padding:4px 6px">${p.payment_date}</td>
-        <td style="padding:4px 6px;font-weight:600">$${Number(p.total).toFixed(2)}</td>
-        <td style="padding:4px 6px">${esc(p.payment_method)}</td>
-        <td style="padding:4px 6px"><span style="padding:1px 6px;border-radius:4px;font-size:10px;font-weight:600;background:${p.status === 'Paid' ? '#dcfce7;color:#16a34a' : p.status === 'Sent' ? '#dbeafe;color:#2563eb' : '#fef3c7;color:#d97706'}">${esc(p.status)}</span></td>
-        <td style="padding:4px 6px;color:var(--text-muted)">${esc(p.notes || '')}</td>
-      </tr>`).join('')}</tbody>
-    </table>`;
-  } catch { el.innerHTML = '<div style="color:#dc2626">Failed to load history.</div>'; }
-}
-
-window.payoutSendPayPal = async (goodLeads, month, year) => {
-  const btn = document.getElementById('payout-send-btn');
-  const amount = parseFloat(document.getElementById('payout-amount')?.value || '0');
-  const note = document.getElementById('payout-note')?.value || '';
-  if (!amount || amount <= 0) { showToast('Enter a valid amount', 'error'); return; }
-
-  const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-  const setter = payoutSetter();
-  // Never send without a loaded plan, its rates and a payout address.
-  if (payPlansState() !== 'ready' || !planFor(setter.name) || !setter.paypal || getPayoutData(month, year).grandTotal == null) return;
-  if (!confirm(`Send $${amount.toFixed(2)} to ${setter.name} (${setter.paypal}) via PayPal?`)) return;
-
-  btn.disabled = true;
-  btn.textContent = 'Creating payment...';
-  try {
-    const createResp = await invokeEdgeFunction('paypal-payout', {
-      action: 'create',
-      employee_name: setter.name,
-      base_amount: (setter.biweeklyBase ?? 0) * 2,
-      booked_meetings: goodLeads,
-      rate_per_meeting: setterRates(setter, goodLeads).email,
-      subtotal: amount,
-      total: amount,
-      payment_date: new Date().toISOString().split('T')[0],
-      payment_method: 'AH paypal',
-      notes: note || `${months[month-1]} ${year} leads`,
-    });
-    if (!createResp.ok) throw new Error(createResp.error || 'Failed to create record');
-
-    btn.textContent = 'Sending via PayPal...';
-    const sendResp = await invokeEdgeFunction('paypal-payout', {
-      action: 'send',
-      paymentId: createResp.payment.id,
-      recipientEmail: setter.paypal,
-      amount: amount.toFixed(2),
-      note: note || `THT Payment - ${months[month-1]} ${year}`,
-    });
-    if (!sendResp.ok) throw new Error(sendResp.error || 'PayPal send failed');
-
-    showToast(`$${amount.toFixed(2)} sent to ${setter.paypal}`, 'success');
-    btn.textContent = 'Sent ✓';
-    btn.style.background = '#059669';
-    loadPayoutHistory();
-  } catch (err) {
-    showToast(`Payout failed: ${err.message}`, 'error');
-    btn.disabled = false;
-    btn.textContent = `Send via PayPal → ${setter.paypal}`;
-  }
-};

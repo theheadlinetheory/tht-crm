@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════
 // One failed save used to be a toast for 5 seconds, easy to miss on a call. Each thing that was not saved gets a
 // line here; the same failure again only raises its count.
-import { reportError } from './error-report.js?v=20261231090500';
+import { reportError } from './error-report.js?v=20261231090600';
 
 const items = new Map(); // what + why → { el, n }
 

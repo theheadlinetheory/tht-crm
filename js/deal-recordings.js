@@ -12,10 +12,10 @@
 // The section repaints itself by id: no refreshModal(), so nothing typed
 // elsewhere in the card is touched.
 
-import { esc, jsArg, uid, svgIcon } from './utils.js?v=20261231090500';
-import { isAdmin, currentUser } from './auth.js?v=20261231090500';
-import { showToast, invokeEdgeFunction } from './api.js?v=20261231090500';
-import { listDealRecordings, uploadDealRecording, deleteDealRecording, recordingUrl, getDealRecording } from './deal-recordings-api.js?v=20261231090500';
+import { esc, jsArg, uid, svgIcon } from './utils.js?v=20261231090600';
+import { isAdmin, currentUser } from './auth.js?v=20261231090600';
+import { showToast, invokeEdgeFunction } from './api.js?v=20261231090600';
+import { listDealRecordings, uploadDealRecording, deleteDealRecording, recordingUrl, getDealRecording } from './deal-recordings-api.js?v=20261231090600';
 
 const MAX_BYTES = 200 * 1024 * 1024;   // = the bucket's file_size_limit
 const AUDIO_EXT = /\.(m4a|mp3|wav|aac|caf|ogg|opus|webm|mp4|amr|flac)$/i;

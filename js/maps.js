@@ -7,13 +7,13 @@
 // moved to a separate data file (e.g., service_area_data.js).
 // This module provides the functions that operate on that data.
 
-import { state, pendingWrites } from './app.js?v=20261231090500';
-import { CA_PROVINCES, CA_POSTAL, CA_CITIES, detectCountry, isInternationalAddress } from './config.js?v=20261231090500';
-import { render, refreshModal } from './render.js?v=20261231090500';
-import { invokeEdgeFunction, showToast } from './api.js?v=20261231090500';
-import { str, esc } from './utils.js?v=20261231090500';
-import { findClientForDeal, lookupClientInfo } from './client-info.js?v=20261231090500';
-import { attachCountyHover } from './county-hover.js?v=20261231090500';
+import { state, pendingWrites } from './app.js?v=20261231090600';
+import { CA_PROVINCES, CA_POSTAL, CA_CITIES, detectCountry, isInternationalAddress } from './config.js?v=20261231090600';
+import { render, refreshModal } from './render.js?v=20261231090600';
+import { invokeEdgeFunction, showToast } from './api.js?v=20261231090600';
+import { str, esc } from './utils.js?v=20261231090600';
+import { findClientForDeal, lookupClientInfo } from './client-info.js?v=20261231090600';
+import { attachCountyHover } from './county-hover.js?v=20261231090600';
 
 let SERVICE_AREA_POLYGONS = {};
 let POLYGON_ALIASES = {};

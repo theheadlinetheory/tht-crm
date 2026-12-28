@@ -12,12 +12,12 @@
 // for the same days. The database hands over one day's dials for the bars and the per-hour counts for the table
 // (cold-calling-tab.js asks for them when a day or period is picked). Math: cc-dial-hours.js and cc-stats.js (tested).
 // ═══════════════════════════════════════════════════════════
-import { esc } from './utils.js?v=20261231090500';
-import { render } from './render.js?v=20261231090500';
-import { registerActions } from './delegate.js?v=20261231090500';
-import { sessionsOf } from './sdr-metrics.js?v=20261231090500';
-import { EASTERN, hourLabel, hourTableFromCounts, barSlice, periodRange, addDays } from './cc-dial-hours.js?v=20261231090500';
-import { hourCounts } from './cc-stats.js?v=20261231090500';
+import { esc } from './utils.js?v=20261231090600';
+import { render } from './render.js?v=20261231090600';
+import { registerActions } from './delegate.js?v=20261231090600';
+import { sessionsOf } from './sdr-metrics.js?v=20261231090600';
+import { EASTERN, hourLabel, hourTableFromCounts, barSlice, periodRange, addDays } from './cc-dial-hours.js?v=20261231090600';
+import { hourCounts } from './cc-stats.js?v=20261231090600';
 
 const FROM_H = 6, TO_H = 21;
 const COLOR = { client: '#2563eb', acquisition: '#0891b2' };
