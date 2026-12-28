@@ -285,6 +285,17 @@ console.log('4. Single app entry …');
   }
 }
 
+// ── 5. NAMES ─────────────────────────────────────────────────────────────────
+// Every name a file uses is imported, declared or on `window` (scripts/check-names.mjs). A lost import parses fine
+// and only throws when that line runs, often for one role only.
+console.log('5. Names used but not imported or defined …');
+{
+  const { checkSite } = await import('./check-names.mjs');
+  const r = checkSite(ROOT);
+  for (const p of r.problems) fail('names', `${p.where}: "${p.name}" is ${p.how}`);
+  console.log(`   checked ${r.files} files and ${r.handlers} inline handlers`);
+}
+
 // ── result ───────────────────────────────────────────────────────────────────
 if (failures) {
   console.error(`\n✗ Deploy guardrail FAILED with ${failures} problem(s). Not deploying.`);
