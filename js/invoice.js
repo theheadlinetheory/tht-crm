@@ -1,12 +1,13 @@
 // ═══════════════════════════════════════════════════════════
 // INVOICE — Stripe invoice generation from Lead Tracker
 // ═══════════════════════════════════════════════════════════
-import { state, pendingWrites } from './app.js?v=20261231100500';
-import { invokeEdgeFunction } from './api.js?v=20261231100500';
-import { esc, str, jsArg } from './utils.js?v=20261231100500';
-import { render } from './render.js?v=20261231100500';
-import { disputeNote } from './lead-dispute.js?v=20261231100500';
-import { renderTimeline } from './invoice-timeline.js?v=20261231100500';
+import { state, pendingWrites } from './app.js?v=20261231100600';
+import { invokeEdgeFunction } from './api.js?v=20261231100600';
+import { esc, str, jsArg } from './utils.js?v=20261231100600';
+import { render } from './render.js?v=20261231100600';
+import { disputeNote } from './lead-dispute.js?v=20261231100600';
+import { renderTimeline } from './invoice-timeline.js?v=20261231100600';
+import { noPriceReason, unbillableIds, PRICE_LABEL } from './invoice-lines.js?v=20261231100600';
 
 // ─── Month helpers ───
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -134,6 +135,23 @@ function isRetainerClient(clientName) {
   const client = state.clients.find(c => str(c.name) === clientName);
   return str(client?.billingModel) === 'retainer';
 }
+
+// Rows without a price start unticked and cannot be ticked: the server refuses them (invoice-lines.js).
+function billingModelOf(clientName) {
+  return str(state.clients.find(c => str(c.name) === clientName)?.billingModel);
+}
+
+function unbillable(clientName, entries) {
+  return unbillableIds(entries, billingModelOf(clientName));
+}
+
+function priceCell(entry, clientName, cost, currency) {
+  const why = noPriceReason(entry.leadCost, billingModelOf(clientName));
+  if (!why) return formatDollars(cost, currency);
+  return `<span style="font-size:11px;color:${why === 'free' ? 'var(--text-muted)' : '#dc2626'}">${PRICE_LABEL[why]}</span>`;
+}
+
+const invoiceClientId = (clientName) => state.clients.find(c => str(c.name) === clientName)?.id || '';
 
 function getClientCurrency(clientName) {
   const client = state.clients.find(c => str(c.name) === clientName);
@@ -333,6 +351,7 @@ function getAllBillableClients(month) {
     const surchargeInfo = getSetupFeeInfo(name);
     let idx = 0, total = 0;
     for (const e of entries) {
+      if (noPriceReason(e.leadCost, billingModelOf(name))) continue; // shown on the next screen, never billed
       total += getEffectiveCost(e, surchargeInfo, idx);
       if (surchargeInfo && idx < surchargeInfo.left) idx++;
     }
@@ -373,10 +392,10 @@ function renderPreviewStep(m) {
     const baseCost = parseCostCents(e.leadCost);
     const hasSurcharge = cost > baseCost;
     rows += `<tr style="${checked ? '' : 'opacity:0.4;text-decoration:line-through'}">
-      <td style="padding:6px 8px"><input type="checkbox" ${checked ? 'checked' : ''} onchange="invoiceToggleEntry('${e.id}')"></td>
+      <td style="padding:6px 8px"><input type="checkbox" ${checked ? 'checked' : ''} ${noPriceReason(e.leadCost, billingModelOf(m.client)) ? 'disabled' : ''} onchange="invoiceToggleEntry('${e.id}')"></td>
       <td style="padding:6px 8px">${esc(str(e.leadName))}${disputeNote(e)}</td>
       <td style="padding:6px 8px;font-size:11px;color:var(--text-muted)">${esc(str(e.leadEmail))}</td>
-      <td style="padding:6px 8px;text-align:right">${formatDollars(cost, currency)}${hasSurcharge ? `<div style="font-size:10px;color:#4f46e5">incl. ${formatDollars(cost - baseCost, currency)} setup</div>` : ''}</td>
+      <td style="padding:6px 8px;text-align:right">${priceCell(e, m.client, cost, currency)}${checked && hasSurcharge ? `<div style="font-size:10px;color:#4f46e5">incl. ${formatDollars(cost - baseCost, currency)} setup</div>` : ''}</td>
     </tr>`;
   }
 
@@ -662,10 +681,10 @@ function renderBulkLineItemsStep(m) {
     const baseCost = parseCostCents(e.leadCost);
     const hasSurcharge = cost > baseCost;
     return `<tr style="${checked ? '' : 'opacity:0.4;text-decoration:line-through'}">
-      <td style="padding:5px 6px"><input type="checkbox" ${checked ? 'checked' : ''} onchange="invoiceBulkToggleEntry('${e.id}')"></td>
+      <td style="padding:5px 6px"><input type="checkbox" ${checked ? 'checked' : ''} ${noPriceReason(e.leadCost, billingModelOf(c.clientName)) ? 'disabled' : ''} onchange="invoiceBulkToggleEntry('${e.id}')"></td>
       <td style="padding:5px 6px;font-size:12px">${esc(str(e.leadName))}${disputeNote(e)}</td>
       <td style="padding:5px 6px;font-size:11px;color:var(--text-muted)">${esc(str(e.apptDate || e.appt_date || ''))}</td>
-      <td style="padding:5px 6px;text-align:right;font-size:12px">${formatDollars(cost, currency)}${hasSurcharge ? '<div style="font-size:9px;color:#4f46e5">+setup</div>' : ''}</td>
+      <td style="padding:5px 6px;text-align:right;font-size:12px">${priceCell(e, c.clientName, cost, currency)}${checked && hasSurcharge ? '<div style="font-size:9px;color:#4f46e5">+setup</div>' : ''}</td>
     </tr>`;
   }).join('');
 
@@ -910,7 +929,7 @@ window.invoicePreview = () => {
   m.client = client;
   m.month = month;
   m.entries = getBillableEntries(client, month);
-  m.excluded = new Set();
+  m.excluded = unbillable(client, m.entries);
   m.step = 'preview';
   render();
 };
@@ -937,6 +956,7 @@ window.invoiceCreateDraft = async () => {
 
   try {
     const result = await invokeEdgeFunction('create-stripe-invoice', {
+      clientId: invoiceClientId(m.client),
       clientName: m.client,
       month: m.month,
       entryIds: included.map(e => e.id),
@@ -994,7 +1014,7 @@ window.invoiceBackToDone = () => {
     m.step = 'done';
   } else {
     m.entries = getBillableEntries(m.client, m.month);
-    m.excluded = new Set();
+    m.excluded = unbillable(m.client, m.entries);
     m.step = 'preview';
   }
   render();
@@ -1132,7 +1152,7 @@ window.invoiceVoid = async (invoiceId) => {
         e.invoiceEmailedAt = '';
       }
     }
-    if (m) { m.step = 'preview'; m.entries = getBillableEntries(m.client, m.month); m.excluded = new Set(); }
+    if (m) { m.step = 'preview'; m.entries = getBillableEntries(m.client, m.month); m.excluded = unbillable(m.client, m.entries); }
     render();
   } catch (e) {
     alert('Void failed: ' + e.message);
@@ -1177,7 +1197,7 @@ window.invoiceBulkReviewItems = () => {
   m.bulkIncluded = m.bulkClients.filter(c => !m.bulkExcluded.has(c.clientName));
   m.bulkApproved = [];
   m.bulkItemsIndex = 0;
-  m.bulkEntryExcluded = new Set();
+  m.bulkEntryExcluded = new Set(m.bulkIncluded.flatMap(c => [...unbillable(c.clientName, c.entries)]));
   m.step = 'bulkLineItems';
   render();
 };
@@ -1305,6 +1325,7 @@ window.invoiceBulkCreateApproved = async () => {
     const c = approved[i];
     try {
       const result = await invokeEdgeFunction('create-stripe-invoice', {
+        clientId: invoiceClientId(c.clientName),
         clientName: c.clientName,
         month: m.month,
         entryIds: c.entries.map(e => e.id),

@@ -3,14 +3,14 @@
 // Admin-only. One live invoice per deal. Body-level overlay so render()
 // cannot destroy it. Nothing is emailed except via diDoSend().
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261231100500';
-import { str, esc, escAttr, jsArg } from './utils.js?v=20261231100500';
-import { showToast } from './api.js?v=20261231100500';
-import { isAdmin } from './auth.js?v=20261231100500';
-import { render } from './render.js?v=20261231100500';
-import { newDraft, addLineItem, removeLineItem, addCustomField, centsFromInput, normalizePriceText, formatCents, toPayload } from './deal-invoice-state.js?v=20261231100500';
-import { renderComposeStep, renderReviewStep, renderDraftStep, renderSentStep, renderConfirmSend } from './deal-invoice-form.js?v=20261231100500';
-import * as api from './deal-invoice-api.js?v=20261231100500';
+import { state } from './app.js?v=20261231100600';
+import { str, esc, escAttr, jsArg } from './utils.js?v=20261231100600';
+import { showToast } from './api.js?v=20261231100600';
+import { isAdmin } from './auth.js?v=20261231100600';
+import { render } from './render.js?v=20261231100600';
+import { newDraft, addLineItem, removeLineItem, addCustomField, centsFromInput, normalizePriceText, formatCents, toPayload } from './deal-invoice-state.js?v=20261231100600';
+import { renderComposeStep, renderReviewStep, renderDraftStep, renderSentStep, renderConfirmSend } from './deal-invoice-form.js?v=20261231100600';
+import * as api from './deal-invoice-api.js?v=20261231100600';
 
 const INVOICE_STAGES = ['Under Review', 'Waiting for Payment/Contract'];
 const LIVE = ['draft', 'open', 'paid'];
@@ -278,6 +278,7 @@ async function withButton(id, busyLabel, fn) {
 }
 
 H.diCreateDraft = () => withButton('di-create', 'Creating…', async () => {
+  let reused = false;
   try {
     // A brand-new customer is created first so the draft has a real id.
     if (!_draft.customerId && _draft.newCustomer) {
@@ -290,6 +291,7 @@ H.diCreateDraft = () => withButton('di-create', 'Creating…', async () => {
       ? await api.updateDraft({ ...payload, invoiceId: _invoice.invoiceId })
       : await api.createDraft(payload);
     _invoice = r.invoice;
+    reused = !!r.reused;
     _step = 'draft';
     paint();
   } catch (e) {
@@ -302,7 +304,7 @@ H.diCreateDraft = () => withButton('di-create', 'Creating…', async () => {
   try {
     await api.persistInvoiceFields(deal(), api.fieldsFromInvoice(_invoice, deal()));
     render();
-    showToast('Draft created — nothing sent yet', 'success');
+    showToast(reused ? 'This deal already had a draft: showing it. Nothing new was created.' : 'Draft created — nothing sent yet', reused ? 'warning' : 'success');
   } catch (e) {
     showToast('Draft created in Stripe, but the deal could not be updated — reload before retrying. '
       + (e?.message || e), 'error');

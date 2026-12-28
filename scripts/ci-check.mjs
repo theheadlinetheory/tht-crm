@@ -293,7 +293,7 @@ console.log('5. Names used but not imported or defined …');
   const { checkSite } = await import('./check-names.mjs');
   const r = checkSite(ROOT);
   for (const p of r.problems) fail('names', `${p.where}: "${p.name}" is ${p.how}`);
-  console.log(`   checked ${r.files} files and ${r.handlers} inline handlers`);
+  console.log(`   checked ${r.files} files and ${r.handlers} inline handlers, and ${r.imports} imported names against the files they come from`);
 }
 
 // ── result ───────────────────────────────────────────────────────────────────

@@ -8,11 +8,12 @@ import { tmpdir } from 'node:os';
 import { checkSite } from './check-names.mjs';
 
 let passed = 0;
+const B = 'export const isAdmin = () => 1, isSdr = () => 1, go = () => 1;'; // the ./b.js most tests import from
 const names = (js, html = '') => {
   const root = mkdtempSync(join(tmpdir(), 'names-'));
   try {
     mkdirSync(join(root, 'js'));
-    for (const [f, src] of Object.entries(typeof js === 'string' ? { 'a.js': js } : js)) writeFileSync(join(root, 'js', f), src);
+    for (const [f, src] of Object.entries(typeof js === 'string' ? { 'a.js': js, 'b.js': B } : js)) writeFileSync(join(root, 'js', f), src);
     writeFileSync(join(root, 'index.html'), html);
     return checkSite(root).problems.map(p => p.name);
   } finally { rmSync(root, { recursive: true }); }
@@ -42,5 +43,14 @@ test('a handler that is on window, three ways', names(`window.a = () => {}; cons
 test('a handler built from pieces', names(`export const h = (k, id) => '<i onclick="state.' + k + '=1;close' + k + '();gone(' + id + ')">'; window.state = {};`), ['gone']);
 test('a live window property', names(`let n = 0; Object.defineProperty(window, 'n2', { get(){ return n; } }); export const h = '<i onclick="n2=null">';`), []);
 test('inline script in html', names('window.boot = 1;', '<script>\nfunction f(){ boot; missing(); }\n</script><body onload="f()">'), ['missing']);
+test('an import the other file does not export', names({ 'a.js': "import { isStaff } from './b.js?v=1';\nexport const x = () => isStaff();", 'b.js': 'function isStaff(){} export const y = isStaff;' }), ['isStaff']);
+test('a default import without a default export', names({ 'a.js': "import b from './b.js'; b();", 'b.js': 'export const x = 1;' }), ['default']);
+test('an import from a file that is gone', names("import './gone.js';"), ['js/gone.js']);
+test('every way to export', names({ 'a.js': "import d, { a, b, c, e, f, g as h, i } from './b.js'; import * as all from './b.js'; export { a as z } from './b.js'; [d, a, b, c, e, f, h, i, all];",
+  'b.js': "export const a = 1, { b, x: [c] } = {}; export function e(){} export class f {} const q = 1; export { q as g }; export default q; export * from './c.js';", 'c.js': 'export let i;' }), []);
+test('names taken from a dynamic import', names({ 'a.js': `export const f = async () => { const { a, no1 } = await import('./b.js'); (await import('./b.js')).no2(); import('./b.js').then(m => m.a(m.no3)); import('./b.js').then(({ no4 }) => no4); return a; };`,
+  'b.js': 'export const a = () => 1;' }).sort(), ['no1', 'no2', 'no3', 'no4']);
+test('an import in index.html', names('export const x = 1;', `<script type="module">\nimport { boot } from './js/a.js?v=2';\nboot();\n</script>`), ['boot']);
+test('a module from elsewhere is not checked', names("import { createClient } from 'https://example.com/x.js'; createClient();"), []);
 
 console.log(`${passed} passed`);

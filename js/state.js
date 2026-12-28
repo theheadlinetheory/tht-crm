@@ -4,8 +4,8 @@
 // All mutations go through store.* methods to prevent direct
 // state tampering and ensure consistent re-renders.
 
-import { ExpiringSet } from './write-safety.js?v=20261231100500';
-import { render, refreshModal } from './render.js?v=20261231100500';
+import { ExpiringSet } from './write-safety.js?v=20261231100600';
+import { render, refreshModal } from './render.js?v=20261231100600';
 
 // ─── Raw State (private — modules should use store.*) ───
 /** Cold Calling sub-tabs a #cold_calling/<id> link can open ('queue' is the bare #cold_calling). */
