@@ -22,6 +22,7 @@ const CHECKS = [
   { name: 'Imports',          why: 'every import resolves and every imported name is exported',     run: ['scripts/check-imports.mjs'] },
   { name: 'CDN pins',         why: 'no library is loaded from a CDN at a floating version',          run: ['scripts/check-cdn-pins.mjs'] },
   { name: 'Lint',             why: 'real-defect rules; only new findings fail',                      run: ['scripts/lint.mjs', '--install'] },
+  { name: 'Secrets',          why: 'no tracked file holds something that looks like a key',           cmd: ['python3', 'scripts/check_secrets.py'] },
   { name: 'Tests',            why: 'every test file in the repo',                                    run: ['scripts/run-tests.mjs'] },
 ];
 
@@ -30,7 +31,8 @@ const results = [];
 for (const c of CHECKS) {
   console.log(inCI ? `::group::${c.name} — ${c.why}` : `\n━━ ${c.name} — ${c.why}`);
   const started = Date.now();
-  const r = spawnSync(process.execPath, c.run, { cwd: ROOT, stdio: 'inherit' });
+  const [cmd, ...args] = c.cmd ?? [process.execPath, ...c.run];
+  const r = spawnSync(cmd, args, { cwd: ROOT, stdio: 'inherit' });
   if (inCI) console.log('::endgroup::');
   const ok = r.status === 0;
   results.push({ ...c, ok, ms: Date.now() - started });
