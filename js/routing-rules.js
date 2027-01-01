@@ -4,6 +4,7 @@
 // Rules are a fallback: an explicit campaign_assignment always overrides them.
 // Stored in crm_settings key 'routing_rules' as a JSON array [{keyword, owner}].
 
+import { replaceSetting } from './settings-merge.js?v=20261231100600';
 import { state } from './app.js?v=20261231100600';
 import { supabase } from './supabase-client.js?v=20261231100600';
 import { esc, svgIcon } from './utils.js?v=20261231100600';
@@ -20,11 +21,11 @@ export function resolveRoutingOwner(campaignName){
 }
 
 // ── Persistence (mirrors auth.js campaign_assignments pattern) ──
-// _base = the rules as last read from / written to the database. A save first re-reads the row:
+// _base = the rules as last read from / written to the database. A save is made only while they still are that:
 // if someone else changed it since, their list wins and this tab is told, instead of quietly
 // overwriting it with a stale copy (Tim, 2026-11-12). Rules are an ordered list edited by
 // position, so there is no single key to merge.
-let _base = '[]';
+let _base = null; // null = nothing stored yet
 export async function loadRoutingRules(){
   try {
     const { data } = await supabase.from('crm_settings').select('value').eq('key','routing_rules').single();
@@ -33,19 +34,14 @@ export async function loadRoutingRules(){
 }
 async function persistRoutingRules(){
   try {
-    const { data, error: readErr } = await supabase.from('crm_settings').select('value').eq('key','routing_rules').maybeSingle();
-    if(readErr) throw readErr;
-    const remote = data && data.value ? JSON.stringify(JSON.parse(data.value)) : '[]';
-    if(remote !== _base){
-      state.routingRules = JSON.parse(remote); _base = remote; redrawRulesList();
+    const value = JSON.stringify(state.routingRules||[]);
+    // One database call compares and writes: a change that lands between a read and a write can not be lost.
+    const r = await replaceSetting(supabase, 'routing_rules', JSON.parse(value), _base === null ? null : JSON.parse(_base));
+    if(!r.saved){
+      state.routingRules = r.value || []; _base = r.value ? JSON.stringify(r.value) : null; redrawRulesList();
       notify('Someone else changed the routing rules — reloaded their version. Please make your change again.');
       return;
     }
-    const value = JSON.stringify(state.routingRules||[]);
-    const { error } = await supabase.from('crm_settings').upsert(
-      { key:'routing_rules', value, updated_at: new Date().toISOString() },
-      { onConflict: 'key' });
-    if(error) throw error;
     _base = value;
   } catch(e){
     console.warn('Failed to save routing rules:', e);

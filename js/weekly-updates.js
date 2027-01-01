@@ -12,6 +12,7 @@
 //   CCs are ALSO editable here, on the idle checklist and on review rows.
 //   Lars's signature appended. The Client Info sheet is NOT used.
 // ═══════════════════════════════════════════════════════════
+import { replaceSetting } from './settings-merge.js?v=20261231100600';
 import { supabase } from './supabase-client.js?v=20261231100600';
 import { state } from './app.js?v=20261231100600';
 import { render } from './render.js?v=20261231100600';
@@ -483,7 +484,14 @@ export async function weeklySaveTemplate(){
   const w = getWeekly();
   const v = str(w.tplDraft===null ? currentTemplate() : w.tplDraft);
   try{
-    await sbSaveSettings({ weekly_update_template: v });
+    const r = await replaceSetting(supabase, 'weekly_update_template', v, state.storedSettings?.weekly_update_template ?? null);
+    state.storedSettings = { ...(state.storedSettings||{}), weekly_update_template: r.value };
+    if(!r.saved){
+      state.savedSettings = { ...(state.savedSettings||{}), weekly_update_template: r.value };
+      showToast('Someone else just changed the template. Yours is still in the box: compare it with theirs, then save again.','error');
+      render();
+      return;
+    }
     state.savedSettings = { ...(state.savedSettings||{}), weekly_update_template: v };
     w.tplDraft=null; w.tplOpen=false;
     showToast('Weekly update template saved','success');
