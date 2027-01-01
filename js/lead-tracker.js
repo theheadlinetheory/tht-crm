@@ -1,20 +1,20 @@
 // ═══════════════════════════════════════════════════════════
 // LEAD TRACKER — Editable grid view for lead billing & status
 // ═══════════════════════════════════════════════════════════
-import { adoptRows, clientByName, rowIsClients } from './client-identity.js?v=20270101190000';
-import { state, store, pendingWrites } from './app.js?v=20270101190000';
-import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20270101190000';
-import { isAdmin, isStaff } from './auth.js?v=20270101190000';
-import { esc, jsArg, svgIcon, str } from './utils.js?v=20270101190000';
-import { render } from './render.js?v=20270101190000';
-import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20270101190000';
-import { dealChannel } from './acquisition-channel.js?v=20270101190000';
-import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20270101190000';
-import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20270101190000';
-import { proratedBase } from './sdr-pay.js?v=20270101190000';
-import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20270101190000';
-import { ARCHIVE_PAGE, archivePage } from './archive-page.js?v=20270101190000';
-import { loadPayPlans, payPlansState, planFor, onPayPlansReset } from './pay-plans.js?v=20270101190000';
+import { adoptRows, clientByName, rowIsClients } from './client-identity.js?v=20270101200000';
+import { state, store, pendingWrites } from './app.js?v=20270101200000';
+import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20270101200000';
+import { isAdmin, isStaff } from './auth.js?v=20270101200000';
+import { esc, jsArg, svgIcon, str } from './utils.js?v=20270101200000';
+import { render } from './render.js?v=20270101200000';
+import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20270101200000';
+import { dealChannel } from './acquisition-channel.js?v=20270101200000';
+import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20270101200000';
+import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20270101200000';
+import { proratedBase } from './sdr-pay.js?v=20270101200000';
+import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20270101200000';
+import { ARCHIVE_PAGE, archivePage } from './archive-page.js?v=20270101200000';
+import { loadPayPlans, payPlansState, planFor, onPayPlansReset } from './pay-plans.js?v=20270101200000';
 
 // ─── Column Definitions ───
 // The billing "Month" ('July/26') is deliberately not a column — the sheet shows

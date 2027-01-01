@@ -7,7 +7,7 @@
 //   • current: a real JSON object, the deals row with its column names (snake_case)
 // Every reader goes through parseSnapshot / snapshotToCard so both keep working.
 
-import { ONE_CALL_CARD } from './write-safety.js?v=20270101190000';
+import { ONE_CALL_CARD } from './write-safety.js?v=20270101200000';
 
 /** archive.original_data → a plain object, or null when it holds nothing usable. Never throws. */
 export function parseSnapshot(raw) {

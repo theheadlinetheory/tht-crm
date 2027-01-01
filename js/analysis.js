@@ -11,22 +11,24 @@
 // /sequence-analytics endpoint the Weekly Updates tab uses, so the two tabs
 // can never report different numbers for the same week.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20270101190000';
-import { render } from './render.js?v=20270101190000';
-import { esc, escAttr, str, jsArg } from './utils.js?v=20270101190000';
-import { isAdmin } from './auth.js?v=20270101190000';
-import { showToast } from './api.js?v=20270101190000';
+import { state } from './app.js?v=20270101200000';
+import { render } from './render.js?v=20270101200000';
+import { esc, escAttr, str, jsArg } from './utils.js?v=20270101200000';
+import { clientsFitting } from './campaign-match.js?v=20270101200000';
+import { clientOfCampaign } from './client-identity.js?v=20270101200000';
+import { isAdmin } from './auth.js?v=20270101200000';
+import { showToast } from './api.js?v=20270101200000';
 import {
   currentWeekKey, weekLabel, shiftWeeks, ymd, weekStartOf,
   getWeeklyKpiStatus, getPpmClients, getRetainerClients,
   PPM_WEEKLY_TARGET, RETAINER_WEEKLY_TARGET,
   PPM_TRAILING_WEEKS, PPM_STALE_DAYS,
   trailingWeeklyDelivery, weekLabelShort,
-} from './dashboard.js?v=20270101190000';
-import { renderMonthlyAnalysis } from './analysis-monthly.js?v=20270101190000';
-import { renderMeetingsScorecard } from './analysis-meetings.js?v=20270101190000';
-import { isLastFridayOfMonth } from './analysis-month-window.js?v=20270101190000';
-import { readKept, writeKept, dropKept } from './kept-data.js?v=20270101190000';
+} from './dashboard.js?v=20270101200000';
+import { renderMonthlyAnalysis } from './analysis-monthly.js?v=20270101200000';
+import { renderMeetingsScorecard } from './analysis-meetings.js?v=20270101200000';
+import { isLastFridayOfMonth } from './analysis-month-window.js?v=20270101200000';
+import { readKept, writeKept, dropKept } from './kept-data.js?v=20270101200000';
 
 // Lives on the fulfillment-dashboard Supabase project (verify_jwt=false),
 // same as the Weekly Updates stats proxy.
@@ -229,35 +231,11 @@ function selectedWeek() {
 }
 
 // ─── Campaign → client matching ──────────────────────────────
-// Word-boundary match, longest keyword wins — same rule as
-// client-info.js findClientForDeal, so the Analysis tab attributes a campaign
-// to exactly the client the board would.
-function keywordHits(campaign, kw) {
-  let i = campaign.indexOf(kw);
-  while (i !== -1) {
-    const before = i > 0 ? campaign[i - 1] : ' ';
-    const after = campaign[i + kw.length] || ' ';
-    if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) return true;
-    i = campaign.indexOf(kw, i + 1);
-  }
-  return false;
-}
-
-function clientKeywords(c) {
-  return (str(c.campaignKeywords) + ',' + str(c.campaignName))
-    .toLowerCase().split(',').map(k => k.trim()).filter(Boolean);
-}
-
-export function matchClientForCampaign(campaignName, clients) {
-  const cn = str(campaignName).toLowerCase();
-  if (!cn) return null;
-  let best = null, bestLen = 0;
-  for (const c of clients) {
-    for (const kw of clientKeywords(c)) {
-      if (kw.length > bestLen && keywordHits(cn, kw)) { best = c; bestLen = kw.length; }
-    }
-  }
-  return best;
+// The board's rule (client-info.js findClientForDeal): the campaign's link first, else the one client whose keyword
+// fits best; nobody when two fit equally well.
+export function matchClientForCampaign(campaignName, clients, campaignId) {
+  const fits = clientsFitting(campaignName, clients);
+  return clientOfCampaign(clients, campaignId) || (fits.length === 1 ? fits[0] : null);
 }
 
 // One call to the stats proxy. Smartlead's 800/min cap (we self-cap at 780 via
@@ -337,7 +315,7 @@ export function ownedCampaigns(campaigns, clients) {
     if (String(camp.status || '').toUpperCase() === 'DRAFTED') continue;
     if (/acquisi?tion/i.test(camp.name || '')) continue; // our own outreach, not a client's
     considered++;
-    const owner = matchClientForCampaign(camp.name, clients);
+    const owner = matchClientForCampaign(camp.name, clients, camp.id);
     if (owner) owned.push({ ...camp, clientName: owner.name });
   }
   return { owned, considered };

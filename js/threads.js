@@ -1,11 +1,12 @@
 // ═══════════════════════════════════════════════════════════
 // THREADS — SmartLead thread viewer, client thread sender
 // ═══════════════════════════════════════════════════════════
-import { clientIdOf } from './client-info.js?v=20270101190000';
-import { state } from './app.js?v=20270101190000';
-import { refreshModal } from './render.js?v=20270101190000';
-import { invokeEdgeFunction } from './api.js?v=20270101190000';
-import { esc, stripHtml, unfilledPlaceholders, confirmNoPlaceholders, jsArg } from './utils.js?v=20270101190000';
+import { readStaff } from './staff.js?v=20270101200000';
+import { clientIdOf } from './client-info.js?v=20270101200000';
+import { state } from './app.js?v=20270101200000';
+import { refreshModal } from './render.js?v=20270101200000';
+import { invokeEdgeFunction } from './api.js?v=20270101200000';
+import { esc, stripHtml, unfilledPlaceholders, confirmNoPlaceholders, jsArg } from './utils.js?v=20270101200000';
 
 // ─── SmartLead Thread Viewer ───
 let slThreadCache = {};
@@ -84,12 +85,12 @@ export function getThreadCache() { return slThreadCache; }
 export async function openSendToClientPreview(dealId, clientName){
   const deal=state.deals.find(d=>d.id===dealId);
   if(!deal) return;
-  const { getClientThreadId, lookupClientInfo } = await import('./client-info.js?v=20270101190000');
-  const { buildLeadMessage } = await import('./email.js?v=20270101190000');
+  const { getClientThreadId, lookupClientInfo } = await import('./client-info.js?v=20270101200000');
+  const { buildLeadMessage } = await import('./email.js?v=20270101200000');
   const threadId=getClientThreadId(clientName)||'';
   const info=lookupClientInfo(clientName)||{};
   // The pass-off the caller drafted / edited on the card is the message; the template only when there is none (Aidan, 2026-12-02).
-  const { onScreenText } = await import('./passoff-core.js?v=20270101190000');
+  const { onScreenText } = await import('./passoff-core.js?v=20270101200000');
   const open=state.selectedDeal&&String(state.selectedDeal.id)===String(dealId)?state.selectedDeal:null;
   if(window.fillPassoffAppointment) window.fillPassoffAppointment(dealId, deal); // [APPOINTMENT TIME] -> the booked time
   const message=onScreenText(open?document.getElementById('passoff-text')?.value:'', deal.passoffInstructions, open&&open.passoffInstructions)||buildLeadMessage(deal, clientName);
@@ -116,7 +117,7 @@ export async function openSendToClientPreview(dealId, clientName){
         <div style="margin-top:6px;font-size:12px;line-height:1.8;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:8px 12px">
           <div><strong style="color:#dc2626">TO:</strong> <span style="color:#111;font-weight:600">${esc(_toEmail)}</span></div>
           <div><strong style="color:#dc2626">CC:</strong> <span style="color:#111;font-weight:600">${esc(_ccs.join(', ')||'none')}</span></div>
-          <div><strong style="color:#6b7280">FROM:</strong> contact@theheadlinetheory.com</div>
+          <div><strong style="color:#6b7280">FROM:</strong> ${esc(readStaff(state.savedSettings, 'staff_mail_sender').email)}</div>
           <div style="color:#6b7280;font-size:11px;margin-top:2px">${esc(_threadInfo)}</div>
         </div>
       </div>
@@ -148,7 +149,7 @@ export async function doSendToClientThread(dealId, clientName, threadId){
   try {
     // send-email refuses a second send of the same deal (409 already_sent) unless resend:true, so a
     // double click or a second SDR can't email the client twice; sendOnce asks first (Tim, 2026-11-12).
-    const { sendOnce } = await import('./passoff-core.js?v=20270101190000');
+    const { sendOnce } = await import('./passoff-core.js?v=20270101200000');
     const sentBefore=(state.deals.find(d=>String(d.id)===String(dealId))||{}).passoffSentAt;
     const result=await sendOnce(b=>invokeEdgeFunction('send-email',b),{
       action: 'send_to_client_thread',

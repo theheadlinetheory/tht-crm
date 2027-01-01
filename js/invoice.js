@@ -1,15 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // INVOICE — Stripe invoice generation from Lead Tracker
 // ═══════════════════════════════════════════════════════════
-import { clientRules } from './client-rules.js?v=20270101190000';
-import { clientByName, clientOf, rowIsClients } from './client-identity.js?v=20270101190000';
-import { state, pendingWrites } from './app.js?v=20270101190000';
-import { invokeEdgeFunction } from './api.js?v=20270101190000';
-import { esc, str, jsArg } from './utils.js?v=20270101190000';
-import { render } from './render.js?v=20270101190000';
-import { disputeNote } from './lead-dispute.js?v=20270101190000';
-import { renderTimeline } from './invoice-timeline.js?v=20270101190000';
-import { noPriceReason, unbillableIds, PRICE_LABEL } from './invoice-lines.js?v=20270101190000';
+import { readStaff } from './staff.js?v=20270101200000';
+import { clientRules } from './client-rules.js?v=20270101200000';
+import { clientByName, clientOf, rowIsClients } from './client-identity.js?v=20270101200000';
+import { state, pendingWrites } from './app.js?v=20270101200000';
+import { invokeEdgeFunction } from './api.js?v=20270101200000';
+import { esc, str, jsArg } from './utils.js?v=20270101200000';
+import { render } from './render.js?v=20270101200000';
+import { disputeNote } from './lead-dispute.js?v=20270101200000';
+import { renderTimeline } from './invoice-timeline.js?v=20270101200000';
+import { noPriceReason, unbillableIds, PRICE_LABEL } from './invoice-lines.js?v=20270101200000';
 
 // ─── Month helpers ───
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -519,7 +520,7 @@ function renderEmailPreviewStep(m) {
   const defaultBody = defaultInvoiceBody(m.client, m.month);
   if (!m._emailInit) {
     m.emailTo = info.invoiceEmails;
-    m.emailCc = 'lars@theheadlinetheory.com';
+    m.emailCc = readStaff(state.savedSettings, 'staff_invoice_cc').join(', ');
     m.emailBody = defaultBody;
     m._emailInit = true;
   }
@@ -538,7 +539,7 @@ function renderEmailPreviewStep(m) {
     </div>
     <div class="invoice-body">
       <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;border:1px solid var(--border);border-radius:6px;padding:10px">
-        <div style="margin-bottom:4px"><strong>From:</strong> aidan@theheadlinetheory.com</div>
+        <div style="margin-bottom:4px"><strong>From:</strong> ${esc(readStaff(state.savedSettings, 'staff_owner').email)}</div>
         <div style="margin-bottom:6px">
           <strong>To:</strong>
           <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px">
@@ -572,7 +573,7 @@ function renderEmailPreviewStep(m) {
             <td style="padding-left:12px;vertical-align:middle">
               <div style="font-size:15px;font-weight:bold">Aidan Hutchinson</div>
               <div style="font-size:12px;font-weight:bold;color:#1e8c4e;margin-bottom:4px">Co-Founder</div>
-              <div style="font-size:11px;line-height:1.5">(415) 578-8464<br>aidan@theheadlinetheory.com<br>theheadlinetheory.com</div>
+              <div style="font-size:11px;line-height:1.5">(415) 578-8464<br>${esc(readStaff(state.savedSettings, 'staff_owner').email)}<br>theheadlinetheory.com</div>
             </td>
           </tr>
         </table>
@@ -593,7 +594,7 @@ function renderEmailSentStep(m) {
     <div class="invoice-body" style="text-align:center">
       <div style="font-size:40px;margin:12px 0">✉️</div>
       <div style="font-size:14px;font-weight:600;margin-bottom:4px">Invoice email sent</div>
-      <div style="font-size:13px;color:var(--text-muted);margin-bottom:16px">Sent to ${esc(m.emailSentTo || '')} from aidan@theheadlinetheory.com</div>
+      <div style="font-size:13px;color:var(--text-muted);margin-bottom:16px">Sent to ${esc(m.emailSentTo || '')} from ${esc(readStaff(state.savedSettings, 'staff_owner').email)}</div>
       ${getClientInfo(m.client).autoCharge ? `<div style="font-size:13px;font-weight:600;color:#7c3aed;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:6px;padding:8px 12px;margin-bottom:12px">💳 Auto-charge client: charge their payment method on file in Stripe. A reminder card is in #client-payments.</div>` : ''}
       <a href="https://dashboard.stripe.com/invoices/${encodeURIComponent(m.result?.invoiceId || '')}" target="_blank" class="btn btn-ghost" style="margin-bottom:8px;display:inline-flex;align-items:center;gap:4px">
         ${getClientInfo(m.client).autoCharge ? 'Charge in Stripe' : 'View in Stripe'} ↗
@@ -772,7 +773,7 @@ function renderBulkReviewStep(m) {
 
   if (!m._bulkEmailInit || m._bulkEmailClient !== r.clientName) {
     m.emailTo = info.invoiceEmails;
-    m.emailCc = 'lars@theheadlinetheory.com';
+    m.emailCc = readStaff(state.savedSettings, 'staff_invoice_cc').join(', ');
     m.emailBody = defaultBody;
     m._bulkEmailInit = true;
     m._bulkEmailClient = r.clientName;
@@ -805,7 +806,7 @@ function renderBulkReviewStep(m) {
         </div>
       </div>
       <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;border:1px solid var(--border);border-radius:6px;padding:10px">
-        <div style="margin-bottom:4px"><strong>From:</strong> aidan@theheadlinetheory.com</div>
+        <div style="margin-bottom:4px"><strong>From:</strong> ${esc(readStaff(state.savedSettings, 'staff_owner').email)}</div>
         <div style="margin-bottom:6px">
           <strong>To:</strong>
           <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px">

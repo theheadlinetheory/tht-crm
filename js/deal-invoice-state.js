@@ -35,7 +35,7 @@ export function normalizePriceText(item) {
   return item;
 }
 
-export function newDraft(deal) {
+export function newDraft(deal, ownerEmail) {
   return {
     customerId: '',
     customerLabel: '',
@@ -45,7 +45,7 @@ export function newDraft(deal) {
     currency: 'usd',
     lineItems: [emptyLineItem()],
     memo: '',
-    footer: 'The Headline Theory · aidan@theheadlinetheory.com',
+    footer: ['The Headline Theory', ownerEmail].filter(Boolean).join(' · '),
     customFields: [],
     terms: 'net_7',
     customDueDate: '',

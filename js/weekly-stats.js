@@ -1,14 +1,12 @@
 // WEEKLY STATS — which campaign's numbers belong to which client, and what a refresh changes on a review screen that
 // is already being edited. Import-free, like weekly-template.js; tests in scripts/test-weekly-stats.mjs.
 
+import { clientKeywords, clientsFitting } from './campaign-match.js?v=20270101200000';
+import { clientOfCampaign } from './client-identity.js?v=20270101200000';
+export { clientKeywords };
+
 const str = v => (v == null ? '' : String(v));
 const FIELDS = ['sent', 'replies', 'positives'];
-
-export function clientKeywords(c) {
-  return str(c.campaignKeywords || '').split(',')
-    .concat(str(c.campaignName || '').split(','))
-    .map(k => k.trim().toLowerCase()).filter(Boolean);
-}
 
 /**
  * campaigns: the stats service's rows. runClients: the clients in this run; activeClients: every active client.
@@ -18,18 +16,24 @@ export function clientKeywords(c) {
 export function tallyStats(campaigns, runClients, activeClients) {
   const byClient = {}, unmatched = [];
   for (const c of runClients) byClient[c.name] = { client: c, sent: 0, replies: 0, positives: 0, campaigns: [], incomplete: false };
+  // The board's rule, over every client who could claim a campaign: ticked for this run or not.
+  const everyone = [...new Set([...runClients, ...activeClients])];
   for (const camp of campaigns) {
-    const n = str(camp.name).toLowerCase();
-    const owner = runClients.find(c => clientKeywords(c).some(k => n.includes(k)));
-    if (camp.error) { if (owner) byClient[owner.name].incomplete = true; continue; }
+    const linked = clientOfCampaign(everyone, camp.id);
+    const fits = linked ? [linked] : clientsFitting(camp.name, everyone);
+    const owner = fits.length === 1 ? runClients.find(c => c === fits[0]) : null;
+    if (camp.error) {
+      for (const c of fits) if (byClient[c.name]) byClient[c.name].incomplete = true;
+      continue;
+    }
     if (owner) {
       const b = byClient[owner.name];
       for (const f of FIELDS) b[f] += camp[f] || 0;
       if (camp.sent > 0) b.campaigns.push(camp.name);
-    } else if ((camp.sent || 0) > 0 && !activeClients.some(c => clientKeywords(c).some(k => n.includes(k)))) {
-      // Only campaigns NO active client claims are a problem. A campaign of an active client that simply is not
-      // ticked for this run is not.
-      unmatched.push(`${camp.name} (${camp.sent} sent)`);
+    } else if ((camp.sent || 0) > 0 && fits.length !== 1) {
+      // Campaigns no client, or two clients equally, claim are a problem. A campaign of an active client that simply is
+      // not ticked for this run is not.
+      unmatched.push(`${camp.name} (${camp.sent} sent${fits.length ? ', fits two clients' : ''})`);
     }
   }
   return { byClient, unmatched, errors: campaigns.filter(c => c.error).map(c => c.name + ': ' + c.error) };

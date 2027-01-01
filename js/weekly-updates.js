@@ -12,17 +12,17 @@
 //   CCs are ALSO editable here, on the idle checklist and on review rows.
 //   Lars's signature appended. The Client Info sheet is NOT used.
 // ═══════════════════════════════════════════════════════════
-import { replaceSetting } from './settings-merge.js?v=20270101190000';
-import { supabase } from './supabase-client.js?v=20270101190000';
-import { state } from './app.js?v=20270101190000';
-import { render } from './render.js?v=20270101190000';
-import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=20270101190000';
-import { esc, str, svgIcon, jsArg } from './utils.js?v=20270101190000';
-import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20270101190000';
-import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, applyWeeklyGroupTemplate, mergeWeeklyGroups, weeklyGreeting } from './weekly-template.js?v=20270101190000';
-import { clientKeywords, tallyStats, refreshRows } from './weekly-stats.js?v=20270101190000';
-import { agoLabel } from './analysis.js?v=20270101190000';
-import { readKept, writeKept, dropKept, keptDates } from './kept-data.js?v=20270101190000';
+import { replaceSetting } from './settings-merge.js?v=20270101200000';
+import { supabase } from './supabase-client.js?v=20270101200000';
+import { state } from './app.js?v=20270101200000';
+import { render } from './render.js?v=20270101200000';
+import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=20270101200000';
+import { esc, str, svgIcon, jsArg } from './utils.js?v=20270101200000';
+import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20270101200000';
+import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, applyWeeklyGroupTemplate, mergeWeeklyGroups, weeklyGreeting } from './weekly-template.js?v=20270101200000';
+import { clientKeywords, tallyStats, refreshRows } from './weekly-stats.js?v=20270101200000';
+import { agoLabel } from './analysis.js?v=20270101200000';
+import { readKept, writeKept, dropKept, keptDates } from './kept-data.js?v=20270101200000';
 
 // Both live on the fulfillment-dashboard Supabase project (verify_jwt=false)
 const STATS_PROXY_URL = 'https://zrmobsgcfcloufajemxj.supabase.co/functions/v1/smartlead-proxy';
@@ -191,7 +191,7 @@ export async function weeklyRefreshStats(){
     if(!(payload.data||[]).length) throw new Error('the stats service answered without any campaign');
     const t = tallyStats(payload.data, runClients, activeClients());
     const r = refreshRows(w.rows, t.byClient, row=>buildBody(row, w.rangeLabel));
-    w.statErrors = t.errors; w.unmatched = t.unmatched; w.statsAt = new Date().toISOString();
+    w.statErrors = t.errors; w.unmatched = t.unmatched; w.statsAt = new Date().toISOString(); w.statsCached = fromCache(payload);
     saveDraftNow();
     showToast((r.changed ? `Stats refreshed: ${r.changed} client${r.changed===1?'':'s'} changed` : 'Stats refreshed: no change')
       + (r.edited ? `, ${r.edited} with your own text: check the numbers in it` : '')
@@ -200,12 +200,14 @@ export async function weeklyRefreshStats(){
   finally{ w.statsRefreshing = false; render(); }
 }
 
+// The stats service says so when it answered from its own copy: the numbers can then be older than the time shown.
+const fromCache = payload => !!payload.cached;
 const STATS_OLD_MS = 24*3600000;
 const statsOld = w => !w.statsAt || Date.now()-Date.parse(w.statsAt) > STATS_OLD_MS;
 function statsAgeHtml(w){
   const at = w.statsAt ? new Date(w.statsAt) : null;
   const label = at ? `Stats fetched ${agoLabel(w.statsAt)} (${at.toLocaleString('en-US',{ weekday:'short', hour:'numeric', minute:'2-digit' })})` : 'Stats fetched at an unknown time';
-  return `<div style="font-size:12px;margin-top:4px;color:${statsOld(w)?'#b45309':'var(--text-muted)'}" title="When the CRM asked for them. The stats service may answer from its own copy, and does not say how old that is.">${esc(label)}
+  return `<div style="font-size:12px;margin-top:4px;color:${statsOld(w)?'#b45309':'var(--text-muted)'}" title="When the CRM asked for them. The stats service may answer from its own copy, and does not say how old that is.">${esc(label)}${w.statsCached?' <b style="color:#b45309">from the cache</b>':''}
     ${w.step==='review'?`<button ${btnG} ${w.statsRefreshing?'disabled':''} onclick="weeklyRefreshStats()">${w.statsRefreshing?'Refreshing…':'Refresh stats'}</button>`:''}</div>`;
 }
 
@@ -225,7 +227,7 @@ export async function weeklyPrepare(){
   try{
     const payload = await pullStats(range, runClients, { stale, progress: p=>{ w.progress=p; render(); } });
     if(!payload || stale()) return;
-    w.statsAt = new Date().toISOString();
+    w.statsAt = new Date().toISOString(); w.statsCached = fromCache(payload);
     const { byClient, unmatched, errors } = tallyStats(payload.data || [], runClients, activeClients());
     w.statErrors = errors; w.unmatched = unmatched;
 
