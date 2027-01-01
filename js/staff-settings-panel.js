@@ -3,12 +3,12 @@
 // ═══════════════════════════════════════════════════════════
 // The database refuses a change by anyone but an admin and a value that would send to nobody, and only an admin can
 // read the record of changes. Hiding the tab from others is a convenience, not the protection.
-import { state, settingsTab } from './app.js?v=20270101210635';
-import { supabase } from './supabase-client.js?v=20270101210635';
-import { showToast } from './api.js?v=20270101210635';
-import { isAdmin } from './auth.js?v=20270101210635';
-import { esc, jsArg } from './utils.js?v=20270101210635';
-import { STAFF_KINDS, staffSaveProblem, staffText, staffFromText } from './staff.js?v=20270101210635';
+import { state, settingsTab } from './app.js?v=20270102004109';
+import { supabase } from './supabase-client.js?v=20270102004109';
+import { showToast } from './api.js?v=20270102004109';
+import { isAdmin } from './auth.js?v=20270102004109';
+import { esc, jsArg } from './utils.js?v=20270102004109';
+import { STAFF_KINDS, staffSaveProblem, staffText, staffFromText } from './staff.js?v=20270102004109';
 
 let rows = null;     // key -> the stored text, as read
 let log = null;      // newest first; null = could not be read

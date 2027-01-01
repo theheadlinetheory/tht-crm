@@ -1,9 +1,9 @@
 // ═══════════════════════════════════════════════════════════
 // SETTINGS › PIPELINE CONFIG — stages, activity types and SOP sequences (split out of settings.js)
 // ═══════════════════════════════════════════════════════════
-import { settingsDraft } from './app.js?v=20270101210635';
-import { esc, svgIcon } from './utils.js?v=20270101210635';
-import { renderSettingsPanel, debouncedAutoSave } from './settings.js?v=20270101210635';
+import { settingsDraft } from './app.js?v=20270102004109';
+import { esc, svgIcon } from './utils.js?v=20270102004109';
+import { renderSettingsPanel, debouncedAutoSave } from './settings.js?v=20270102004109';
 
 let _expandedPipelineSections = { stages: false, activities: false, sop: false };
 

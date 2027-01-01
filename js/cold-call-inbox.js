@@ -10,9 +10,9 @@
 //
 // Sends the caller's CRM session, not a password: this repo is public, and
 // email-infra checks the token against our auth server (crm_auth.py).
-import { supabase } from './supabase-client.js?v=20270101210635';
-import { str } from './utils.js?v=20270101210635';
-import { checked } from './write-safety.js?v=20270101210635';
+import { supabase } from './supabase-client.js?v=20270102004109';
+import { str } from './utils.js?v=20270102004109';
+import { checked } from './write-safety.js?v=20270102004109';
 
 const FN_URL = 'https://email-infra.vercel.app/api/cold-call-inbox';
 

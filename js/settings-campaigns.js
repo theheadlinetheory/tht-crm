@@ -1,11 +1,11 @@
 // ═══════════════════════════════════════════════════════════
 // SETTINGS › CAMPAIGNS — who owns which acquisition campaign (split out of settings.js)
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20270101210635';
-import { invokeEdgeFunction } from './api.js?v=20270101210635';
-import { esc, jsArg, svgIcon } from './utils.js?v=20270101210635';
-import { getOwnerColor as authGetOwnerColor } from './auth.js?v=20270101210635';
-import { cachedUsers } from './settings-users.js?v=20270101210635';
+import { state } from './app.js?v=20270102004109';
+import { invokeEdgeFunction } from './api.js?v=20270102004109';
+import { esc, jsArg, svgIcon } from './utils.js?v=20270102004109';
+import { getOwnerColor as authGetOwnerColor } from './auth.js?v=20270102004109';
+import { cachedUsers } from './settings-users.js?v=20270102004109';
 
 // ─── Campaign Assignment Settings ───
 let _fetchedCampaigns = null;
