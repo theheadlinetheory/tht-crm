@@ -53,7 +53,7 @@ import { authedFetch } from './edge-auth.js?v=20261231100600'; // session token,
 import { renderSdrOwnerField } from './cold-call-owner.js?v=20261231100600';
 import { pushEvents, mergeTimeline } from './deal-timeline.js?v=20261231100600';
 import { notSaved } from './not-saved.js?v=20261231100600';
-import { stageNow } from './client-identity.js?v=20261231100600';
+import { adoptDeals, stageNow } from './client-identity.js?v=20261231100600';
 
 function actTypeClass(type){
   const t=(type||'').toLowerCase();
@@ -515,7 +515,7 @@ function startCardWatch(dealId){
   try{
     stopWatch=watchDeal(supabase, id, raw=>{
       if(!state.selectedDeal || String(state.selectedDeal.id)!==id) return;
-      const incoming=normalizeRow(raw);
+      const incoming=adoptDeals([normalizeRow(raw)], state.clients)[0];
       const dirty={...(casBase.get(id)||{}), ...(pendingDealFields[id]||{})};
       for(const k of Object.keys(casBase.get(id)||{})) dirty[k]=pendingDealFields[id]?.[k] ?? state.selectedDeal[k];
       const { apply, advance }=liveUpdate(state.selectedDeal, incoming, dirty, casBase.get(id)||{});
