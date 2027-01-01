@@ -5,7 +5,8 @@
 // The funnel's ledger (pipeline_leads, rebuilt hourly by the pipeline) already knows, for every lead that replied
 // since 2026-05-04, the furthest level it reached and why it left. This module reads it once and answers by deal id.
 // Both archive screens (the admin Archive tab and the employees' Archived Deals view) use it — keep them identical.
-import { supabase } from './api.js?v=20270101160000';
+import { supabase } from './api.js?v=20270101170000';
+import { withTimeout } from './sync-control.js?v=20270101170000';
 
 export const LEFT_AT_OPTIONS = ['Replied', 'Disco booked', 'Disco held', 'Demo booked', 'Demo held', 'Closed', 'Not in the funnel'];
 export const WHY_OPTIONS = ['No reason recorded', 'Said no / lost', 'Not right now', 'Cancelled, never rebooked', 'No-show', 'DQ on the disco', 'DQ on the demo', 'Removed by us', 'Still open'];
@@ -48,7 +49,8 @@ async function fetchAllLeads() {
 /** Load (or refresh) the ledger. Safe to call often: one request per 10 minutes. */
 export function loadJourneys(force) {
   if (!force && (_loading || Date.now() - _loadedAt < TTL_MS)) return _loading || Promise.resolve();
-  _loading = fetchAllLeads()
+  // A read that never answers ends after a minute, so a later call can try again.
+  _loading = withTimeout(fetchAllLeads(), 60000)
     .then(({ data, error }) => {
       if (error) { console.warn('[archive-journey]', error.message); return; }
       const m = new Map();

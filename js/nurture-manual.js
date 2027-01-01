@@ -5,18 +5,14 @@
 // (held or missed a demo, held a disco, or owned by MANUAL_OUTREACH_OWNER),
 // plus the deals already re-activated and mid-cadence. Actions reuse the
 // nurture handlers in rerun.js — this file only lays the list out.
-import { state } from './app.js?v=20270101160000';
-import { esc, getToday, fmtDate, svgIcon } from './utils.js?v=20270101160000';
-import { statCard } from './html-helpers.js?v=20270101160000';
-import { getNurtureItems, needsManualOutreach, matchesNurtureIndustry, getUrgencyBadge, ownerChip, demoHeldChip } from './rerun.js?v=20270101160000';
-import { journeyFor } from './archive-journey.js?v=20270101160000';
+import { state } from './app.js?v=20270101170000';
+import { esc, getToday, fmtDate, svgIcon } from './utils.js?v=20270101170000';
+import { statCard } from './html-helpers.js?v=20270101170000';
+import { getNurtureItems, needsManualOutreach, matchesNurtureIndustry, getUrgencyBadge, ownerChip, demoHeldChip, dealById, nurturePage, nurtureMoreHtml } from './rerun.js?v=20270101170000';
+import { journeyFor } from './archive-journey.js?v=20270101170000';
 
 const BTN = 'font-size:10px;padding:2px 8px;border-radius:4px';
 const CALL_BTN = `${BTN};background:#eff6ff;color:#2563eb;border:1px solid #bfdbfe;text-decoration:none;display:inline-flex;align-items:center;gap:2px`;
-
-function dealFor(dealId) {
-  return state.deals.find(d => String(d.id) === String(dealId));
-}
 
 function callButton(deal) {
   const phone = deal?.phone || deal?.mobilePhone || '';
@@ -54,7 +50,8 @@ function sectionHeader(title, count, hint) {
 
 function inProgressTable(deals, today) {
   if (!deals.length) return `<div class="rerun-empty" style="padding:16px">Nothing being re-activated right now.</div>`;
-  const rows = deals.map(deal => {
+  const page = nurturePage('inProgress', deals);
+  const rows = page.rows.map(deal => {
     const task = nextTask(deal.id);
     const badge = task ? getUrgencyBadge(task.dueDate, today) : null;
     return `<tr>
@@ -69,13 +66,14 @@ function inProgressTable(deals, today) {
   }).join('');
   return `<table class="rerun-table"><thead><tr>
     <th>Company</th><th>Last meeting</th><th>Next task</th><th>Due</th><th>Owner</th><th></th>
-  </tr></thead><tbody>${rows}</tbody></table>`;
+  </tr></thead><tbody>${rows}</tbody></table>${nurtureMoreHtml('inProgress', page)}`;
 }
 
-function nurtureTable(items, today, empty) {
+function nurtureTable(table, items, today, empty) {
   if (!items.length) return `<div class="rerun-empty" style="padding:16px">${empty}</div>`;
-  const rows = items.map(r => {
-    const deal = dealFor(r.dealId);
+  const page = nurturePage(table, items);
+  const rows = page.rows.map(r => {
+    const deal = dealById(r.dealId);
     const badge = getUrgencyBadge(r.followUpDate, today);
     return `<tr>
       <td style="font-weight:600;cursor:pointer" data-action="openNurtureDeal" data-id="${esc(r.dealId)}">${esc(r.dealName || r.company || '')}${demoHeldChip(r.dealId)}</td>
@@ -91,7 +89,7 @@ function nurtureTable(items, today, empty) {
   }).join('');
   return `<table class="rerun-table"><thead><tr>
     <th>Company</th><th>Last meeting</th><th>Follow-up</th><th>Note</th><th>Owner</th><th></th>
-  </tr></thead><tbody>${rows}</tbody></table>`;
+  </tr></thead><tbody>${rows}</tbody></table>${nurtureMoreHtml(table, page)}`;
 }
 
 export function renderManualReactivation() {
@@ -112,7 +110,7 @@ export function renderManualReactivation() {
     ${sectionHeader('In progress', inProgress.length, 'Re-activated — work the Day 1–3 tasks')}
     ${inProgressTable(inProgress, today)}
     ${sectionHeader('Due', due.length, 'Follow-up date reached — call, then Re-activate or Snooze')}
-    ${nurtureTable(due, today, 'Nobody due today.')}
+    ${nurtureTable('due', due, today, 'Nobody due today.')}
     ${sectionHeader('Waiting', later.length, 'Comes due on its follow-up date')}
-    ${nurtureTable(later, today, 'Nobody waiting.')}`;
+    ${nurtureTable('waiting', later, today, 'Nobody waiting.')}`;
 }

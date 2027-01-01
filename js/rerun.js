@@ -1,21 +1,22 @@
 // ═══════════════════════════════════════════════════════════
 // NURTURE — Two-bucket nurture pipeline (Not Now + Service Area Taken)
 // ═══════════════════════════════════════════════════════════
-import { dealIndustry, INDUSTRIES } from './deal-industry.js?v=20270101160000';
-import { state, store, pendingWrites } from './app.js?v=20270101160000';
-import { render } from './render.js?v=20270101160000';
-import { sbGetRerunQueue, sbAddToRerun, sbUpdateRerunItem, sbUpdateRerunStatus, sbUpdateDeal, sbUpdateActivity, archiveDealNow, camelToSnake, normalizeRow, invokeEdgeFunction } from './api.js?v=20270101160000';
-import { esc, getToday, fmtDate, svgIcon } from './utils.js?v=20270101160000';
-import { registerActions } from './delegate.js?v=20270101160000';
-import { statCard, filterSelect, modalWrap, modalHeader, modalFooter } from './html-helpers.js?v=20270101160000';
-import { NURTURE_NOT_NOW_SEQUENCE, ACQUISITION_STAGES, MANUAL_OUTREACH_OWNER } from './config.js?v=20270101160000';
-import { isAdmin, getOwnerNameForDeal, getOwnerColor, loadAssignableUsers } from './auth.js?v=20270101160000';
-import { dealHadDemo } from './demo-tracker.js?v=20270101160000';
-import { loadJourneys, journeyFor } from './archive-journey.js?v=20270101160000';
-import { assignReactivationSequence } from './activities.js?v=20270101160000';
-import { renderManualReactivation } from './nurture-manual.js?v=20270101160000';
-import { requestTrackerRemoval } from './tracker-removal.js?v=20270101160000';
-import { readKept, writeKept, dropKept } from './kept-data.js?v=20270101160000';
+import { dealIndustry, INDUSTRIES } from './deal-industry.js?v=20270101170000';
+import { state, store, pendingWrites } from './app.js?v=20270101170000';
+import { render } from './render.js?v=20270101170000';
+import { sbGetRerunQueue, sbAddToRerun, sbUpdateRerunItem, sbUpdateRerunStatus, sbUpdateDeal, sbUpdateActivity, archiveDealNow, camelToSnake, normalizeRow, invokeEdgeFunction } from './api.js?v=20270101170000';
+import { esc, getToday, fmtDate, svgIcon } from './utils.js?v=20270101170000';
+import { registerActions } from './delegate.js?v=20270101170000';
+import { statCard, filterSelect, modalWrap, modalHeader, modalFooter } from './html-helpers.js?v=20270101170000';
+import { NURTURE_NOT_NOW_SEQUENCE, ACQUISITION_STAGES, MANUAL_OUTREACH_OWNER } from './config.js?v=20270101170000';
+import { isAdmin, getOwnerNameForDeal, getOwnerColor, loadAssignableUsers } from './auth.js?v=20270101170000';
+import { dealHadDemo } from './demo-tracker.js?v=20270101170000';
+import { loadJourneys, journeyFor } from './archive-journey.js?v=20270101170000';
+import { assignReactivationSequence } from './activities.js?v=20270101170000';
+import { renderManualReactivation } from './nurture-manual.js?v=20270101170000';
+import { requestTrackerRemoval } from './tracker-removal.js?v=20270101170000';
+import { readKept, writeKept, dropKept } from './kept-data.js?v=20270101170000';
+import { ARCHIVE_PAGE, archivePage } from './archive-page.js?v=20270101170000';
 
 // ─── Data Loading ───
 
@@ -38,6 +39,33 @@ export function demoHeldChip(dealId) {
   return `<span title="Sat through a full demo — much higher intent than an email &quot;not now&quot;" style="display:inline-block;padding:1px 5px;border-radius:3px;font-size:9px;font-weight:700;letter-spacing:.03em;background:#ede9fe;color:#6d28d9;border:1px solid #c4b5fd;vertical-align:middle;margin-left:5px">DEMO HELD</span>`;
 }
 
+// ─── Drawing ───
+
+// Each long table draws a page at a time (as the Archive does), each with its own size, kept in state.nurtureShown.
+// Counts and exports use the whole list.
+export function nurturePage(table, list) {
+  return archivePage(list, '', state.nurtureShown[table]);
+}
+
+export function nurtureMoreHtml(table, { rows, total, more }) {
+  if (!more) return '';
+  return `<div style="padding:10px;text-align:center;font-size:12px;color:var(--text-muted)">Showing ${rows.length} of ${total}.
+    <button class="btn btn-ghost" data-action="nurtureShowMore" data-table="${table}" style="font-size:12px;padding:4px 12px;margin-left:4px">Show ${more} more</button></div>`;
+}
+
+const firstPages = () => { state.nurtureShown = {}; };
+
+// While a list is being built, deals are looked up in one Map instead of searching state.deals for every row.
+let _dealMap = null;
+export function dealById(id) {
+  return _dealMap ? _dealMap.get(String(id)) : state.deals.find(d => String(d.id) === String(id));
+}
+function withDealMap(build) {
+  const outer = _dealMap;
+  _dealMap ||= new Map(state.deals.map(d => [String(d.id), d]));
+  try { return build(); } finally { _dealMap = outer; }
+}
+
 // ─── Filter / Helper Functions ───
 
 export function getNurtureItems(bucket) {
@@ -50,7 +78,7 @@ export function getNurtureItems(bucket) {
 /** The Nurture industry filter: the deal's own vertical, else its campaign name. True when no filter is set. */
 export function matchesNurtureIndustry(dealId, campaignName) {
   if (!state.nurtureFilterIndustry) return true;
-  const deal = state.deals.find(d => String(d.id) === String(dealId));
+  const deal = dealById(dealId);
   return dealIndustry({ vertical: deal?.vertical, campaignName: deal?.campaignName || campaignName }) === state.nurtureFilterIndustry;
 }
 
@@ -98,7 +126,7 @@ function hadDemoOrNoShow(dealId) {
 export function needsManualOutreach(item) {
   ensureJourneysLoaded();
   if (hadDemoOrNoShow(item.dealId) || journeyFor(item.dealId).hadMeeting) return true;
-  const deal = state.deals.find(d => String(d.id) === String(item.dealId));
+  const deal = dealById(item.dealId);
   return !!deal && getOwnerNameForDeal(deal) === MANUAL_OUTREACH_OWNER;
 }
 
@@ -358,7 +386,7 @@ function markDueIdsSeen(items) {
 // dropdown copy of that list was removed 2026-11-15; renderNurtureDropdown now
 // returns '' — restore by reverting that commit).
 export function renderDueTodayBanner() {
-  const dueItems = getManualDueItems();
+  const dueItems = withDealMap(getManualDueItems);
   if (!dueItems.length) return '';
   const seen = readSeenDueIds();
   const unseen = dueItems.filter(r => !seen.has(String(r.id))).length;
@@ -439,6 +467,10 @@ function nurtureSubTabBar(view) {
 }
 
 export function renderNurtureTab() {
+  return withDealMap(buildNurtureTab);
+}
+
+function buildNurtureTab() {
   const view = state.nurtureSubTab === 'automated' ? 'automated' : 'manual';
   let h = `<div class="rerun-container">${nurtureSubTabBar(view)}`;
   h += view === 'manual' ? renderManualReactivation() : renderAutomatedNurture();
@@ -493,7 +525,8 @@ function renderAutomatedNurture() {
         </tr></thead><tbody>`;
 
       const today = getToday();
-      for (const r of notNowItems) {
+      const page = nurturePage('pool', notNowItems);
+      for (const r of page.rows) {
         const followUp = r.followUpDate || '';
         const badge = getUrgencyBadge(followUp, today);
         const statusLabel = badge.label || 'Scheduled';
@@ -506,7 +539,7 @@ function renderAutomatedNurture() {
           <td style="font-weight:600">${esc(followUp ? fmtDate(followUp) : '-')}</td>
           <td><span style="font-size:11px;font-weight:600;color:${statusColor}">${statusLabel}</span></td>
           <td style="color:var(--text-muted);font-size:11px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.notes || '')}">${esc(r.notes || '')}</td>
-          <td>${ownerChip(state.deals.find(d => String(d.id) === String(r.dealId)), r.dealId)}</td>
+          <td>${ownerChip(dealById(r.dealId), r.dealId)}</td>
           <td style="white-space:nowrap">
             <button class="btn" style="font-size:10px;padding:2px 8px;background:#ede9fe;color:#7c3aed;border:1px solid #c4b5fd" data-action="reactivateNurtureDeal" data-id="${esc(r.id)}" data-deal-id="${esc(r.dealId)}">Re-activate</button>
             <button class="btn" style="font-size:10px;padding:2px 8px;background:#fef3c7;color:#d97706;border:1px solid #fde68a" data-action="snoozeNurtureDeal" data-id="${esc(r.id)}" data-deal-id="${esc(r.dealId)}">Snooze</button>
@@ -514,7 +547,7 @@ function renderAutomatedNurture() {
           </td>
         </tr>`;
       }
-      h += `</tbody></table>`;
+      h += `</tbody></table>${nurtureMoreHtml('pool', page)}`;
     }
     h += `</div>`;
 
@@ -536,7 +569,8 @@ function renderAutomatedNurture() {
           <th>Company</th><th>Contact</th><th>Blocked by</th><th>Date Added</th><th>Note</th><th></th>
         </tr></thead><tbody>`;
 
-      for (const r of satItems) {
+      const page = nurturePage('taken', satItems);
+      for (const r of page.rows) {
         const checked = state.satSelected.has(r.id);
         h += `<tr>
           <td><input type="checkbox" data-action="toggleSATSelect" data-id="${esc(r.id)}" ${checked ? 'checked' : ''}></td>
@@ -551,7 +585,7 @@ function renderAutomatedNurture() {
           </td>
         </tr>`;
       }
-      h += `</tbody></table>`;
+      h += `</tbody></table>${nurtureMoreHtml('taken', page)}`;
 
       // Bulk action bar
       if (state.satSelected.size > 0) {
@@ -765,14 +799,17 @@ registerActions({
 
   // Filters
   nurtureFilterCampaign(el) {
+    firstPages();
     state.nurtureFilterCampaign = el.value;
     render();
   },
   nurtureFilterBucket(el) {
+    firstPages();
     state.nurtureFilterBucket = el.value;
     render();
   },
   nurtureFilterIndustry(el) {
+    firstPages();
     state.nurtureFilterIndustry = el.value;
     render();
   },
@@ -865,6 +902,7 @@ registerActions({
   // The chip: mark what is due as seen (turns the "new" highlight off) and open the Manual list.
   openNurtureFromChip() {
     markDueIdsSeen(getManualDueItems());
+    firstPages();
     state.nurtureSubTab = 'manual';
     if (window.switchAcqSubTab) window.switchAcqSubTab('nurture');
   },
@@ -1049,12 +1087,20 @@ registerActions({
     }
   },
 
+  nurtureShowMore(el) {
+    const table = el.dataset.table;
+    state.nurtureShown = { ...state.nurtureShown, [table]: Math.max(ARCHIVE_PAGE, state.nurtureShown[table] || 0) + ARCHIVE_PAGE };
+    render();
+  },
+
   switchNurtureView(el) {
+    firstPages();
     state.nurtureSubTab = el.dataset.view;
     render();
   },
   openManualReactivation() {
     state._nurtureDropdownOpen = false;
+    firstPages();
     state.nurtureSubTab = 'manual';
     if (window.switchAcqSubTab) window.switchAcqSubTab('nurture');
   },

@@ -1,16 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // AUTH — Supabase Auth (Google OAuth), roles, campaign assignments
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20270101160000';
-import { state } from './app.js?v=20270101160000';
-import { render } from './render.js?v=20270101160000';
-import { getVisiblePipelinesWithArchive } from './search.js?v=20270101160000';
-import { esc, svgIcon } from './utils.js?v=20270101160000';
-import { resolveRoutingOwner } from './routing-rules.js?v=20270101160000';
-import { mergeSetting } from './settings-merge.js?v=20270101160000';
-import { checked } from './write-safety.js?v=20270101160000';
-import { resetPayPlans } from './pay-plans.js?v=20270101160000';
-import { openKept, closeKept } from './kept-data.js?v=20270101160000';
+import { supabase } from './supabase-client.js?v=20270101170000';
+import { state } from './app.js?v=20270101170000';
+import { render } from './render.js?v=20270101170000';
+import { getVisiblePipelinesWithArchive } from './search.js?v=20270101170000';
+import { esc, svgIcon } from './utils.js?v=20270101170000';
+import { resolveRoutingOwner } from './routing-rules.js?v=20270101170000';
+import { mergeSetting } from './settings-merge.js?v=20270101170000';
+import { checked } from './write-safety.js?v=20270101170000';
+import { resetPayPlans } from './pay-plans.js?v=20270101170000';
+import { openKept, closeKept } from './kept-data.js?v=20270101170000';
 
 export let currentUser = null;
 
@@ -224,7 +224,7 @@ async function persistAssignment(campaignName, userName){
     if(current) state.campaignAssignments = current;
   } catch(e){
     console.warn('Failed to save campaign assignment:', e);
-    import('./api.js?v=20270101160000').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
+    import('./api.js?v=20270101170000').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
     await loadCampaignAssignments(); // undo the optimistic change on screen
     render();
   }
@@ -310,6 +310,7 @@ export function resetAppState(){
   state.archiveLoaded = false;
   state.archiveData = [];
   state.nurtureSubTab = 'manual';
+  state.nurtureShown = {};
   state.searchQuery = '';
   state.searchResults = null;
   state.bulkMode = false;

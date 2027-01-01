@@ -44,6 +44,7 @@ const realTimeout = globalThis.setTimeout;
 globalThis.setTimeout = (fn, ms, ...a) => realTimeout(fn, ms >= 60000 ? 5 : ms, ...a);
 hang = true; await archive.loadArchive(true); hang = false;
 assert.equal(state.archiveLoaded, true);
+assert.equal(document.getElementById('api-toast').textContent, 'Archive could not be loaded. Press Refresh to try again.');
 const before = archiveReads; await archive.loadArchive(true); assert.ok(archiveReads > before);
 globalThis.setTimeout = realTimeout;
 
