@@ -75,6 +75,8 @@ assert.equal(resolveClientName('Calm', names), 'Calm Co');
 assert.equal(resolveClientName('Time Savers', names), 'Time Savers');
 assert.equal(resolveClientName('calm  co', names), 'Calm Co');
 
+assert.deepEqual([I.looseClientName('Ac', [a, c]), I.looseClientName('Calm', [a, b, c]), I.looseClientName('Ac', clients)], ['Zeta Grounds', 'Calm Co', null], 'the start of a former name still counts for its client, never between two');
+
 // lists and whole values
 const calls = [];
 const srv = answer => ({ rpc: async (name, args) => { calls.push([name, args]); return answer; } });

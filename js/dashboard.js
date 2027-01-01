@@ -94,7 +94,7 @@ export function getStagesForPipeline(pip){
 export function resolveClientName(rawName) {
   if (!rawName) return rawName;
   const client = clientByName(state.clients, rawName);
-  return client ? client.name : looseClientName(rawName, state.clients.map(c => c.name)) || rawName;
+  return client ? client.name : looseClientName(rawName, state.clients) || rawName;
 }
 
 function getClientForDeal(deal) {

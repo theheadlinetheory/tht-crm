@@ -43,15 +43,17 @@ export function clientByName(clients, name) {
 
 /**
  * For counts on a screen only, never for money or a message: old rows without an id carry the start of a client's name
- * (or more than the name). Answers only where exactly one client fits; null otherwise.
+ * (or more than the name). Answers only where exactly one client fits; null otherwise. clients: names, or clients, whose
+ * former names count too, so a count does not drop when a client is renamed.
  */
-export function looseClientName(name, names) {
+export function looseClientName(name, clients) {
   const key = clientNameKey(name);
   if (!key) return null;
-  const fits = (names || []).filter(n => { const k = clientNameKey(n); return k && (k.startsWith(key) || key.startsWith(k)); });
+  const known = c => (typeof c === 'string' ? [c] : [c.name, ...(c.formerNames || [])]);
+  const fits = (clients || []).filter(c => known(c).some(n => { const k = clientNameKey(n); return k && (k.startsWith(key) || key.startsWith(k)); }));
   if (fits.length !== 1) return null;
   noteByName('part of a name');
-  return fits[0];
+  return typeof fits[0] === 'string' ? fits[0] : fits[0].name;
 }
 
 /** The client of a billing row, meeting, pass-off…: by id; by its whole name only when the row has no id. */
