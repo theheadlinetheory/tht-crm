@@ -3,3 +3,4 @@
 
 # Lint tooling installed by scripts/lint.mjs
 scripts/lint/node_modules/
+_site/
