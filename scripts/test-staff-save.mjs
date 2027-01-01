@@ -173,5 +173,87 @@ settings.tidyLeadMailCc('c1', input);
 assert.equal(input.value, 'x@client.test');
 assert.equal(note.textContent, '');
 
+// ─── A field typed over a value that somebody else changed since is still refused ───
+const typeIn = (key, text) => panel.editStaffSetting(key, text);
+settings.openSettings('staff');
+await wait();
+stored.staff_invoice_cc = '["base@tht.test"]';
+settings.openSettings('staff');
+await wait();
+typeIn('staff_invoice_cc', 'mine@tht.test');
+stored.staff_invoice_cc = '["theirs@tht.test"]'; // another admin
+typeIn('staff_checkin_guest', 'other@tht.test');
+assert.equal(await panel.saveStaffSetting('staff_checkin_guest'), true, 'saving another setting reads again');
+typeIn('staff_invoice_cc', 'base@tht.test');
+// Saved like that, nothing is written, and the field is redrawn to show what is stored now.
+const realRefresh = globalThis.refreshSettingsBody;
+let shown = 0;
+globalThis.refreshSettingsBody = () => { shown++; };
+assert.equal(await panel.saveStaffSetting('staff_invoice_cc'), true);
+globalThis.refreshSettingsBody = realRefresh;
+assert.equal(shown, 1);
+assert.equal(stored.staff_invoice_cc, '["theirs@tht.test"]');
+// Typed over the same old text again, then changed: refused.
+stored.staff_invoice_cc = '["base@tht.test"]';
+settings.openSettings('staff');
+await wait();
+typeIn('staff_invoice_cc', 'mine@tht.test');
+stored.staff_invoice_cc = '["theirs@tht.test"]';
+typeIn('staff_checkin_guest', 'again@tht.test');
+assert.equal(await panel.saveStaffSetting('staff_checkin_guest'), true);
+typeIn('staff_invoice_cc', 'base@tht.test');
+typeIn('staff_invoice_cc', 'new@tht.test');
+assert.equal(await panel.saveStaffSetting('staff_invoice_cc'), false);
+assert.equal(stored.staff_invoice_cc, '["theirs@tht.test"]', 'their change is not replaced unseen');
+
+// ─── Typing on while a save is running: the later text is kept and reported ───
+typeIn('staff_invoice_cc', 'first@tht.test');
+const answerDb = db.handler;
+let release;
+db.handler = async q => {
+  if (q.table === 'crm_settings' && q.op === 'update') await new Promise(r => { release = r; });
+  return answerDb(q);
+};
+saving = saveAll();
+for (let i = 0; i < 100 && !release; i++) await wait(2);
+typeIn('staff_invoice_cc', 'second@tht.test');
+db.handler = answerDb;
+release();
+banner = await saving;
+assert.equal(stored.staff_invoice_cc, '["first@tht.test"]');
+assert.doesNotMatch(banner, /Saved Successfully/);
+assert.match(banner, /Not saved: Copied on invoices/);
+assert.match(panel.renderStaffSettings(), /second@tht\.test/);
+assert.match(await saveAll(), /Saved Successfully/);
+assert.equal(stored.staff_invoice_cc, '["second@tht.test"]');
+
+// ─── A copy address finished after an autosave sent the shorter one follows on leaving the field ───
+const copySent = () => updates('clients').at(-1).values.lead_mail_cc;
+settings.openSettings('clients');
+settings.updateClientField('c1', 'leadMailCc', 'ann@client.co');
+settings.debouncedAutoSave(); // started by another field
+await wait();
+assert.equal(copySent(), 'ann@client.co');
+settings.updateClientField('c1', 'leadMailCc', 'ann@client.com');
+settings.tidyLeadMailCc('c1', { value: 'ann@client.com' });
+await wait();
+assert.equal(copySent(), 'ann@client.com');
+
+// ─── A staff answer does not redraw another tab ───
+const redrawBody = globalThis.refreshSettingsBody;
+let redraws = 0;
+settings.openSettings('staff');
+await wait();
+typeIn('staff_invoice_cc', 'third@tht.test');
+globalThis.settingsTab = 'templates';
+globalThis.refreshSettingsBody = () => { redraws++; };
+assert.match(await saveAll(), /Saved Successfully/);
+assert.equal(stored.staff_invoice_cc, '["third@tht.test"]');
+assert.equal(redraws, 0, 'what is being typed on the open tab stays');
+globalThis.settingsTab = 'staff';
+panel.redraw();
+assert.equal(redraws, 1, 'the Staff tab itself is redrawn');
+globalThis.refreshSettingsBody = redrawBody;
+
 process.stdout.write('staff-save: all passed\n');
 process.exit(0);

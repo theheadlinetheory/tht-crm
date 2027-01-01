@@ -1,18 +1,18 @@
 // ═══════════════════════════════════════════════════════════
 // EMAIL — Forward to client, lead tracker push, send to thread
 // ═══════════════════════════════════════════════════════════
-import { readStaff, leadMailCcs } from './staff.js?v=20270101205556';
-import { adoptRows } from './client-identity.js?v=20270101205556';
-import { isSdr } from './auth.js?v=20270101205556';
-import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20270101205556';
-import { render, refreshModal } from './render.js?v=20270101205556';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api.js?v=20270101205556';
-import { esc, str, svgIcon, stripHtml, applyTemplate, jsArg } from './utils.js?v=20270101205556';
-import { DEFAULT_DELIVERY_TEMPLATE } from './settings.js?v=20270101205556';
-import { findClientForDeal, lookupClientInfo, getClientThreadId, clientNamed } from './client-info.js?v=20270101205556';
-import { forwardWithRetry, createPassoffRunner, passoffRunning } from './passoff-core.js?v=20270101205556';
-import { notePassoffStatus } from './passoff.js?v=20270101205556';
-import { CRM_BASE_URL } from './config.js?v=20270101205556';
+import { readStaff, leadMailCcs } from './staff.js?v=20270101210635';
+import { adoptRows } from './client-identity.js?v=20270101210635';
+import { isSdr } from './auth.js?v=20270101210635';
+import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20270101210635';
+import { render, refreshModal } from './render.js?v=20270101210635';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api.js?v=20270101210635';
+import { esc, str, svgIcon, stripHtml, applyTemplate, jsArg } from './utils.js?v=20270101210635';
+import { DEFAULT_DELIVERY_TEMPLATE } from './settings.js?v=20270101210635';
+import { findClientForDeal, lookupClientInfo, getClientThreadId, clientNamed } from './client-info.js?v=20270101210635';
+import { forwardWithRetry, createPassoffRunner, passoffRunning } from './passoff-core.js?v=20270101210635';
+import { notePassoffStatus } from './passoff.js?v=20270101210635';
+import { CRM_BASE_URL } from './config.js?v=20270101210635';
 
 function formatEmailBody(html){
   if(!html) return '';
@@ -235,7 +235,7 @@ export async function autoPushToTracker(deal){
   }
 
   // Insert into lead_tracker table
-  const { sbCreateTrackerEntry, normalizeRow } = await import('./api.js?v=20270101205556');
+  const { sbCreateTrackerEntry, normalizeRow } = await import('./api.js?v=20270101210635');
   const entry = await sbCreateTrackerEntry({
     deal_id: deal.id,
     client_name: clientName,

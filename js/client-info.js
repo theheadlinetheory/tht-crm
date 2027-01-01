@@ -1,13 +1,13 @@
 // ═══════════════════════════════════════════════════════════
 // CLIENT-INFO — Client data, thread IDs, lookup functions
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20270101205556';
-import { CLIENT_PALETTE } from './config.js?v=20270101205556';
-import { str, uid } from './utils.js?v=20270101205556';
-import { sbCreateClient, sbUpdateClient, camelToSnake } from './api.js?v=20270101205556';
-import { clientByName, clientOfCampaign, clientOfCard } from './client-identity.js?v=20270101205556';
-import { clientsFitting } from './campaign-match.js?v=20270101205556';
-import { answeredQuestions } from './client-acquisition.js?v=20270101205556';
+import { state, store, pendingWrites } from './app.js?v=20270101210635';
+import { CLIENT_PALETTE } from './config.js?v=20270101210635';
+import { str, uid } from './utils.js?v=20270101210635';
+import { sbCreateClient, sbUpdateClient, camelToSnake } from './api.js?v=20270101210635';
+import { clientByName, clientOfCampaign, clientOfCard } from './client-identity.js?v=20270101210635';
+import { clientsFitting } from './campaign-match.js?v=20270101210635';
+import { answeredQuestions } from './client-acquisition.js?v=20270101210635';
 
 // ─── Derive campaign keyword from client name ───
 const SKIP_PREFIXES = /^(the|a|an)\s+/i;

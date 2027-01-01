@@ -25,17 +25,17 @@
 // An unmatched caller's voicemail is transcribed by callback-sync (Aidan 2026-12-22) and shown under the row; a company,
 // full name or number they said can become a suggestion the same way ("in their voicemail they said …").
 
-import { state } from './app.js?v=20270101205556';
-import { render } from './render.js?v=20270101205556';
-import { supabase } from './supabase-client.js?v=20270101205556';
-import { esc, str } from './utils.js?v=20270101205556';
-import { currentUser, isSdr } from './auth.js?v=20270101205556';
-import { registerActions } from './delegate.js?v=20270101205556';
-import { callNumberInJustCall } from './dialer.js?v=20270101205556';
-import { selectAllPages } from './paging.js?v=20270101205556';
-import { adoptRows, clientOfCard, keepNames } from './client-identity.js?v=20270101205556';
-import { applyCallEvent, liveClaim } from './callback-state.js?v=20270101205556';
-import { reportError } from './error-report.js?v=20270101205556';
+import { state } from './app.js?v=20270101210635';
+import { render } from './render.js?v=20270101210635';
+import { supabase } from './supabase-client.js?v=20270101210635';
+import { esc, str } from './utils.js?v=20270101210635';
+import { currentUser, isSdr } from './auth.js?v=20270101210635';
+import { registerActions } from './delegate.js?v=20270101210635';
+import { callNumberInJustCall } from './dialer.js?v=20270101210635';
+import { selectAllPages } from './paging.js?v=20270101210635';
+import { adoptRows, clientOfCard, keepNames } from './client-identity.js?v=20270101210635';
+import { applyCallEvent, liveClaim } from './callback-state.js?v=20270101210635';
+import { reportError } from './error-report.js?v=20270101210635';
 
 const LOOKBACK_DAYS = 30;
 const RECENT_DAYS = 14;     // open callbacks older than this fold away under "Older"

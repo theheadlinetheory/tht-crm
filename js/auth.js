@@ -1,17 +1,17 @@
 // ═══════════════════════════════════════════════════════════
 // AUTH — Supabase Auth (Google OAuth), roles, campaign assignments
 // ═══════════════════════════════════════════════════════════
-import { readStaff } from './staff.js?v=20270101205556';
-import { supabase } from './supabase-client.js?v=20270101205556';
-import { state } from './app.js?v=20270101205556';
-import { render } from './render.js?v=20270101205556';
-import { getVisiblePipelinesWithArchive } from './search.js?v=20270101205556';
-import { esc, svgIcon } from './utils.js?v=20270101205556';
-import { resolveRoutingOwner } from './routing-rules.js?v=20270101205556';
-import { mergeSetting } from './settings-merge.js?v=20270101205556';
-import { checked } from './write-safety.js?v=20270101205556';
-import { resetPayPlans } from './pay-plans.js?v=20270101205556';
-import { openKept, closeKept } from './kept-data.js?v=20270101205556';
+import { readStaff } from './staff.js?v=20270101210635';
+import { supabase } from './supabase-client.js?v=20270101210635';
+import { state } from './app.js?v=20270101210635';
+import { render } from './render.js?v=20270101210635';
+import { getVisiblePipelinesWithArchive } from './search.js?v=20270101210635';
+import { esc, svgIcon } from './utils.js?v=20270101210635';
+import { resolveRoutingOwner } from './routing-rules.js?v=20270101210635';
+import { mergeSetting } from './settings-merge.js?v=20270101210635';
+import { checked } from './write-safety.js?v=20270101210635';
+import { resetPayPlans } from './pay-plans.js?v=20270101210635';
+import { openKept, closeKept } from './kept-data.js?v=20270101210635';
 
 export let currentUser = null;
 
@@ -224,7 +224,7 @@ async function persistAssignment(campaignName, userName){
     if(current) state.campaignAssignments = current;
   } catch(e){
     console.warn('Failed to save campaign assignment:', e);
-    import('./api.js?v=20270101205556').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
+    import('./api.js?v=20270101210635').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
     await loadCampaignAssignments(); // undo the optimistic change on screen
     render();
   }

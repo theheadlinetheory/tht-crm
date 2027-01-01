@@ -31,14 +31,14 @@
 //
 // Admin-only, like the Renewals tab it replaced (the Schedule shows retainer amounts).
 // ═══════════════════════════════════════════════════════════
-import { clientById, clientByName, sameClientName } from './client-identity.js?v=20270101205556';
-import { state, store } from './app.js?v=20270101205556';
-import { render } from './render.js?v=20270101205556';
-import { supabase } from './supabase-client.js?v=20270101205556';
-import { sbCreateDeal, camelToSnake, showToast } from './api.js?v=20270101205556';
-import { RENEWAL_STAGES, JOURNEY_STAGES, UPSELL_STAGES } from './config.js?v=20270101205556';
-import { esc, str, uid, getToday, jsArg } from './utils.js?v=20270101205556';
-import { moveDeal, clearAllDragOver } from './deals.js?v=20270101205556';
+import { clientById, clientByName, sameClientName } from './client-identity.js?v=20270101210635';
+import { state, store } from './app.js?v=20270101210635';
+import { render } from './render.js?v=20270101210635';
+import { supabase } from './supabase-client.js?v=20270101210635';
+import { sbCreateDeal, camelToSnake, showToast } from './api.js?v=20270101210635';
+import { RENEWAL_STAGES, JOURNEY_STAGES, UPSELL_STAGES } from './config.js?v=20270101210635';
+import { esc, str, uid, getToday, jsArg } from './utils.js?v=20270101210635';
+import { moveDeal, clearAllDragOver } from './deals.js?v=20270101210635';
 
 export const RENEWAL_PIPELINE = 'Renewal';
 const FIRST_STAGE = JOURNEY_STAGES[0].id;

@@ -6,12 +6,12 @@
 // including ones later called back. Rendered under the Weekly Intake chart on
 // the Client Fulfillment dashboard; channel = All / Cold email / Cold call.
 // ═══════════════════════════════════════════════════════════
-import { clientOf } from './client-identity.js?v=20270101205556';
-import { clientRules } from './client-rules.js?v=20270101205556';
-import { state } from './app.js?v=20270101205556';
-import { render } from './render.js?v=20270101205556';
-import { esc } from './utils.js?v=20270101205556';
-import { registerActions } from './delegate.js?v=20270101205556';
+import { clientOf } from './client-identity.js?v=20270101210635';
+import { clientRules } from './client-rules.js?v=20270101210635';
+import { state } from './app.js?v=20270101210635';
+import { render } from './render.js?v=20270101210635';
+import { esc } from './utils.js?v=20270101210635';
+import { registerActions } from './delegate.js?v=20270101210635';
 
 // Ioannis's first payroll month
 const SETTER_START = '2026-03-01';

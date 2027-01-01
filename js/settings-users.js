@@ -1,12 +1,12 @@
 // ═══════════════════════════════════════════════════════════
 // SETTINGS › USERS — the people, their roles and invites (split out of settings.js)
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20270101205556';
-import { supabase } from './api.js?v=20270101205556';
-import { esc, jsArg } from './utils.js?v=20270101205556';
-import { currentUser, loadAllUsers, updateUserRole, updateUserName, updateUserTagColor, updateUserPhoto, deleteUser, TAG_PALETTE } from './auth.js?v=20270101205556';
-import { renderExternalAccessSettings, loadExternalAccess } from './external-access.js?v=20270101205556';
-import { checked } from './write-safety.js?v=20270101205556';
+import { state } from './app.js?v=20270101210635';
+import { supabase } from './api.js?v=20270101210635';
+import { esc, jsArg } from './utils.js?v=20270101210635';
+import { currentUser, loadAllUsers, updateUserRole, updateUserName, updateUserTagColor, updateUserPhoto, deleteUser, TAG_PALETTE } from './auth.js?v=20270101210635';
+import { renderExternalAccessSettings, loadExternalAccess } from './external-access.js?v=20270101210635';
+import { checked } from './write-safety.js?v=20270101210635';
 
 export function renderUsersSettings(){
   let h = `<div class="settings-section">
