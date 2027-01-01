@@ -1,16 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // ACTIVITIES — Activity CRUD, SOP sequences, overdue tracking
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites, completedActivityIds, deletedActivityIds, inFlightActivityIds } from './app.js?v=20270101200000';
-import { SOP_DAYS, CLIENT_SOP_DAYS, PRE_CALL_SEQUENCE, NO_SHOW_SEQUENCE, REACTIVATION_DAYS } from './config.js?v=20270101200000';
-import { render, refreshModal } from './render.js?v=20270101200000';
-import { sbCreateActivity, sbUpdateActivity, sbDeleteActivity, camelToSnake } from './api.js?v=20270101200000';
-import { notSaved } from './not-saved.js?v=20270101200000';
-import { uid, getToday, isValidDate, fmtTime12, esc, jsArg } from './utils.js?v=20270101200000';
-import { findClientForDeal } from './client-info.js?v=20270101200000';
-import { isDay1EmailTask, askEmailTemplate } from './email-template-pick.js?v=20270101200000';
-import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20270101200000';
-import { readKept, writeKept } from './kept-data.js?v=20270101200000';
+import { state, store, pendingWrites, completedActivityIds, deletedActivityIds, inFlightActivityIds } from './app.js?v=20270101210000';
+import { SOP_DAYS, CLIENT_SOP_DAYS, PRE_CALL_SEQUENCE, NO_SHOW_SEQUENCE, REACTIVATION_DAYS } from './config.js?v=20270101210000';
+import { render, refreshModal } from './render.js?v=20270101210000';
+import { sbCreateActivity, sbUpdateActivity, sbDeleteActivity, camelToSnake } from './api.js?v=20270101210000';
+import { notSaved } from './not-saved.js?v=20270101210000';
+import { uid, getToday, isValidDate, fmtTime12, esc, jsArg } from './utils.js?v=20270101210000';
+import { findClientForDeal } from './client-info.js?v=20270101210000';
+import { isDay1EmailTask, askEmailTemplate } from './email-template-pick.js?v=20270101210000';
+import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20270101210000';
+import { readKept, writeKept } from './kept-data.js?v=20270101210000';
 
 // One retry loop, inside sbCall: it raises the "Not saved" notice only after the last try.
 const ACTIVITY_RETRIES = { retries: 3 };
