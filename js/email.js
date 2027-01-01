@@ -1,16 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // EMAIL — Forward to client, lead tracker push, send to thread
 // ═══════════════════════════════════════════════════════════
-import { isSdr } from './auth.js?v=20261231100600';
-import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20261231100600';
-import { render, refreshModal } from './render.js?v=20261231100600';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api.js?v=20261231100600';
-import { esc, str, svgIcon, stripHtml, applyTemplate, jsArg } from './utils.js?v=20261231100600';
-import { DEFAULT_DELIVERY_TEMPLATE } from './settings.js?v=20261231100600';
-import { findClientForDeal, lookupClientInfo, getClientThreadId } from './client-info.js?v=20261231100600';
-import { forwardWithRetry, createPassoffRunner, passoffRunning } from './passoff-core.js?v=20261231100600';
-import { notePassoffStatus } from './passoff.js?v=20261231100600';
-import { CRM_BASE_URL } from './config.js?v=20261231100600';
+import { isSdr } from './auth.js?v=20270101130000';
+import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20270101130000';
+import { render, refreshModal } from './render.js?v=20270101130000';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api.js?v=20270101130000';
+import { esc, str, svgIcon, stripHtml, applyTemplate, jsArg } from './utils.js?v=20270101130000';
+import { DEFAULT_DELIVERY_TEMPLATE } from './settings.js?v=20270101130000';
+import { findClientForDeal, lookupClientInfo, getClientThreadId } from './client-info.js?v=20270101130000';
+import { forwardWithRetry, createPassoffRunner, passoffRunning } from './passoff-core.js?v=20270101130000';
+import { notePassoffStatus } from './passoff.js?v=20270101130000';
+import { CRM_BASE_URL } from './config.js?v=20270101130000';
 
 function formatEmailBody(html){
   if(!html) return '';
@@ -233,7 +233,7 @@ export async function autoPushToTracker(deal){
   }
 
   // Insert into lead_tracker table
-  const { sbCreateTrackerEntry, normalizeRow } = await import('./api.js?v=20261231100600');
+  const { sbCreateTrackerEntry, normalizeRow } = await import('./api.js?v=20270101130000');
   const entry = await sbCreateTrackerEntry({
     deal_id: deal.id,
     client_name: clientName,
@@ -286,7 +286,7 @@ export async function openPassOffPreview(dealId, clientName){
 
   const forwarded=deal.forwardedAt && str(deal.forwardedAt).trim()!=='';
   const ghlPushed=deal.pushedToGhl && str(deal.pushedToGhl).trim()!=='';
-  const ghlConfigured=client.ghlConfigured||(str(client.ghlLocationId).trim()&&str(client.ghlApiKey).trim());
+  const ghlConfigured=client.ghlConfigured||(str(client.ghlLocationId).trim()&&client.ghlKeyOnFile);
 
   const fwdStatus=forwarded?`<span style="color:#059669">Already forwarded ${new Date(deal.forwardedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})}</span>`:'Forward lead email to '+esc(client.name);
   const ghlStatus=!ghlConfigured?'<span style="color:#9ca3af">GHL not configured — skip</span>':ghlPushed?'<span style="color:#059669">Already pushed to GHL — will update</span>':'Push contact + opportunity to GHL';

@@ -11,21 +11,22 @@
 // /sequence-analytics endpoint the Weekly Updates tab uses, so the two tabs
 // can never report different numbers for the same week.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261231100600';
-import { render } from './render.js?v=20261231100600';
-import { esc, escAttr, str, jsArg } from './utils.js?v=20261231100600';
-import { isAdmin } from './auth.js?v=20261231100600';
-import { showToast } from './api.js?v=20261231100600';
+import { state } from './app.js?v=20270101130000';
+import { render } from './render.js?v=20270101130000';
+import { esc, escAttr, str, jsArg } from './utils.js?v=20270101130000';
+import { isAdmin } from './auth.js?v=20270101130000';
+import { showToast } from './api.js?v=20270101130000';
 import {
   currentWeekKey, weekLabel, shiftWeeks, ymd, weekStartOf,
   getWeeklyKpiStatus, getPpmClients, getRetainerClients,
   PPM_WEEKLY_TARGET, RETAINER_WEEKLY_TARGET,
   PPM_TRAILING_WEEKS, PPM_STALE_DAYS,
   trailingWeeklyDelivery, weekLabelShort,
-} from './dashboard.js?v=20261231100600';
-import { renderMonthlyAnalysis } from './analysis-monthly.js?v=20261231100600';
-import { renderMeetingsScorecard } from './analysis-meetings.js?v=20261231100600';
-import { isLastFridayOfMonth } from './analysis-month-window.js?v=20261231100600';
+} from './dashboard.js?v=20270101130000';
+import { renderMonthlyAnalysis } from './analysis-monthly.js?v=20270101130000';
+import { renderMeetingsScorecard } from './analysis-meetings.js?v=20270101130000';
+import { isLastFridayOfMonth } from './analysis-month-window.js?v=20270101130000';
+import { readKept, writeKept, dropKept } from './kept-data.js?v=20270101130000';
 
 // Lives on the fulfillment-dashboard Supabase project (verify_jwt=false),
 // same as the Weekly Updates stats proxy.
@@ -55,7 +56,7 @@ const MAX_CACHED_RUNS = 6;
 const runKey = (week, scope) => `${week}|${scope}`;
 
 function readRuns() {
-  try { return JSON.parse(localStorage.getItem(RUNS_KEY) || '{}') || {}; }
+  try { return JSON.parse(readKept(RUNS_KEY) || '{}') || {}; }
   catch { return {}; }
 }
 
@@ -98,7 +99,7 @@ function saveRun(week, scope, rows, errors) {
     const keys = Object.keys(runs).sort((a, b) => new Date(runs[b].at) - new Date(runs[a].at));
     const trimmed = {};
     for (const k of keys.slice(0, MAX_CACHED_RUNS)) trimmed[k] = runs[k];
-    localStorage.setItem(RUNS_KEY, JSON.stringify(trimmed));
+    writeKept(RUNS_KEY, JSON.stringify(trimmed));
   } catch (e) {
     // Quota or serialize failure is non-fatal — the tab still holds the live run.
     console.warn('Could not cache the analysis run:', e);
@@ -918,7 +919,7 @@ window.analysisSetScope = (s) => { const a = getA(); a.scope = s; a.hydratedKey 
 // Escape hatch behind the in-tab error panel: bin every cached run and the
 // in-memory state so a bad payload can't keep breaking the tab on every visit.
 window.analysisReset = () => {
-  try { localStorage.removeItem(RUNS_KEY); localStorage.removeItem('tht_analysis_monthly_runs'); } catch (e) { /* nothing to clear */ }
+  dropKept(RUNS_KEY); dropKept('tht_analysis_monthly_runs');
   state.analysis = null;
   state.analysisMonthly = null;
   render();

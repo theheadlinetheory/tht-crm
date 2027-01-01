@@ -7,13 +7,14 @@
 // moved to a separate data file (e.g., service_area_data.js).
 // This module provides the functions that operate on that data.
 
-import { state, pendingWrites } from './app.js?v=20261231100600';
-import { CA_PROVINCES, CA_POSTAL, CA_CITIES, detectCountry, isInternationalAddress } from './config.js?v=20261231100600';
-import { render, refreshModal } from './render.js?v=20261231100600';
-import { invokeEdgeFunction, showToast } from './api.js?v=20261231100600';
-import { str, esc } from './utils.js?v=20261231100600';
-import { findClientForDeal, lookupClientInfo } from './client-info.js?v=20261231100600';
-import { attachCountyHover } from './county-hover.js?v=20261231100600';
+import { state, pendingWrites } from './app.js?v=20270101130000';
+import { CA_PROVINCES, CA_POSTAL, CA_CITIES, detectCountry, isInternationalAddress } from './config.js?v=20270101130000';
+import { render, refreshModal } from './render.js?v=20270101130000';
+import { invokeEdgeFunction, showToast } from './api.js?v=20270101130000';
+import { str, esc } from './utils.js?v=20270101130000';
+import { findClientForDeal, lookupClientInfo } from './client-info.js?v=20270101130000';
+import { attachCountyHover } from './county-hover.js?v=20270101130000';
+import { readKept, writeKept, onKeptOpen } from './kept-data.js?v=20270101130000';
 
 let SERVICE_AREA_POLYGONS = {};
 let POLYGON_ALIASES = {};
@@ -67,9 +68,10 @@ export function invalidateServiceAreaCache(clientName){
 // and drives the in/out check, the banner and the pin colour, not just the
 // drawn outline. Index 0 is always service_area_polygons, the full area.
 const _areaChoice = new Map();
-try {
-  for(const [k,v] of Object.entries(JSON.parse(localStorage.getItem('tht_saChoice')||'{}'))) _areaChoice.set(k, v);
-} catch(e){}
+onKeptOpen(()=>{
+  _areaChoice.clear();
+  try { for(const [k,v] of Object.entries(JSON.parse(readKept('tht_saChoice')||'{}'))) _areaChoice.set(k, v); } catch(e){}
+});
 
 export function getServiceAreaOptions(clientName){
   const client = state.clients.find(c => c.name === clientName);
@@ -103,7 +105,7 @@ export function serviceAreaBannerHtml(clientName, inArea){
 
 export function setServiceAreaChoice(clientName, idx){
   _areaChoice.set(clientName, idx);
-  try { localStorage.setItem('tht_saChoice', JSON.stringify(Object.fromEntries(_areaChoice))); } catch(e){}
+  writeKept('tht_saChoice', JSON.stringify(Object.fromEntries(_areaChoice)));
   const pm = findPolygonForClient(clientName);
   for(const [dealId, r] of Object.entries(serviceAreaResults)){
     if(r.clientName !== clientName || !r.lat) continue;
@@ -253,11 +255,11 @@ export function normalizeServiceAreaPolygon(feature){
 }
 
 export function saveGeocodeCache(){
-  try { localStorage.setItem('tht_geocodeCache', JSON.stringify(geocodeCache)); } catch(e){}
+  writeKept('tht_geocodeCache', JSON.stringify(geocodeCache));
 }
 
-// Load cache from localStorage
-try { geocodeCache = JSON.parse(localStorage.getItem('tht_geocodeCache')||'{}'); } catch(e){}
+// The addresses this login looked up before, loaded at sign-in.
+onKeptOpen(()=>{ try { geocodeCache = JSON.parse(readKept('tht_geocodeCache')||'{}') || {}; } catch(e){ geocodeCache = {}; } });
 
 export function findPolygonForClient(clientName){
   if(!clientName) return null;

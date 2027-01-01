@@ -9,16 +9,17 @@
 // the events of the period for leads from any cohort. Temporary by intent —
 // the tables stay small while the window is a week.
 
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261231100600';
-import { esc, escAttr, jsArg } from './utils.js?v=20261231100600';
-import { state } from './app.js?v=20261231100600';
-import { openDeal } from './deal-modal.js?v=20261231100600';
-import { openArchivedDeal } from './archive.js?v=20261231100600';
-import { markDisco, markDemo, DISCO_OUTCOMES, DEMO_OUTCOMES, DEMO_RESCHEDULING } from './disco-outcome.js?v=20261231100600';
-import { writeRemovalNote, showAcquisitionRemovalPicker, DESK_DQ_REASONS, deskDqNote, lostNote, SAID_NO_REASONS, saidNoNote } from './removal-reason.js?v=20261231100600';
-import { deleteDeal } from './deals.js?v=20261231100600';
-import { showClientEndPicker } from './client-end.js?v=20261231100600';
-import { authedFetch } from './edge-auth.js?v=20261231100600'; // session token, not the anon key (A2#2, S1, 2026-11-13)
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20270101130000';
+import { esc, escAttr, jsArg } from './utils.js?v=20270101130000';
+import { state } from './app.js?v=20270101130000';
+import { openDeal } from './deal-modal.js?v=20270101130000';
+import { openArchivedDeal } from './archive.js?v=20270101130000';
+import { markDisco, markDemo, DISCO_OUTCOMES, DEMO_OUTCOMES, DEMO_RESCHEDULING } from './disco-outcome.js?v=20270101130000';
+import { writeRemovalNote, showAcquisitionRemovalPicker, DESK_DQ_REASONS, deskDqNote, lostNote, SAID_NO_REASONS, saidNoNote } from './removal-reason.js?v=20270101130000';
+import { deleteDeal } from './deals.js?v=20270101130000';
+import { showClientEndPicker } from './client-end.js?v=20270101130000';
+import { authedFetch } from './edge-auth.js?v=20270101130000'; // session token, not the anon key (A2#2, S1, 2026-11-13)
+import { readKept, writeKept } from './kept-data.js?v=20270101130000';
 
 // ── Record the outcome from the list (Lars, 2026-09-10) ──
 // A flagged row gets the same options the reps use live, and writes through the
@@ -80,13 +81,13 @@ function outcomeControl(level, r, rowId) {
 // already answered (Aidan, 2026-09-10: "when I change the designation via dropdown it seems to not update").
 const RECORDED_KEY = 'funnelRecorded';
 const RECORDED_TTL = 3 * 3600e3;
-function recordedMap() { try { return JSON.parse(localStorage.getItem(RECORDED_KEY) || '{}'); } catch { return {}; } }
+function recordedMap() { try { return JSON.parse(readKept(RECORDED_KEY) || '{}'); } catch { return {}; } }
 function remember(level, id, text) {
   if (!id) return;
   const m = recordedMap(); const now = Date.now();
   for (const k of Object.keys(m)) if (now - (m[k].at || 0) > RECORDED_TTL) delete m[k];
   m[`${level}:${id}`] = { text, at: now };
-  try { localStorage.setItem(RECORDED_KEY, JSON.stringify(m)); } catch { /* private mode: the row still turns green for this render */ }
+  try { writeKept(RECORDED_KEY, JSON.stringify(m)); } catch { /* private mode: the row still turns green for this render */ }
 }
 function recordedFor(level, id) { const e = id ? recordedMap()[`${level}:${id}`] : null; return e && Date.now() - e.at < RECORDED_TTL ? e : null; }
 // The ledger reads answers on its own clock (hourly). Run it now and refresh the tab, so the row and the day/week

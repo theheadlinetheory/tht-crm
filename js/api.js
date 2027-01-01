@@ -1,21 +1,21 @@
 // ═══════════════════════════════════════════════════════════
 // API — API layer (Supabase CRUD)
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20261231100600';
-import { callEdgeFunction } from './edge-auth.js?v=20261231100600';
-import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20261231100600';
-import { selectAllPages } from './paging.js?v=20261231100600';
-import { requireRows, checked, NotSavedError } from './write-safety.js?v=20261231100600';
-import { notSaved } from './not-saved.js?v=20261231100600';
-import { reportError } from './error-report.js?v=20261231100600';
-import { createBackoff, singleFlight, withTimeout } from './sync-control.js?v=20261231100600';
-import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20261231100600';
-import { readStoppedPassoffs } from './passoff-core.js?v=20261231100600';
-import { dealsVersion } from './state.js?v=20261231100600';
-import { ghlSetUp } from './ghl-config.js?v=20261231100600';
+import { supabase } from './supabase-client.js?v=20270101130000';
+import { callEdgeFunction } from './edge-auth.js?v=20270101130000';
+import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20270101130000';
+import { selectAllPages } from './paging.js?v=20270101130000';
+import { requireRows, checked, NotSavedError } from './write-safety.js?v=20270101130000';
+import { notSaved } from './not-saved.js?v=20270101130000';
+import { reportError } from './error-report.js?v=20270101130000';
+import { createBackoff, singleFlight, withTimeout } from './sync-control.js?v=20270101130000';
+import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20270101130000';
+import { readStoppedPassoffs } from './passoff-core.js?v=20270101130000';
+import { dealsVersion } from './state.js?v=20270101130000';
+import { ghlSetUp } from './ghl-config.js?v=20270101130000';
 export { supabase };
-import { state, store, pendingWrites, pendingDealFields, deletedDealIds, deletedActivityIds, completedActivityIds, deletedClientIds, inFlightActivityIds } from './app.js?v=20261231100600';
-import { render, refreshModal } from './render.js?v=20261231100600';
+import { state, store, pendingWrites, pendingDealFields, deletedDealIds, deletedActivityIds, completedActivityIds, deletedClientIds, inFlightActivityIds } from './app.js?v=20270101130000';
+import { render, refreshModal } from './render.js?v=20270101130000';
 
 // Cached auth check — populated lazily on first initialSync to avoid circular import
 let _cachedIsAdmin = null;
@@ -84,7 +84,7 @@ const FIELD_MAP = {
   pushed_to_client_sheet: 'pushedToClientSheet',
   pushed_to_ghl: 'pushedToGhl',
   ghl_location_id: 'ghlLocationId',
-  ghl_api_key: 'ghlApiKey',
+  ghl_key_on_file: 'ghlKeyOnFile',
   ghl_pipeline_id: 'ghlPipelineId',
   ghl_stage_id: 'ghlStageId',
   client_sheet_id: 'clientSheetId',
@@ -255,11 +255,14 @@ for (const [snake, camel] of Object.entries(FIELD_MAP)) {
   REVERSE_FIELD_MAP[camel] = snake;
 }
 
-const BOOLEAN_FIELDS = new Set(['done', 'hasNewReply', 'hasNewText']);
+const BOOLEAN_FIELDS = new Set(['ghlKeyOnFile','done', 'hasNewReply', 'hasNewText']);
 
 export function normalizeRow(row) {
   const normalized = {};
+  // A client's GoHighLevel key never enters the page's state, only whether there is one (ghl-key-setting.js).
+  if ('ghl_api_key' in row && !('ghl_key_on_file' in row)) normalized.ghlKeyOnFile = !!String(row.ghl_api_key ?? '').trim();
   for (const [key, value] of Object.entries(row)) {
+    if (key === 'ghl_api_key') continue;
     const camelKey = FIELD_MAP[key] || key;
     if (BOOLEAN_FIELDS.has(camelKey)) {
       normalized[camelKey] = (value === true || value === 'true' || value === 'TRUE');
@@ -324,7 +327,7 @@ async function runSync(isStartup) {
     }
     // Apply settings from Supabase if available
     if (savedSettings && Object.keys(savedSettings).length > 0) {
-      const { applySettings } = await import('./settings.js?v=20261231100600');
+      const { applySettings } = await import('./settings.js?v=20270101130000');
       applySettings(savedSettings);
     }
     state.deals = (deals || []).map(normalizeRow);
@@ -342,14 +345,14 @@ async function runSync(isStartup) {
     _lastSyncAt = Date.now();
     // Cache isAdmin for use in synchronous realtime handler
     if (!_cachedIsAdmin) {
-      const { isAdmin: _isAdmin } = await import('./auth.js?v=20261231100600');
+      const { isAdmin: _isAdmin } = await import('./auth.js?v=20270101130000');
       _cachedIsAdmin = _isAdmin;
     }
     // Strip sensitive GHL credentials for non-admin users but preserve a flag
     if (!_cachedIsAdmin()) {
       state.clients.forEach(c => {
         c.ghlConfigured = ghlSetUp(c);
-        delete c.ghlApiKey; delete c.ghlLocationId;
+        delete c.ghlLocationId;
       });
     }
     state.appointments = (appointments || []).map(normalizeRow);
@@ -408,7 +411,7 @@ async function runSync(isStartup) {
 
     // Replay any pending activities from write-ahead log
     if (isStartup) {
-      import('./activities.js?v=20261231100600').then(m => m.replayPendingActivities && m.replayPendingActivities()).catch(() => {});
+      import('./activities.js?v=20270101130000').then(m => m.replayPendingActivities && m.replayPendingActivities()).catch(() => {});
     }
 
     // Realtime events received before these reads started are already in this snapshot.
@@ -421,7 +424,7 @@ async function runSync(isStartup) {
     if (isStartup || !selfManagedTabActive()) render();
 
     // Run service area checks in background, re-render when done
-    const { runServiceAreaChecks } = await import('./maps.js?v=20261231100600');
+    const { runServiceAreaChecks } = await import('./maps.js?v=20270101130000');
     runServiceAreaChecks().then(() => { if (isStartup || !selfManagedTabActive()) render(); }).catch(e => console.warn('Service area checks failed:', e));
   } catch (e) {
     console.error('Initial sync failed:', e);
@@ -539,12 +542,12 @@ export async function subscribeRealtime() {
   watch('demo-tracker-changes', 'demo_tracker');
 
   // Hiring tab's unread bubble (admin-only; its own table, no deal/activity counts).
-  import('./hiring-unread.js?v=20261231100600').then(m => m.watchHiringUnread(rid, onStatus)).catch(e => console.warn('Hiring unread watch failed:', e));
+  import('./hiring-unread.js?v=20270101130000').then(m => m.watchHiringUnread(rid, onStatus)).catch(e => console.warn('Hiring unread watch failed:', e));
 
   watch('pass-offs-changes', 'pass_offs');
 
   // Cold Calling tab's who's-dialing dot (managers only; polls today's calls, not realtime).
-  import('./calling-nav.js?v=20261231100600').then(m => m.watchCallingTab()).catch(e => console.warn('Calling tab watch failed:', e));
+  import('./calling-nav.js?v=20270101130000').then(m => m.watchCallingTab()).catch(e => console.warn('Calling tab watch failed:', e));
 }
 
 // Heavy fields to strip from realtime payloads to save memory
@@ -566,7 +569,6 @@ function applyRealtimeEvent(table, payload) {
   // Strip sensitive GHL credentials for non-admin users on client realtime events
   if (table === 'clients' && newRow && _cachedIsAdmin && !_cachedIsAdmin()) {
     newRow.ghlConfigured = ghlSetUp(newRow);
-    delete newRow.ghlApiKey;
     delete newRow.ghlLocationId;
   }
 
@@ -733,7 +735,7 @@ async function clientsWithCachedMaps() {
   if (!_lightCols) return null;
   try {
     const rows = await selectAllPages(() => supabase.rpc('clients_visible').select(_lightCols).order('id'));
-    const { attachMaps } = await import('./map-cache.js?v=20261231100600');
+    const { attachMaps } = await import('./map-cache.js?v=20270101130000');
     return await attachMaps(rows, async (ids) => {
       const { data, error } = await supabase.rpc('clients_visible')
         .select('id,service_area_version,service_area_polygons,service_area_variants').in('id', ids);
@@ -987,7 +989,7 @@ export const sbDeleteDemoEntry = (id) => sbCall(async (attempt) => {
 // ─── Pass-Offs CRUD ───
 // Admin and employee only: the board badge is theirs.
 async function sbGetStoppedPassoffs() {
-  const { isAdmin, isEmployee, isSdr } = await import('./auth.js?v=20261231100600');
+  const { isAdmin, isEmployee, isSdr } = await import('./auth.js?v=20270101130000');
   if (!(isAdmin() || (isEmployee() && !isSdr()))) return new Set();
   return readStoppedPassoffs(supabase, state.stoppedPassoffs);
 }

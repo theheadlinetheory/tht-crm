@@ -2,29 +2,31 @@
 // SETTINGS — Settings panel, auto-save, apply settings
 // ═══════════════════════════════════════════════════════════
 import { state, pendingWrites, settingsOpen, setSettingsOpen, settingsTab, setSettingsTab,
-         settingsDraft, setSettingsDraft, clientsSubTab, setClientsSubTab } from './app.js?v=20261231100600';
-import { ACQUISITION_STAGES, NURTURE_STAGES, SOP_DAYS, CLIENT_SOP_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, CLIENT_INFO_SHEET_ID, SEQUENCE_TEMPLATES } from './config.js?v=20261231100600';
-import { render } from './render.js?v=20261231100600';
-import { sbBatchUpdateClients, sbUpdateClient, sbSaveSettings, camelToSnake, supabase, invokeEdgeFunction, showToast, sbDeleteFile, sbGetSignedUrl } from './api.js?v=20261231100600';
-import { renderRoutingRules } from './routing-rules.js?v=20261231100600';
-import { renderCcSmsSwitches } from './cc-sms-switches.js?v=20261231100600';
-import { esc, jsArg, str, svgIcon } from './utils.js?v=20261231100600';
-import { isAdmin, isStaff, currentUser, loadAllUsers, updateUserRole, updateUserName, updateUserTagColor, updateUserPhoto, deleteUser, getOwnerColor as authGetOwnerColor, TAG_PALETTE } from './auth.js?v=20261231100600';
-import { lookupClientInfo } from './client-info.js?v=20261231100600';
-import { findPolygonForClient, invalidateServiceAreaCache } from './maps.js?v=20261231100600';
-import { renderDocumentsSection, initDocumentHandlers } from './documents.js?v=20261231100600';
-import { DEFAULT_BOOKING_SMS_TEMPLATE } from './booking-sms.js?v=20261231100600';
-import { renderRetainerBilling } from './retainer-billing.js?v=20261231100600';
-import { renderCalendarShareField } from './calendar-share-setting.js?v=20261231100600';
-import { snapshotRows, diffRows, commitRows, snapshotSettings, diffSettings, commitSettings } from './settings-diff.js?v=20261231100600';
-import { stripeCustomerFieldHtml, saveStripeCustomerId } from './stripe-customer.js?v=20261231100600';
-import { renderAutoChargeToggle } from './auto-charge.js?v=20261231100600';
-import { showClientEndPicker, clearClientEnd } from './client-end.js?v=20261231100600';
-import { setupBadge, setupBanner } from './client-setup-status.js?v=20261231100600';
-import { renderExternalAccessSettings, loadExternalAccess } from './external-access.js?v=20261231100600';
-import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20261231100600';
-import { checked } from './write-safety.js?v=20261231100600';
-import { notSaved } from './not-saved.js?v=20261231100600';
+         settingsDraft, setSettingsDraft, clientsSubTab, setClientsSubTab } from './app.js?v=20270101130000';
+import { ACQUISITION_STAGES, NURTURE_STAGES, SOP_DAYS, CLIENT_SOP_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, CLIENT_INFO_SHEET_ID, SEQUENCE_TEMPLATES } from './config.js?v=20270101130000';
+import { render } from './render.js?v=20270101130000';
+import { sbBatchUpdateClients, sbUpdateClient, sbSaveSettings, camelToSnake, supabase, invokeEdgeFunction, showToast, sbDeleteFile, sbGetSignedUrl } from './api.js?v=20270101130000';
+import { renderRoutingRules } from './routing-rules.js?v=20270101130000';
+import { renderCcSmsSwitches } from './cc-sms-switches.js?v=20270101130000';
+import { esc, jsArg, str, svgIcon } from './utils.js?v=20270101130000';
+import { isAdmin, isStaff, currentUser, loadAllUsers, updateUserRole, updateUserName, updateUserTagColor, updateUserPhoto, deleteUser, getOwnerColor as authGetOwnerColor, TAG_PALETTE } from './auth.js?v=20270101130000';
+import { lookupClientInfo } from './client-info.js?v=20270101130000';
+import { findPolygonForClient, invalidateServiceAreaCache } from './maps.js?v=20270101130000';
+import { renderDocumentsSection, initDocumentHandlers } from './documents.js?v=20270101130000';
+import { DEFAULT_BOOKING_SMS_TEMPLATE } from './booking-sms.js?v=20270101130000';
+import { renderRetainerBilling } from './retainer-billing.js?v=20270101130000';
+import { renderCalendarShareField } from './calendar-share-setting.js?v=20270101130000';
+import { renderGhlKeyField } from './ghl-key-setting.js?v=20270101130000';
+import { snapshotRows, diffRows, commitRows, snapshotSettings, diffSettings, commitSettings } from './settings-diff.js?v=20270101130000';
+import { stripeCustomerFieldHtml, saveStripeCustomerId } from './stripe-customer.js?v=20270101130000';
+import { renderAutoChargeToggle } from './auto-charge.js?v=20270101130000';
+import { showClientEndPicker, clearClientEnd } from './client-end.js?v=20270101130000';
+import { setupBadge, setupBanner } from './client-setup-status.js?v=20270101130000';
+import { renderExternalAccessSettings, loadExternalAccess } from './external-access.js?v=20270101130000';
+import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20270101130000';
+import { checked } from './write-safety.js?v=20270101130000';
+import { notSaved } from './not-saved.js?v=20270101130000';
+import { writeKept } from './kept-data.js?v=20270101130000';
 
 export function getDefaultSettings(){
   return {
@@ -183,7 +185,6 @@ function buildClientUpdate(c) {
     ...('calendarGroup' in c ? { calendarGroup: str(c.calendarGroup).trim() } : {})
   };
   if(c.ghlLocationId) u.ghlLocationId = c.ghlLocationId;
-  if(c.ghlApiKey) u.ghlApiKey = c.ghlApiKey;
   if(c.ghlPipelineId) u.ghlPipelineId = c.ghlPipelineId;
   if(c.ghlStageId) u.ghlStageId = c.ghlStageId;
   return u;
@@ -212,7 +213,7 @@ export function debouncedAutoSave(){
 export function applySettings(s, skipCache){
   if(!s) return;
   state.savedSettings = s;
-  if(!skipCache) try{ localStorage.setItem('tht_settings',JSON.stringify(s)); }catch(e){}
+  if(!skipCache) writeKept('tht_settings',JSON.stringify(s));
   if(s.acquisition_stages){
     ACQUISITION_STAGES.length=0;
     s.acquisition_stages.forEach(st=>ACQUISITION_STAGES.push({id:st.id||st.label,label:st.label,color:st.color}));
@@ -338,7 +339,7 @@ export function refreshSettingsBody(){
   else if(settingsTab==='dialer') {
     if (!window._dialerFieldsLoaded) {
       window._dialerFieldsLoaded = true;
-      import('./number-health.js?v=20261231100600').then(m => m.loadNumberHealth().then(() => refreshSettingsBody())).catch(() => {});
+      import('./number-health.js?v=20270101130000').then(m => m.loadNumberHealth().then(() => refreshSettingsBody())).catch(() => {});
     }
     h=renderDialerSettings();
     h+=renderCcSmsSwitches();
@@ -852,14 +853,7 @@ function renderClientsSettings(){
             oninput="updateClientField(${jsArg(c.id)},'ghlLocationId',this.value);debouncedAutoSave()"
             style="width:100%;box-sizing:border-box;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font);background:var(--card);color:var(--text);margin-top:3px">
         </div>
-        <div style="margin-bottom:6px;position:relative">
-          <label style="font-size:10px;font-weight:600;color:var(--text-muted)">GHL API Key</label>
-          <input type="password" id="ghl-key-${esc(c.id)}" placeholder="pit-..." value="${esc(str(c.ghlApiKey))}"
-            oninput="updateClientField(${jsArg(c.id)},'ghlApiKey',this.value);debouncedAutoSave()"
-            style="width:100%;box-sizing:border-box;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font);background:var(--card);color:var(--text);margin-top:3px">
-          <button onclick="const i=document.getElementById('ghl-key-${esc(c.id)}');i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'Show':'Hide'"
-            style="position:absolute;right:6px;top:20px;border:none;background:none;color:var(--text-muted);cursor:pointer;font-size:10px;font-family:var(--font)">Show</button>
-        </div>
+        ${renderGhlKeyField(c)}
         <div style="display:flex;gap:6px;margin-bottom:2px">
           <div style="flex:1">
             <label style="font-size:10px;font-weight:600;color:var(--text-muted)">Pipeline ID</label>
@@ -1967,7 +1961,7 @@ window.restoreClient = async function(clientId) {
   }
   showToast(`${c.name} restored — rebuilding their Smartlead portal…`, 'success');
   try {
-    const { createSmartleadPortal } = await import('./smartlead-portal.js?v=20261231100600');
+    const { createSmartleadPortal } = await import('./smartlead-portal.js?v=20270101130000');
     const r = await createSmartleadPortal(c);
     render();
     // crm-smartlead-client writes the id onto the clients row itself, with a
@@ -1995,7 +1989,7 @@ window.restoreClient = async function(clientId) {
 window.createClientPortal = async function(clientId) {
   const c = state.clients.find(x => str(x.id) === str(clientId));
   if (!c) return;
-  const { portalEmail, createSmartleadPortal } = await import('./smartlead-portal.js?v=20261231100600');
+  const { portalEmail, createSmartleadPortal } = await import('./smartlead-portal.js?v=20270101130000');
   const email = portalEmail(c);
   if (!email) { showToast('Add a contact email for this client first', 'error'); return; }
   if (!confirm(`Create a Smartlead portal for ${c.name}?\n\nLogin: ${email}\n\nSmartlead has no way to delete a client portal, so this cannot be undone.`)) return;
@@ -2035,7 +2029,7 @@ window.orderColdCallInbox = async function(clientId, btn) {
   if (!confirm(`Buy a contact@ .info cold-calling inbox for ${c.name}?\n\n~$4 domain + $3/month mailbox. It goes live in Zapmail and SmartLead on its own over the next hour or two.`)) return;
   if (btn) { btn.disabled = true; btn.textContent = 'Ordering…'; }
   try {
-    const { createColdCallInbox } = await import('./cold-call-inbox.js?v=20261231100600');
+    const { createColdCallInbox } = await import('./cold-call-inbox.js?v=20270101130000');
     const r = await createColdCallInbox(c);
     render();
     showToast(`${r.existed ? 'Already ordered' : 'Ordered'}: ${r.email} — live in ~1–3h, then warming up`, 'success');
