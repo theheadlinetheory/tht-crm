@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════════════════
 // THREADS — SmartLead thread viewer, client thread sender
 // ═══════════════════════════════════════════════════════════
+import { clientIdOf } from './client-info.js?v=20261231100600';
 import { state } from './app.js?v=20261231100600';
 import { refreshModal } from './render.js?v=20261231100600';
 import { invokeEdgeFunction } from './api.js?v=20261231100600';
@@ -97,7 +98,7 @@ export async function openSendToClientPreview(dealId, clientName){
   let _ccs=[];
   let _threadInfo='';
   try{
-    const preview=await invokeEdgeFunction('send-email',{action:'preview_email_recipients',dealId:dealId,clientName:clientName,emailAction:'send_to_client_thread'});
+    const preview=await invokeEdgeFunction('send-email',{action:'preview_email_recipients',dealId:dealId,clientId:clientIdOf(clientName),clientName:clientName,emailAction:'send_to_client_thread'});
     if(preview&&preview.ok){
       _toEmail=preview.to||'NO EMAIL CONFIGURED';
       _ccs=preview.cc||[];
@@ -152,6 +153,7 @@ export async function doSendToClientThread(dealId, clientName, threadId){
     const result=await sendOnce(b=>invokeEdgeFunction('send-email',b),{
       action: 'send_to_client_thread',
       dealId: dealId,
+      clientId: clientIdOf(clientName),
       clientName: clientName,
       threadId: threadId,
       messageBody: messageBody

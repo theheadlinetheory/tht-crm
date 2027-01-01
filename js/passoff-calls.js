@@ -7,6 +7,7 @@
 // (Aidan, 2026-12-16). With one call, the usual case, nothing is asked and the draft runs as before.
 // The ticked calls that have no transcript yet are transcribed first, each in its own request.
 
+import { clientIdOf } from './client-info.js?v=20261231100600';
 import { invokeEdgeFunction } from './api.js?v=20261231100600';
 import { invokeEdgeFunctionAsUser } from './edge-auth.js?v=20261231100600';
 import { esc } from './utils.js?v=20261231100600';
@@ -94,7 +95,7 @@ async function transcribeFirst(calls, keys) {
 export async function chooseCalls(dealId, clientName, extra = {}) {
   let list;
   try {
-    list = await invokeEdgeFunction('generate-passoff', { dealId, clientName, mode: 'calls', ...extra });
+    list = await invokeEdgeFunction('generate-passoff', { dealId, clientId: clientIdOf(clientName), clientName, mode: 'calls', ...extra });
   } catch (e) {
     console.warn('[passoff-calls] could not list the calls, drafting the usual way', e && e.message);
     return { keys: null };

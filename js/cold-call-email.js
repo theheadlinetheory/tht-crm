@@ -12,6 +12,7 @@
 // Fallback link: the old Gmail compose window, filled in, for an inbox that is
 // not connected yet.
 
+import { clientIdOf, clientNamed } from './client-info.js?v=20261231100600';
 import { esc, str, applyTemplate, svgIcon, jsArg } from './utils.js?v=20261231100600';
 import { state } from './app.js?v=20261231100600';
 import { invokeEdgeFunction, sbUpdateDeal, showToast } from './api.js?v=20261231100600';
@@ -93,10 +94,10 @@ async function createLeadDraft(dealId, clientName) {
     // Fallback: the filled-in Gmail compose window (the link under the button). Used whenever the
     // inbox is not connected for drafts or the draft fails, so the caller is never stuck on a
     // Google consent page mid-call (Tim, 2026-12-03, Marcell dialing ManageMowed).
-    const client = (state.clients || []).find(c => str(c.name) === str(clientName)) || null;
+    const client = clientNamed(clientName);
     composeUrl = client ? coldCallEmailUrl({ ...deal, passoffLeadMessage: text }, client) : null;
     await sbUpdateDeal(dealId, { passoff_lead_message: text });
-    const resp = await invokeEdgeFunction('gmail-lead-draft', { dealId, clientName });
+    const resp = await invokeEdgeFunction('gmail-lead-draft', { dealId, clientId: clientIdOf(clientName), clientName });
     if (resp && resp.needsConnect) {
       if (!composeUrl) throw new Error(`${resp.inbox} is not connected for drafts`);
       if (tab) tab.location = composeUrl; else window.open(composeUrl, '_blank');
