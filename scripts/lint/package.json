@@ -1,0 +1,10 @@
+{
+  "name": "tht-crm-lint",
+  "private": true,
+  "description": "Lint tooling for the CRM frontend. Not part of the app: the app has no build step and no runtime npm dependencies. Installed only by CI and by scripts/verify.mjs, with `npm ci` from the lockfile next to this file.",
+  "type": "module",
+  "devDependencies": {
+    "eslint": "10.17.0",
+    "globals": "17.15.1"
+  }
+}

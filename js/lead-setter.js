@@ -7,8 +7,8 @@
 //   every other lead → Ioannis.
 // The Setter cell is a dropdown so a wrong guess can be corrected by hand.
 // A new setter = add them here AND to setter_for_email() in that migration.
-import { esc, str, jsArg } from './utils.js?v=20261231100600';
-import { planFor } from './pay-plans.js?v=20261231100600';
+import { esc, str, jsArg } from './utils.js?v=20270101141106';
+import { planFor } from './pay-plans.js?v=20270101141106';
 
 // Names and colours only. Pay (rates, base, payout address) is loaded from the server: pay-plans.js.
 export const SETTERS = [

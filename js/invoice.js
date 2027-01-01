@@ -1,13 +1,13 @@
 // ═══════════════════════════════════════════════════════════
 // INVOICE — Stripe invoice generation from Lead Tracker
 // ═══════════════════════════════════════════════════════════
-import { state, pendingWrites } from './app.js?v=20261231100600';
-import { invokeEdgeFunction } from './api.js?v=20261231100600';
-import { esc, str, jsArg } from './utils.js?v=20261231100600';
-import { render } from './render.js?v=20261231100600';
-import { disputeNote } from './lead-dispute.js?v=20261231100600';
-import { renderTimeline } from './invoice-timeline.js?v=20261231100600';
-import { noPriceReason, unbillableIds, PRICE_LABEL } from './invoice-lines.js?v=20261231100600';
+import { state, pendingWrites } from './app.js?v=20270101141106';
+import { invokeEdgeFunction } from './api.js?v=20270101141106';
+import { esc, str, jsArg } from './utils.js?v=20270101141106';
+import { render } from './render.js?v=20270101141106';
+import { disputeNote } from './lead-dispute.js?v=20270101141106';
+import { renderTimeline } from './invoice-timeline.js?v=20270101141106';
+import { noPriceReason, unbillableIds, PRICE_LABEL } from './invoice-lines.js?v=20270101141106';
 
 // ─── Month helpers ───
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];

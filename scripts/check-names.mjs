@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Finds every name the site uses that nothing imports, declares or puts on `window`, and every import of a name
-// that the other file does not export.
+// Finds every name the site uses that nothing imports, declares or puts on `window`, every import of a name that
+// the other file does not export, and every address that cannot load.
 //
 //   node scripts/check-names.mjs [--root <dir>]
 //
@@ -14,6 +14,9 @@
 //      must be a browser global or assigned to `window` somewhere; an import does not help them.
 //   3. Imports between our own files, static and `await import()`: the browser refuses to load a module that asks for
 //      a name the other file does not export, and then the whole page stays blank for everybody.
+//   4. Addresses: an import without ./, / or https:// (there is no import map), an imported file outside js/ that
+//      is not there, and a local <script src> or <link href> in the html that is not there. Letter case counts:
+//      macOS forgives a wrong one, the web server does not.
 // The parser is acorn, kept in scripts/vendor so that publishing needs no install step.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname, posix } from 'node:path';
@@ -251,6 +254,18 @@ function texts(ast) {
 const HANDLER = /[\s"'`]on(?:click|dblclick|change|input|key(?:down|up|press)|mouse(?:down|up|move|over|out|enter|leave)|drag(?:start|end|over|enter|leave)?|drop|blur|focus|submit|toggle|scroll|load|error|paste|contextmenu|wheel)=(?:"([^"]*)"|'([^']*)')/g;
 const unescapeHtml = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 
+/** Is there a file at this path from the root, spelled exactly like this? */
+function isThere(root, path) {
+  let dir = root;
+  for (const part of path.split('/')) {
+    let entries;
+    try { entries = readdirSync(dir); } catch { return false; }
+    if (!entries.includes(part)) return false;
+    dir = join(dir, part);
+  }
+  return true;
+}
+
 /** Inline handlers in a piece of html as [code, line]. */
 export const handlers = (html, line) => [...html.matchAll(HANDLER)]
   .map(m => [unescapeHtml(m[1] ?? m[2]), line + html.slice(0, m.index).split('\n').length - 1]);
@@ -284,13 +299,29 @@ export function checkSite(root) {
   };
   let imports = 0;
   for (const { f, ast, line } of units) importedNames(ast, (src, name, n) => {
-    const to = file(f, src);
-    if (!to || !/^js\/[^/]+\.m?js$/.test(to)) return;
     const where = `${f}:${n.loc.start.line + line - 1}`;
+    const to = file(f, src);
+    if (name === '*' && !to && !f.endsWith('.mjs') && !/^(\/|https?:|data:)/.test(src)) {
+      problems.push({ name: src, where, how: 'a bare name the browser cannot load' });
+    }
+    if (!to) return;
+    if (!/^js\/[^/]+\.m?js$/.test(to)) {
+      if (name === '*' && !isThere(root, to)) problems.push({ name: to, where, how: 'imported, but there is no such file' });
+      return;
+    }
     if (name === '*') { if (!mods.has(to)) problems.push({ name: to, where, how: 'imported, but there is no such file' }); return; }
     imports++;
     if (mods.has(to) && !has(to, name)) problems.push({ name, where, how: `imported from ${to}, which does not export it` });
   });
+  // Local files the html loads.
+  for (const [f, src] of srcs) {
+    if (!f.endsWith('.html')) continue;
+    for (const m of src.matchAll(/<(?:script|link)\b[^>]*?\s(?:src|href)=(["'])(.*?)\1/g)) {
+      const to = m[2].split(/[?#]/)[0];
+      if (!to || /^([a-z][\w+.-]*:|\/\/)/i.test(to) || isThere(root, posix.normalize(to.replace(/^\//, '')))) continue;
+      problems.push({ name: to, where: `${f}:${src.slice(0, m.index).split('\n').length}`, how: 'loaded by the page, but there is no such file' });
+    }
+  }
   let read = 0; const unread = [];
   const pieces = units.filter(u => u.f.endsWith('.js')).flatMap(u => texts(u.ast).flatMap(([s, l]) => handlers(s, l).map(([c, n]) => [u.f, c, n])))
     .concat([...srcs].filter(([f]) => f.endsWith('.html')).flatMap(([f, s]) => handlers(s, 1).map(([c, n]) => [f, c, n])));

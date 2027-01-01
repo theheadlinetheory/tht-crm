@@ -1,14 +1,14 @@
 // ═══════════════════════════════════════════════════════════
 // DEMO TRACKER — SDR commission tracking for acquisition calls
 // ═══════════════════════════════════════════════════════════
-import { state, pendingWrites, pendingDealFields } from './app.js?v=20261231100600';
-import { sbCreateDemoEntry, sbUpdateDemoEntry, sbDeleteDemoEntry, sbUpdateDeal, camelToSnake, normalizeRow, showToast } from './api.js?v=20261231100600';
-import { render, refreshModal } from './render.js?v=20261231100600';
-import { isAdmin, isStaff } from './auth.js?v=20261231100600';
-import { markDemo } from './disco-outcome.js?v=20261231100600';
-import { loadPayPlans, needsPayPlans, clearPayPlansError, payPlansState, planFor, onPayPlansReset } from './pay-plans.js?v=20261231100600';
-import { demoPayout, demoRates } from './demo-pay.js?v=20261231100600';
-import { esc, str, svgIcon } from './utils.js?v=20261231100600';
+import { state, pendingWrites, pendingDealFields } from './app.js?v=20270101141106';
+import { sbCreateDemoEntry, sbUpdateDemoEntry, sbDeleteDemoEntry, sbUpdateDeal, camelToSnake, normalizeRow, showToast } from './api.js?v=20270101141106';
+import { render, refreshModal } from './render.js?v=20270101141106';
+import { isAdmin, isStaff } from './auth.js?v=20270101141106';
+import { markDemo } from './disco-outcome.js?v=20270101141106';
+import { loadPayPlans, needsPayPlans, clearPayPlansError, payPlansState, planFor, onPayPlansReset } from './pay-plans.js?v=20270101141106';
+import { demoPayout, demoRates } from './demo-pay.js?v=20270101141106';
+import { esc, str, svgIcon } from './utils.js?v=20270101141106';
 
 const SHOW_OPTIONS = ['Showed', 'No-Show'];
 
