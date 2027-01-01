@@ -1,9 +1,9 @@
 // js/number-health.js — Dialer number health tracking and smart number selection
 
-import { supabase } from './api.js?v=20270101150000';
-import { sbCall } from './api.js?v=20270101150000';
-import { esc, svgIcon, jsArg } from './utils.js?v=20270101150000';
-import { checked } from './write-safety.js?v=20270101150000';
+import { supabase } from './api.js?v=20270101160000';
+import { sbCall, showToast } from './api.js?v=20270101160000';
+import { esc, svgIcon, jsArg } from './utils.js?v=20270101160000';
+import { checked } from './write-safety.js?v=20270101160000';
 
 /* ── Constants ─────────────────────────────────────────────── */
 const ANSWER_THRESHOLD = 0.30;
@@ -183,26 +183,26 @@ export async function recordCallOutcome(number, wasAnswered) {
   }
 }
 
-/* ── Toggle Disabled ───────────────────────────────────────── */
+/* ── Switch a number back on ───────────────────────────────── */
 
-export async function toggleNumberDisabled(number) {
+// Only ever on: this used to flip the number, and as the panel did not redraw, a second click switched it off again.
+export async function enableNumber(number, redraw = () => {}) {
   const entry = healthData[number];
-  if (!entry) return;
-
-  entry.disabled = !entry.disabled;
-  entry.disabled_at = entry.disabled ? new Date().toISOString() : null;
-
-  try { await sbCall(async () => {
-    const { error } = await checked(supabase
-      .from('number_health')
-      .update({
-        disabled: entry.disabled,
-        disabled_at: entry.disabled_at,
-      })
-      .eq('number', number), 'number');
-    if (error) throw error;
-  }, { label: 'Toggle number disabled' }); }
-  catch (e) { entry.disabled = !entry.disabled; entry.disabled_at = entry.disabled ? new Date().toISOString() : null; throw e; }
+  if (!entry || !entry.disabled) return false;
+  const was = { disabled: entry.disabled, disabled_at: entry.disabled_at };
+  Object.assign(entry, { disabled: false, disabled_at: null });
+  redraw();
+  try {
+    await sbCall(async () => {
+      const { error } = await checked(supabase.from('number_health').update({ disabled: false, disabled_at: null }).eq('number', number), 'number');
+      if (error) throw error;
+    }, { label: 'Re-enable number' });
+    return true;
+  } catch (e) {
+    Object.assign(entry, was);
+    redraw();
+    throw e;
+  }
 }
 
 /* ── Stats Access ──────────────────────────────────────────── */
@@ -257,7 +257,7 @@ export function renderNumberHealthSettings() {
   }).join('');
 
   return `
-    <div style="margin-top:16px;">
+    <div id="number-health" style="margin-top:16px;">
       <h3 style="margin:0 0 12px;font-size:16px;font-weight:600;">
         ${svgIcon('phone', 16)} Dialer Number Health
       </h3>
@@ -284,8 +284,11 @@ export function renderNumberHealthSettings() {
 /* ── Global Hooks ──────────────────────────────────────────── */
 
 window.__numberHealthModule = { renderNumberHealthSettings };
+function redrawNumbers() {
+  const el = document.getElementById('number-health');
+  if (el) el.outerHTML = renderNumberHealthSettings();
+}
 window.reEnableNumber = async function(number) {
-  await toggleNumberDisabled(number);
-  const { render } = await import('./render.js?v=20270101150000');
-  render();
+  try { if (await enableNumber(number, redrawNumbers)) showToast('Number switched on', 'success'); }
+  catch (e) { console.warn('Re-enable failed:', e?.message || e); } // sbCall has said so
 };

@@ -1,10 +1,10 @@
 // The GoHighLevel key of a client in Settings: save a new one or remove it. The key is kept on the server and is never
 // sent back to a browser, so the field is empty and only says whether there is one (ghlKeyOnFile). It has its own
 // buttons: it is not part of the client's auto-save.
-import { state } from './app.js?v=20270101150000';
-import { supabase, showToast } from './api.js?v=20270101150000';
-import { esc, str } from './utils.js?v=20270101150000';
-import { registerActions } from './delegate.js?v=20270101150000';
+import { state } from './app.js?v=20270101160000';
+import { supabase, showToast } from './api.js?v=20270101160000';
+import { esc, str } from './utils.js?v=20270101160000';
+import { registerActions } from './delegate.js?v=20270101160000';
 
 const input = 'width:100%;box-sizing:border-box;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font);background:var(--card);color:var(--text);margin-top:3px';
 const note = c => (c.ghlKeyOnFile ? 'A key is saved. It is not shown.' : 'No key saved.');

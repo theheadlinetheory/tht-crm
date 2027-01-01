@@ -32,6 +32,8 @@ function handleEvent(e) {
   // Skip click events on select/input — they should only fire on change/input
   const tag = el.tagName;
   if (e.type === 'click' && (tag === 'SELECT' || tag === 'INPUT')) return;
+  // A dropdown fires input AND change for one choice; acting on both saved and redrew twice.
+  if (e.type === 'input' && tag === 'SELECT') return;
   const action = el.dataset.action;
   const fn = _actions[action];
   if (!fn) return;

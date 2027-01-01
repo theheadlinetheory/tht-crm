@@ -1,20 +1,28 @@
 // ═══════════════════════════════════════════════════════════
 // ARCHIVE — Admin archive (Deals sheet archive), load/render
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20270101150000';
-import { render } from './render.js?v=20270101150000';
-import { sbGetArchive, sbGetArchiveSnapshots, sbRestoreFromArchive, normalizeRow, supabase } from './api.js?v=20270101150000';
-import { checked } from './write-safety.js?v=20270101150000';
-import { notSaved } from './not-saved.js?v=20270101150000';
-import { snapshotToCard, restoreClears, deliveredOn } from './archive-core.js?v=20270101150000';
-import { esc, str, fmtDate } from './utils.js?v=20270101150000';
-import { registerActions } from './delegate.js?v=20270101150000';
-import { openDeal } from './deal-modal.js?v=20270101150000';
-import { filterSelect } from './html-helpers.js?v=20270101150000';
-import { loadJourneys, journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20270101150000';
-import { adoptArchive } from './client-identity.js?v=20270101150000';
+import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20270101160000';
+import { render } from './render.js?v=20270101160000';
+import { sbGetArchive, sbGetArchiveSnapshots, sbRestoreFromArchive, normalizeRow, supabase } from './api.js?v=20270101160000';
+import { checked } from './write-safety.js?v=20270101160000';
+import { notSaved } from './not-saved.js?v=20270101160000';
+import { snapshotToCard, restoreClears, deliveredOn } from './archive-core.js?v=20270101160000';
+import { esc, str, fmtDate } from './utils.js?v=20270101160000';
+import { registerActions } from './delegate.js?v=20270101160000';
+import { openDeal } from './deal-modal.js?v=20270101160000';
+import { filterSelect } from './html-helpers.js?v=20270101160000';
+import { loadJourneys, journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20270101160000';
+import { ARCHIVE_PAGE, archivePage, archiveMoreHtml } from './archive-page.js?v=20270101160000';
+import { adoptArchive } from './client-identity.js?v=20270101160000';
 
-export async function loadArchive(silent){
+// One load at a time: the archive screen asks for it on every redraw until it is there.
+let loading=null;
+export function loadArchive(silent){
+  // Started a tick later: readArchive redraws at once, and that redraw asks again.
+  loading ||= Promise.resolve().then(()=>readArchive(silent)).finally(()=>{ loading=null; });
+  return loading;
+}
+async function readArchive(silent){
   if(!silent){
     state.archiveLoaded=false;
     render();
@@ -106,7 +114,8 @@ export function renderArchiveTab(){
         <th style="text-align:left;padding:8px 10px;font-size:11px;font-weight:700;color:var(--text-muted)">Archived</th>
         <th style="text-align:center;padding:8px 10px;font-size:11px;font-weight:700;color:var(--text-muted)">Actions</th>
       </tr></thead><tbody>`;
-    for(const d of filtered){
+    const page=archivePage(filtered, '', state.archiveShown);
+    for(const d of page.rows){
       h+=`<tr style="border-top:1px solid #f3f4f6">
         <td style="padding:8px 10px;font-size:12px;font-weight:600"><span data-action="openArchivedDeal" data-id="${esc(d.id)}" style="color:#1e1b4b;text-decoration:underline dotted;cursor:pointer" title="Open the deal card — timeline, notes, everything — without restoring it">${esc(d.company||d.contact||'?')}</span></td>
         <td style="padding:8px 10px;font-size:12px;color:var(--text-muted)">${esc(d.clientName||d.stage||'')}</td>
@@ -125,7 +134,7 @@ export function renderArchiveTab(){
         </td>
       </tr>`;
     }
-    h+=`</tbody></table>`;
+    h+=`</tbody></table>${archiveMoreHtml(page)}`;
   }
   h+=`</div>`;
   return h;
@@ -217,7 +226,7 @@ export async function restoreFromArchive(id){
   deletedDealIds.delete(String(id));
   localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
   store.removeArchiveItem(id);
-  const { initialSync, showToast } = await import('./api.js?v=20270101150000');
+  const { initialSync, showToast } = await import('./api.js?v=20270101160000');
   showToast(out.already ? 'That deal was already back on the board.' : ('Restored. ' + (out.note || '')).trim(), 'success');
   await initialSync();
 }
@@ -227,41 +236,33 @@ export function toggleViewMode(){
   render();
 }
 
+const firstPage=()=>{ state.archiveShown=0; };
+
 // Event delegation handlers
 registerActions({
-  archiveFilterPipeline(el) { state.archiveFilterPipeline = el.value; render(); },
-  archiveFilterStatus(el) { state.archiveFilterStatus = el.value; render(); },
-  archiveFilterClient(el) { state.archiveFilterClient = el.value; render(); },
-  archiveFilterLeftAt(el) { state.archiveFilterLeftAt = el.value; render(); },
-  archiveFilterWhy(el) { state.archiveFilterWhy = el.value; render(); },
-  archiveFilterLeftAtSelect(el) { state.archiveFilterLeftAt = el.value; render(); },
-  archiveFilterWhySelect(el) { state.archiveFilterWhy = el.value; render(); },
-  archiveToggleSort() { state.archiveSortDir = state.archiveSortDir === 'newest' ? 'oldest' : 'newest'; render(); },
+  archiveFilterPipeline(el) { firstPage(); state.archiveFilterPipeline = el.value; render(); },
+  archiveFilterStatus(el) { firstPage(); state.archiveFilterStatus = el.value; render(); },
+  archiveFilterClient(el) { firstPage(); state.archiveFilterClient = el.value; render(); },
+  archiveFilterLeftAt(el) { firstPage(); state.archiveFilterLeftAt = el.value; render(); },
+  archiveFilterWhy(el) { firstPage(); state.archiveFilterWhy = el.value; render(); },
+  archiveFilterLeftAtSelect(el) { firstPage(); state.archiveFilterLeftAt = el.value; render(); },
+  archiveFilterWhySelect(el) { firstPage(); state.archiveFilterWhy = el.value; render(); },
+  archiveToggleSort() { firstPage(); state.archiveSortDir = state.archiveSortDir === 'newest' ? 'oldest' : 'newest'; render(); },
   updateArchiveStatus(el) { updateArchiveStatus(el.dataset.id, el.value); },
   restoreFromArchive(el) { restoreFromArchive(el.dataset.id); },
   openArchivedDeal(el) { openArchivedDeal(el.dataset.id); },
   toggleViewMode() { toggleViewMode(); },
-  archiveBackToBoard() { state.showEmployeeArchive=false; state.archiveSearch=''; state.archiveFilterClient=''; state.archiveFilterStatus=''; state.archiveFilterLeftAt=''; state.archiveFilterWhy=''; render(); },
+  archiveBackToBoard() { firstPage(); state.showEmployeeArchive=false; state.archiveSearch=''; state.archiveFilterClient=''; state.archiveFilterStatus=''; state.archiveFilterLeftAt=''; state.archiveFilterWhy=''; render(); },
   archiveRefresh() { state.archiveLoaded=false; loadArchive(); },
-  archiveFilterClientSelect(el) { state.archiveFilterClient=el.value.trim(); render(); },
-  archiveFilterStatusSelect(el) { state.archiveFilterStatus=el.value; render(); },
-  archiveSortSelect(el) { state.archiveSortDir=el.value; render(); },
+  archiveFilterClientSelect(el) { firstPage(); state.archiveFilterClient=el.value.trim(); render(); },
+  archiveFilterStatusSelect(el) { firstPage(); state.archiveFilterStatus=el.value; render(); },
+  archiveSortSelect(el) { firstPage(); state.archiveSortDir=el.value; render(); },
   archiveSearchInput(el) {
-    state.archiveSearch=el.value;
-    const q=el.value.toLowerCase().trim();
-    const tbody=document.getElementById('archive-tbody');
-    if(!tbody) return;
-    let count=0;
-    for(const tr of tbody.rows){
-      const text=tr.textContent.toLowerCase();
-      const show=!q||text.includes(q);
-      tr.style.display=show?'':'none';
-      if(show) count++;
-    }
-    const countEl=document.getElementById('archive-result-count');
-    if(countEl) countEl.textContent=count+' result'+(count!==1?'s':'');
+    if(el.value===state.archiveSearch) return; // leaving the field fires once more
+    firstPage(); state.archiveSearch=el.value; render();
   },
-  toggleEmployeeArchive() { state.showEmployeeArchive=!state.showEmployeeArchive; render(); },
+  archiveShowMore() { state.archiveShown=Math.max(ARCHIVE_PAGE, state.archiveShown)+ARCHIVE_PAGE; render(); },
+  toggleEmployeeArchive() { firstPage(); state.showEmployeeArchive=!state.showEmployeeArchive; render(); },
 });
 
 // Still needed by other modules that call these directly

@@ -2,42 +2,43 @@
 // RENDER — Main render loop, refreshModal, list view
 // ═══════════════════════════════════════════════════════════
 
-import { state, COLD_CALL_SUBTABS, savedScrollLeft, setSavedScrollLeft } from './app.js?v=20270101150000';
-import { ACQUISITION_STAGES, NURTURE_STAGES, ACTIVITY_ICONS, DEAL_VERTICALS, detectCountry } from './config.js?v=20270101150000';
-import { esc, escAttr, svgIcon, getToday, fmtDate, fmtTime12, str, stripHtml, jsArg } from './utils.js?v=20270101150000';
-import { isAdmin, isStaff, isStaffNonSdr, isEmployee, isSdr, currentUser, renderUserMenu, getOwnerForDeal, getOwnerNameForDeal, loadAssignableUsers } from './auth.js?v=20270101150000';
-import { initialSync as syncFromSheet } from './api.js?v=20270101150000';
-import { getStages, getPipelineDeals, getVisiblePipelinesWithArchive, globalSearch, clearSearch, getActivityBadge } from './search.js?v=20270101150000';
-import { openDeal, openNewDeal, showDeleteZone, hideDeleteZone, doLostDrop, doWonDrop, renderDealModal, renderNewDealModal, renderAddClientModal, toggleBadgeDropdown } from './deal-modal.js?v=20270101150000';
-import { renderOverdueBanner, renderBookedMeetingsBanner, leadAgeBadge } from './activities.js?v=20270101150000';
-import { upcomingClientAppointments } from './deal-appointment.js?v=20270101150000';
-import { renderDashboard } from './dashboard.js?v=20270101150000';
-import { loadFunnel, renderFunnel } from './funnel.js?v=20270101150000';
-import { journeyCell, loadArchive, renderArchiveTab, toggleViewMode, updateArchiveStatus, restoreFromArchive } from './archive.js?v=20270101150000';
-import { journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20270101150000';
-import { toggleBulkMode, bulkMoveStage, bulkSelectAll, bulkArchive, bulkAddActivity, toggleBulkSelect } from './deals.js?v=20270101150000';
-import { openSettings } from './settings.js?v=20270101150000';
-import { serviceAreaResults } from './maps.js?v=20270101150000';
-import { lookupClientInfo, isRetainerClient, deriveTimezone } from './client-info.js?v=20270101150000';
-import { openClientInfoPanel } from './client-panel.js?v=20270101150000';
-import { openCalendlyEmbed, removeAppointment, addManualAppointment } from './calendly.js?v=20270101150000';
-import { stoppedPassoffBadge } from './passoff-core.js?v=20270101150000';
-import { capturePreserve, restorePreserve } from './render-preserve.js?v=20270101150000';
-import { doDragOver, doDragLeave, clearAllDragOver, doDrop } from './deals.js?v=20270101150000';
-import { loadDiscoOutcomes, renderDiscoOutcomeBanner } from './disco-outcome.js?v=20270101150000';
-import { renderDueTodayBanner, renderNurtureDropdown, renderNurtureTab, renderNurtureEntryModal, renderReactivateModal, renderSnoozeModal, loadNurtureData, clearNurtureDraft } from './rerun.js?v=20270101150000';
-import { renderDemoTracker } from './demo-tracker.js?v=20270101150000';
-import { renderColdCallingHeader, renderColdCallingView, coldCallColumnMeta, coldCallCardTag } from './cold-calling-tab.js?v=20270101150000';
-import { renderRenewals } from './renewals.js?v=20270101150000';
-import { renderRenewalPipeline, renderRenewalsSubTabs } from './renewal-pipeline.js?v=20270101150000';
-import { renderHiring, hiringSyncing } from './hiring.js?v=20270101150000';
-import { hiringNavBubbleHtml } from './hiring-unread.js?v=20270101150000';
-import { callingTabHtml } from './calling-nav.js?v=20270101150000';
+import { state, COLD_CALL_SUBTABS, savedScrollLeft, setSavedScrollLeft } from './app.js?v=20270101160000';
+import { ACQUISITION_STAGES, NURTURE_STAGES, ACTIVITY_ICONS, DEAL_VERTICALS, detectCountry } from './config.js?v=20270101160000';
+import { esc, escAttr, svgIcon, getToday, fmtDate, fmtTime12, str, stripHtml, jsArg } from './utils.js?v=20270101160000';
+import { isAdmin, isStaff, isStaffNonSdr, isEmployee, isSdr, currentUser, renderUserMenu, getOwnerForDeal, getOwnerNameForDeal, loadAssignableUsers } from './auth.js?v=20270101160000';
+import { initialSync as syncFromSheet } from './api.js?v=20270101160000';
+import { getStages, getPipelineDeals, getVisiblePipelinesWithArchive, globalSearch, clearSearch, getActivityBadge } from './search.js?v=20270101160000';
+import { openDeal, openNewDeal, showDeleteZone, hideDeleteZone, doLostDrop, doWonDrop, renderDealModal, renderNewDealModal, renderAddClientModal, toggleBadgeDropdown } from './deal-modal.js?v=20270101160000';
+import { renderOverdueBanner, renderBookedMeetingsBanner, leadAgeBadge } from './activities.js?v=20270101160000';
+import { upcomingClientAppointments } from './deal-appointment.js?v=20270101160000';
+import { renderDashboard } from './dashboard.js?v=20270101160000';
+import { loadFunnel, renderFunnel } from './funnel.js?v=20270101160000';
+import { journeyCell, loadArchive, renderArchiveTab, toggleViewMode, updateArchiveStatus, restoreFromArchive } from './archive.js?v=20270101160000';
+import { archivePage, archiveMoreHtml } from './archive-page.js?v=20270101160000';
+import { journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20270101160000';
+import { toggleBulkMode, bulkMoveStage, bulkSelectAll, bulkArchive, bulkAddActivity, toggleBulkSelect } from './deals.js?v=20270101160000';
+import { openSettings } from './settings.js?v=20270101160000';
+import { serviceAreaResults } from './maps.js?v=20270101160000';
+import { lookupClientInfo, isRetainerClient, deriveTimezone } from './client-info.js?v=20270101160000';
+import { openClientInfoPanel } from './client-panel.js?v=20270101160000';
+import { openCalendlyEmbed, removeAppointment, addManualAppointment } from './calendly.js?v=20270101160000';
+import { stoppedPassoffBadge } from './passoff-core.js?v=20270101160000';
+import { capturePreserve, restorePreserve } from './render-preserve.js?v=20270101160000';
+import { doDragOver, doDragLeave, clearAllDragOver, doDrop } from './deals.js?v=20270101160000';
+import { loadDiscoOutcomes, renderDiscoOutcomeBanner } from './disco-outcome.js?v=20270101160000';
+import { renderDueTodayBanner, renderNurtureDropdown, renderNurtureTab, renderNurtureEntryModal, renderReactivateModal, renderSnoozeModal, loadNurtureData, clearNurtureDraft } from './rerun.js?v=20270101160000';
+import { renderDemoTracker } from './demo-tracker.js?v=20270101160000';
+import { renderColdCallingHeader, renderColdCallingView, coldCallColumnMeta, coldCallCardTag } from './cold-calling-tab.js?v=20270101160000';
+import { renderRenewals } from './renewals.js?v=20270101160000';
+import { renderRenewalPipeline, renderRenewalsSubTabs } from './renewal-pipeline.js?v=20270101160000';
+import { renderHiring, hiringSyncing } from './hiring.js?v=20270101160000';
+import { hiringNavBubbleHtml } from './hiring-unread.js?v=20270101160000';
+import { callingTabHtml } from './calling-nav.js?v=20270101160000';
 
 const CFO_HUB_URL = 'https://theheadlinetheory.github.io/tht-payroll-site/#cfo';
-import { multiFilterDropdown } from './html-helpers.js?v=20270101150000';
-import { isAimfoxDeal } from './aimfox.js?v=20270101150000';
-import { ACQUISITION_CHANNELS, channelCardBadge } from './acquisition-channel.js?v=20270101150000';
+import { multiFilterDropdown } from './html-helpers.js?v=20270101160000';
+import { isAimfoxDeal } from './aimfox.js?v=20270101160000';
+import { ACQUISITION_CHANNELS, channelCardBadge } from './acquisition-channel.js?v=20270101160000';
 
 // ─── Multi-select filter toggle (used by multiFilterDropdown options) ───
 function toggleMultiFilter(key,value){
@@ -509,7 +510,7 @@ function renderInternal(){
         html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading analysis...</div>';
         if(!window._analysisLoading){
           window._analysisLoading=true;
-          import('./analysis.js?v=20270101150000').then(m=>{ window._analysisModule=m; render(); }).catch(()=>{ window._analysisLoading=false; });
+          import('./analysis.js?v=20270101160000').then(m=>{ window._analysisModule=m; render(); }).catch(()=>{ window._analysisLoading=false; });
         }
       }
       // The grid is long and wide, and every render replaces the DOM wholesale.
@@ -535,7 +536,7 @@ function renderInternal(){
         html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading check-ins...</div>';
         if(!window._checkinsLoading){
           window._checkinsLoading=true;
-          import('./checkins.js?v=20270101150000').then(m=>{ window._checkinsModule=m; render(); }).catch(()=>{ window._checkinsLoading=false; });
+          import('./checkins.js?v=20270101160000').then(m=>{ window._checkinsModule=m; render(); }).catch(()=>{ window._checkinsLoading=false; });
         }
       }
       if(state.selectedDeal) html+=renderDealModal(state.selectedDeal);
@@ -553,7 +554,7 @@ function renderInternal(){
         html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading weekly updates...</div>';
         if(!window._weeklyLoading){
           window._weeklyLoading=true;
-          import('./weekly-updates.js?v=20270101150000').then(m=>{ window._weeklyModule=m; render(); }).catch(()=>{ window._weeklyLoading=false; });
+          import('./weekly-updates.js?v=20270101160000').then(m=>{ window._weeklyModule=m; render(); }).catch(()=>{ window._weeklyLoading=false; });
         }
       }
       app.innerHTML=html;
@@ -580,11 +581,11 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading trends...</div>';
           if(!window._trendsLoading){
             window._trendsLoading=true;
-            import('./trends.js?v=20270101150000').then(m=>{ window._trendsModule=m; render(); }).catch(()=>{ window._trendsLoading=false; });
+            import('./trends.js?v=20270101160000').then(m=>{ window._trendsModule=m; render(); }).catch(()=>{ window._trendsLoading=false; });
           }
           if(!state.trackerLoaded && !window._trackerLoading){
             window._trackerLoading=true;
-            import('./lead-tracker.js?v=20270101150000').then(m=>{
+            import('./lead-tracker.js?v=20270101160000').then(m=>{
               window._trackerModule=m;
               m.loadTrackerEntries().then(()=>render()).catch(()=>render());
             }).catch(()=>{ window._trackerLoading=false; });
@@ -597,7 +598,7 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading passed-off leads...</div>';
           if(!window._passedOffLoading){
             window._passedOffLoading=true;
-            import('./passed-off.js?v=20270101150000').then(m=>{ window._passedOffModule=m; render(); }).catch(()=>{ window._passedOffLoading=false; });
+            import('./passed-off.js?v=20270101160000').then(m=>{ window._passedOffModule=m; render(); }).catch(()=>{ window._passedOffLoading=false; });
           }
         }
       } else if(state.trackerView==='passoffs'){
@@ -607,7 +608,7 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading retainer leads...</div>';
           if(!window._passOffsLoading){
             window._passOffsLoading=true;
-            import('./pass-offs.js?v=20270101150000').then(m=>{ window._passOffsModule=m; render(); }).catch(()=>{ window._passOffsLoading=false; });
+            import('./pass-offs.js?v=20270101160000').then(m=>{ window._passOffsModule=m; render(); }).catch(()=>{ window._passOffsLoading=false; });
           }
         }
       } else {
@@ -617,14 +618,14 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading tracker...</div>';
           if(!window._trackerLoading){
             window._trackerLoading=true;
-            import('./lead-tracker.js?v=20270101150000').then(m=>{
+            import('./lead-tracker.js?v=20270101160000').then(m=>{
               window._trackerModule=m;
               if(!state.trackerLoaded){ m.loadTrackerEntries().then(()=>render()).catch(()=>render()); }
               else render();
             }).catch(()=>{ window._trackerLoading=false; });
             if(!window._invoiceLoading){
               window._invoiceLoading=true;
-              import('./invoice.js?v=20270101150000').then(m=>{ window._invoiceModule=m; }).catch(()=>{ window._invoiceLoading=false; });
+              import('./invoice.js?v=20270101160000').then(m=>{ window._invoiceModule=m; }).catch(()=>{ window._invoiceLoading=false; });
             }
           }
         }
@@ -632,7 +633,7 @@ function renderInternal(){
           html+=window._invoiceModule.renderInvoiceModal();
         } else if(state.invoiceModal && !window._invoiceLoading){
           window._invoiceLoading=true;
-          import('./invoice.js?v=20270101150000').then(m=>{ window._invoiceModule=m; render(); });
+          import('./invoice.js?v=20270101160000').then(m=>{ window._invoiceModule=m; render(); });
         }
       }
       html+=`</div>`; // close the --tracker-top wrapper
@@ -668,7 +669,6 @@ function renderInternal(){
     if(state.archiveFilterStatus) empArchive=empArchive.filter(d=>(d.archiveStatus||'')===state.archiveFilterStatus);
     if(state.archiveFilterLeftAt) empArchive=empArchive.filter(d=>journeyFor(d.id).leftAt===state.archiveFilterLeftAt);
     if(state.archiveFilterWhy) empArchive=empArchive.filter(d=>journeyFor(d.id).why===state.archiveFilterWhy);
-    const archQ = (state.archiveSearch||'').toLowerCase().trim();
     if(state.archiveSortDir==='oldest') empArchive.sort((a,b)=>(a.archivedAt||'').localeCompare(b.archivedAt||''));
     else empArchive.sort((a,b)=>(b.archivedAt||'').localeCompare(a.archivedAt||''));
     // Build client list for this pipeline's archive
@@ -726,18 +726,16 @@ function renderInternal(){
             <th style="padding:8px 10px;text-align:left;font-weight:600">Archived</th>
             <th style="padding:8px 10px;text-align:left;font-weight:600"></th>
           </tr></thead><tbody id="archive-tbody">`;
-    if(!empArchive.length){
+    const page=archivePage(empArchive, state.archiveSearch, state.archiveShown);
+    if(!page.total){
       html+=`<tr><td colspan="8" style="padding:20px;text-align:center;color:var(--text-muted)">${state.archiveLoaded?'No archived leads':'Loading...'}</td></tr>`;
     }
-    let archiveVisCount=0;
-    for(const d of empArchive){
+    for(const d of page.rows){
       const isWin=d.archiveStatus==='Closed Won'||d.archiveStatus==='Meeting Booked'; // Meeting Booked = PPM client lead (booked-lead-routing.js)
       const stColor=isWin?'#22c55e':d.archiveStatus==='Passed Off'?'#f59e0b':'#ef4444';
       const stBg=isWin?'#f0fdf4':d.archiveStatus==='Passed Off'?'#fffbeb':'#fef2f2';
       const dateStr=d.archivedAt?new Date(d.archivedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'2-digit'}):'';
-      const rowMatch=!archQ||((d.company||'')+(d.contact||'')+(d.email||'')).toLowerCase().includes(archQ);
-      if(rowMatch) archiveVisCount++;
-      html+=`<tr style="border-bottom:1px solid var(--border)${rowMatch?'':';display:none'}">
+      html+=`<tr style="border-bottom:1px solid var(--border)">
         <td style="padding:8px 10px;font-weight:500"><span data-action="openArchivedDeal" data-id="${esc(d.id)}" style="color:#1e1b4b;text-decoration:underline dotted;cursor:pointer" title="Open the deal card — timeline, notes, everything — without restoring it">${esc(d.company||d.contact||'?')}</span></td>
         <td style="padding:8px 10px">${esc(d.contact||'')}</td>
         <td style="padding:8px 10px;color:var(--text-muted)">${esc(d.email||'')}</td>
@@ -762,12 +760,12 @@ function renderInternal(){
         <td style="padding:8px 10px"><button class="btn btn-ghost" style="font-size:11px;padding:3px 10px;background:#f0fdf4;color:#059669;border:1px solid #a7f3d0" data-action="restoreFromArchive" data-id="${esc(d.id)}">&#8617; Restore</button></td>
       </tr>`;
     }
-    html+=`</tbody></table></div></div>`;
+    html+=`</tbody></table></div>${archiveMoreHtml(page)}</div>`;
     // This screen paints itself and returns before the modals below — so an archived deal's card (openArchivedDeal) has to be added here too.
     if(state.selectedDeal) html+=renderDealModal(state.selectedDeal);
     app.innerHTML=html;
     const countEl=document.getElementById('archive-result-count');
-    if(countEl) countEl.textContent=archiveVisCount+' result'+(archiveVisCount!==1?'s':'');
+    if(countEl) countEl.textContent=page.total+' result'+(page.total!==1?'s':'');
     return;
   }
 
