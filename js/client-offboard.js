@@ -11,6 +11,7 @@
 // What this does NOT do, by decision: pause campaigns, detach inboxes (Tim and
 // Lars finish those), touch Stripe (the retainer cron already skips inactive
 // clients), or delete Smartlead tags (they cannot be deleted).
+import { clientByName, rowIsClients } from './client-identity.js?v=20261231100600';
 import { state, pendingWrites } from './app.js?v=20261231100600';
 import { esc, str, getToday } from './utils.js?v=20261231100600';
 import { supabase, showToast, archiveDealsNow, sbUpdateClient, invokeEdgeFunction } from './api.js?v=20261231100600';
@@ -34,10 +35,9 @@ let _o = null; // { client, reason, notes, endedOn, tasks, captured, recorded, c
 // ── Capture (read-only) ───────────────────────────────────────────────
 // Everything the CRM knows, gathered before a single thing is taken apart.
 export function captureSnapshot(client) {
-  const name = str(client.name);
   const leads = (state.deals || []).filter(
-    d => str(d.pipeline) === 'Client' && str(d.stage) === name && str(d.leadStatus || 'active') === 'active');
-  const tracker = (state.trackerEntries || []).filter(e => str(e.clientName) === name);
+    d => str(d.pipeline) === 'Client' && str(clientByName(state.clients, d.stage)?.id) === str(client.id) && str(d.leadStatus || 'active') === 'active');
+  const tracker = (state.trackerEntries || []).filter(e => rowIsClients(e, client, 'offboard'));
   return {
     capturedAt: new Date().toISOString(),
     client: { ...client },
