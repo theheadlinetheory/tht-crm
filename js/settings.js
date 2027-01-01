@@ -1408,6 +1408,7 @@ export function tidyLeadMailCc(clientId, input){
   if(cc.problem) return;
   input.value=cc.value;
   updateClientField(clientId, 'leadMailCc', cc.value);
+  debouncedAutoSave();
 }
 window.tidyLeadMailCc = tidyLeadMailCc;
 

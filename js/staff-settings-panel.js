@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════
 // The database refuses a change by anyone but an admin and a value that would send to nobody, and only an admin can
 // read the record of changes. Hiding the tab from others is a convenience, not the protection.
-import { state } from './app.js?v=20270101205435';
+import { state, settingsTab } from './app.js?v=20270101205435';
 import { supabase } from './supabase-client.js?v=20270101205435';
 import { showToast } from './api.js?v=20270101205435';
 import { isAdmin } from './auth.js?v=20270101205435';
@@ -20,7 +20,7 @@ export function dropStaffEdits() { drafts = {}; }
 
 export function editStaffSetting(key, text) {
   const base = drafts[key]?.base ?? rows?.[key];
-  if (text === staffText(key, parse(base))) delete drafts[key];
+  if (text === staffText(key, parse(base)) && base === rows?.[key]) delete drafts[key];
   else drafts[key] = { text, base };
 }
 window.editStaffSetting = editStaffSetting;
@@ -69,7 +69,7 @@ export function renderStaffSettings() {
 }
 
 // Only while Settings is still open: a redraw of a closed panel would open it again.
-export const redraw = () => { if (document.getElementById('settings-panel')) window.refreshSettingsBody?.(); };
+export const redraw = () => { if (settingsTab === 'staff' && document.getElementById('settings-panel')) window.refreshSettingsBody?.(); };
 
 // In the page, above the Settings panel: what is stored now and what it will become.
 function confirmChange(label, from, to) {
@@ -97,7 +97,7 @@ export async function saveStaffSetting(key) {
   const base = drafts[key]?.base ?? rows[key];
   const value = staffFromText(key, text);
   const next = JSON.stringify(value);
-  if (next === JSON.stringify(parse(base))) { delete drafts[key]; return true; } // nothing changed: nothing written or logged
+  if (next === JSON.stringify(parse(base))) { delete drafts[key]; if (base !== rows[key]) redraw(); return true; } // nothing changed: nothing written or logged
   const problem = staffSaveProblem(key, value);
   if (problem) { showToast(problem, 'error'); return false; }
   const [kind, label] = STAFF_KINDS[key];
@@ -111,7 +111,8 @@ export async function saveStaffSetting(key) {
     await loadStaffPanel(redraw);
     return false;
   }
-  delete drafts[key];
+  if (drafts[key] && drafts[key].text !== text) drafts[key].base = next; // typed on while it was being saved
+  else delete drafts[key];
   if (state.savedSettings) state.savedSettings[key] = value;
   if (state.storedSettings) state.storedSettings[key] = value;
   showToast('Saved', 'success');
@@ -124,5 +125,5 @@ window.saveStaffSetting = saveStaffSetting;
 export async function saveStaffEdits() {
   const unsent = [];
   for (const key of Object.keys(drafts)) if (!await saveStaffSetting(key)) unsent.push(STAFF_KINDS[key][1]);
-  return unsent;
+  return [...new Set([...unsent, ...Object.keys(drafts).map(key => STAFF_KINDS[key][1])])];
 }

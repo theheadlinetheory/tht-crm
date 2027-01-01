@@ -2,8 +2,7 @@
 // STAFF — who sends, who is copied, who counts as a founder: read from crm_settings (keys staff_*)
 // ═══════════════════════════════════════════════════════════
 // Import-free so node can test it (scripts/test-staff.mjs). The database decides who may change these; the server
-// functions read the same rows. staffProblem() is the same rule as staff_setting_problem() in the database; what this
-// page saves must also pass staffSaveProblem(), which is stricter for a few settings.
+// functions read the same rows. staffProblem() checks a stored value, staffSaveProblem() a value about to be saved.
 
 export const STAFF_KINDS = {
   staff_mail_sender: ['sender', 'Mailbox lead emails go out from'],
