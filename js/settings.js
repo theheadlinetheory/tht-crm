@@ -1,17 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // SETTINGS — Settings panel, auto-save, apply settings
 // ═══════════════════════════════════════════════════════════
-import { state, pendingWrites, settingsOpen, setSettingsOpen, settingsTab, setSettingsTab,
-         settingsDraft, setSettingsDraft, clientsSubTab, setClientsSubTab } from './app.js?v=20270101150000';
+import { state, pendingWrites, settingsOpen, setSettingsOpen, settingsTab, setSettingsTab, settingsDraft, setSettingsDraft } from './app.js?v=20270101150000';
 import { ACQUISITION_STAGES, NURTURE_STAGES, SOP_DAYS, CLIENT_SOP_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, CLIENT_INFO_SHEET_ID, SEQUENCE_TEMPLATES } from './config.js?v=20270101150000';
 import { render } from './render.js?v=20270101150000';
-import { sbBatchUpdateClients, sbUpdateClient, camelToSnake, supabase, invokeEdgeFunction, showToast, sbDeleteFile, renamedClient } from './api.js?v=20270101150000';
+import { sbBatchUpdateClients, sbUpdateClient, camelToSnake, supabase, invokeEdgeFunction, showToast, renamedClient } from './api.js?v=20270101150000';
 import { renderRoutingRules } from './routing-rules.js?v=20270101150000';
 import { renderCcSmsSwitches } from './cc-sms-switches.js?v=20270101150000';
 import { esc, jsArg, str, svgIcon } from './utils.js?v=20270101150000';
-import { isAdmin, isStaff, currentUser, loadAllUsers, updateUserRole, updateUserName, updateUserTagColor, updateUserPhoto, deleteUser, getOwnerColor as authGetOwnerColor, TAG_PALETTE } from './auth.js?v=20270101150000';
+import { isAdmin, isStaff } from './auth.js?v=20270101150000';
 import { lookupClientInfo } from './client-info.js?v=20270101150000';
-import { findPolygonForClient, invalidateServiceAreaCache } from './maps.js?v=20270101150000';
+import { findPolygonForClient } from './maps.js?v=20270101150000';
 import { renderDocumentsSection, initDocumentHandlers } from './documents.js?v=20270101150000';
 import { DEFAULT_BOOKING_SMS_TEMPLATE } from './booking-sms.js?v=20270101150000';
 import { renderRetainerBilling } from './retainer-billing.js?v=20270101150000';
@@ -23,13 +22,19 @@ import { stripeCustomerFieldHtml, saveStripeCustomerId } from './stripe-customer
 import { renderAutoChargeToggle } from './auto-charge.js?v=20270101150000';
 import { showClientEndPicker, clearClientEnd } from './client-end.js?v=20270101150000';
 import { setupBadge, setupBanner } from './client-setup-status.js?v=20270101150000';
-import { renderExternalAccessSettings, loadExternalAccess } from './external-access.js?v=20270101150000';
+
 import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20270101150000';
 import { replaceSetting, replaceText } from './settings-merge.js?v=20270101150000';
 import { checked } from './write-safety.js?v=20270101150000';
 import { notSaved } from './not-saved.js?v=20270101150000';
 import { writeKept } from './kept-data.js?v=20270101150000';
 import { renderStaffSettings, loadStaffPanel, redraw } from './staff-settings-panel.js?v=20270101150000';
+
+import { renderUsersSettings, loadUsersIntoPanel } from './settings-users.js?v=20270101150000';
+import { renderCampaignAssignSettings, fetchAcquisitionCampaigns } from './settings-campaigns.js?v=20270101150000';
+import { renderPipelineConfigSettings, addSettingsStage, addSettingsActivityType, addSopSequence, addSopActivity } from './settings-pipeline.js?v=20270101150000';
+import { uploadKml, downloadKml } from './settings-maps.js?v=20270101150000';
+export { addSettingsStage, addSettingsActivityType, addSopSequence, addSopActivity, uploadKml, downloadKml };
 
 export function getDefaultSettings(){
   return {
@@ -79,19 +84,6 @@ export function closeSettings(){
 
 let _autoSaveTimer = null;
 let _expandedClientId = null;
-let _expandedPipelineSections = { stages: false, activities: false, sop: false };
-
-window.togglePipelineSection = function(section){
-  _expandedPipelineSections[section] = !_expandedPipelineSections[section];
-  const container = document.getElementById('pipeline-section-'+section);
-  const chevron = document.getElementById('pipeline-chevron-'+section);
-  if(container){
-    container.style.display = _expandedPipelineSections[section] ? 'block' : 'none';
-  }
-  if(chevron){
-    chevron.textContent = _expandedPipelineSections[section] ? '\u25BE' : '\u25B8';
-  }
-};
 
 window.toggleClientAccordion = function(clientId){
   _expandedClientId = (_expandedClientId === clientId) ? null : clientId;
@@ -388,145 +380,6 @@ export function refreshSettingsBody(){
   if(settingsTab==='ai') loadAISettings();
   // Read once when the tab is opened; a redraw after that keeps what was read (and what is being typed).
   if(settingsTab==='staff' && _tabChanged) loadStaffPanel(redraw);
-}
-
-function renderPipelineConfigSettings(){
-  const sections = [
-    { key: 'stages', label: 'Pipeline Stages', icon: 'bar-chart', count: (settingsDraft.acquisition_stages||[]).length + (settingsDraft.nurture_stages||[]).length + ' stages' },
-    { key: 'activities', label: 'Activity Types', icon: 'clipboard', count: (settingsDraft.activity_types||[]).length + ' types' },
-    { key: 'sop', label: 'SOP Sequences', icon: 'bar-chart', count: ((settingsDraft.sop_acquisition||[]).length + (settingsDraft.sop_client||[]).length) + ' sequences' }
-  ];
-  let h = '';
-  for(const s of sections){
-    const isOpen = _expandedPipelineSections[s.key];
-    h += `<div style="margin-bottom:8px;background:var(--bg);border:1px solid var(--border);border-radius:10px;overflow:hidden">
-      <div onclick="togglePipelineSection('${s.key}')" style="display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer;user-select:none;justify-content:space-between">
-        <div style="display:flex;align-items:center;gap:8px">
-          ${svgIcon(s.icon,14)}
-          <span style="font-size:13px;font-weight:700;color:var(--text)">${s.label}</span>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px">
-          <span style="font-size:10px;color:var(--text-muted)">${s.count}</span>
-          <span id="pipeline-chevron-${s.key}" style="font-size:12px;color:var(--text-muted)">${isOpen?'\u25BE':'\u25B8'}</span>
-        </div>
-      </div>
-      <div id="pipeline-section-${s.key}" style="display:${isOpen?'block':'none'};padding:0 14px 14px">
-        ${s.key==='stages'?renderStagesSettings():s.key==='activities'?renderActivityTypesSettings():renderSopSettings()}
-      </div>
-    </div>`;
-  }
-  return h;
-}
-
-function renderStagesSettings(){
-  let h='';
-  h+=`<div class="settings-section">
-    <h4>${svgIcon('bar-chart',14)} Acquisition Pipeline Stages</h4>
-    <div class="settings-list" id="settings-acq-stages" data-key="acquisition_stages">`;
-  for(const [i,s] of settingsDraft.acquisition_stages.entries()){
-    h+=`<div class="settings-list-item" draggable="true" data-idx="${i}">
-      <span class="drag-handle">\u2807</span>
-      <input type="color" class="item-color" value="${s.color}" onchange="settingsDraft.acquisition_stages[${i}].color=this.value;debouncedAutoSave()" style="width:24px;height:24px;border:none;padding:0;cursor:pointer;background:none">
-      <input class="item-label" value="${esc(s.label)}" oninput="settingsDraft.acquisition_stages[${i}].label=this.value;settingsDraft.acquisition_stages[${i}].id=this.value;debouncedAutoSave()" style="border:none;background:transparent;font-size:12px;font-weight:500;font-family:var(--font);flex:1">
-      <button class="item-delete" onclick="settingsDraft.acquisition_stages.splice(${i},1);renderSettingsPanel();debouncedAutoSave()">\u00D7</button>
-    </div>`;
-  }
-  h+=`</div>
-    <div class="settings-add-row">
-      <input id="new-acq-stage" placeholder="New stage name...">
-      <button class="btn btn-primary" onclick="addSettingsStage('acquisition_stages','new-acq-stage')">+ Add</button>
-    </div>
-  </div>`;
-
-  h+=`<div class="settings-section">
-    <h4>Nurture Pipeline Stages</h4>
-    <div class="settings-list" id="settings-nurt-stages" data-key="nurture_stages">`;
-  for(const [i,s] of settingsDraft.nurture_stages.entries()){
-    h+=`<div class="settings-list-item" draggable="true" data-idx="${i}">
-      <span class="drag-handle">\u2807</span>
-      <input type="color" class="item-color" value="${s.color}" onchange="settingsDraft.nurture_stages[${i}].color=this.value;debouncedAutoSave()" style="width:24px;height:24px;border:none;padding:0;cursor:pointer;background:none">
-      <input class="item-label" value="${esc(s.label)}" oninput="settingsDraft.nurture_stages[${i}].label=this.value;settingsDraft.nurture_stages[${i}].id=this.value;debouncedAutoSave()" style="border:none;background:transparent;font-size:12px;font-weight:500;font-family:var(--font);flex:1">
-      <button class="item-delete" onclick="settingsDraft.nurture_stages.splice(${i},1);renderSettingsPanel();debouncedAutoSave()">\u00D7</button>
-    </div>`;
-  }
-  h+=`</div>
-    <div class="settings-add-row">
-      <input id="new-nurt-stage" placeholder="New stage name...">
-      <button class="btn btn-primary" onclick="addSettingsStage('nurture_stages','new-nurt-stage')">+ Add</button>
-    </div>
-  </div>`;
-
-  h+=`<p style="font-size:11px;color:var(--text-muted);margin-top:8px">Client Leads stages are managed via the + Client button. Drag stages to reorder.</p>`;
-  return h;
-}
-
-function renderActivityTypesSettings(){
-  let h=`<div class="settings-section">
-    <h4>${svgIcon('clipboard',14)} Activity Types</h4>
-    <div class="settings-list" id="settings-act-types" data-key="activity_types">`;
-  for(const [i,t] of settingsDraft.activity_types.entries()){
-    h+=`<div class="settings-list-item" draggable="true" data-idx="${i}">
-      <span class="drag-handle">\u2807</span>
-      <input value="${esc(t.icon)}" oninput="settingsDraft.activity_types[${i}].icon=this.value;debouncedAutoSave()" style="width:32px;text-align:center;border:1px solid var(--border);border-radius:4px;font-size:14px;padding:2px">
-      <input class="item-label" value="${esc(t.name)}" oninput="settingsDraft.activity_types[${i}].name=this.value;debouncedAutoSave()" style="border:none;background:transparent;font-size:12px;font-weight:500;font-family:var(--font);flex:1">
-      <button class="item-delete" onclick="settingsDraft.activity_types.splice(${i},1);renderSettingsPanel();debouncedAutoSave()">\u00D7</button>
-    </div>`;
-  }
-  h+=`</div>
-    <div class="settings-add-row">
-      <input id="new-act-icon" placeholder="Icon" style="width:50px;text-align:center">
-      <input id="new-act-name" placeholder="Activity type name...">
-      <button class="btn btn-primary" onclick="addSettingsActivityType()">+ Add</button>
-    </div>
-  </div>`;
-  return h;
-}
-
-function renderSopSettings(){
-  let h='';
-  h+=`<div class="settings-section">
-    <h4>${svgIcon('bar-chart',14)} Acquisition SOP Sequences</h4>`;
-  for(const [i,seq] of settingsDraft.sop_acquisition.entries()){
-    h+=renderSopSequence('sop_acquisition',i,seq);
-  }
-  h+=`<div class="settings-add-row" style="margin-top:8px">
-    <input id="new-acq-sop-name" placeholder="Sequence name (e.g. Day 11)...">
-    <button class="btn btn-primary" onclick="addSopSequence('sop_acquisition','new-acq-sop-name')">+ Add Sequence</button>
-  </div></div>`;
-
-  h+=`<div class="settings-section">
-    <h4>Client SOP Sequences</h4>`;
-  for(const [i,seq] of settingsDraft.sop_client.entries()){
-    h+=renderSopSequence('sop_client',i,seq);
-  }
-  h+=`<div class="settings-add-row" style="margin-top:8px">
-    <input id="new-cli-sop-name" placeholder="Sequence name...">
-    <button class="btn btn-primary" onclick="addSopSequence('sop_client','new-cli-sop-name')">+ Add Sequence</button>
-  </div></div>`;
-  return h;
-}
-
-function renderSopSequence(key,idx,seq){
-  const actTypes = settingsDraft.activity_types.map(t=>t.name);
-  let h=`<div class="sop-sequence">
-    <div class="sop-sequence-header">
-      <input value="${esc(seq.name)}" oninput="settingsDraft.${key}[${idx}].name=this.value;debouncedAutoSave()" style="border:none;background:transparent;font-size:12px;font-weight:700;color:var(--purple);font-family:var(--font);width:120px">
-      <div style="display:flex;gap:4px">
-        <button class="btn" style="font-size:10px;padding:2px 8px;background:#f0fdf4;color:#059669;border:1px solid #bbf7d0" onclick="addSopActivity('${key}',${idx})">+ Activity</button>
-        <button class="item-delete" onclick="settingsDraft.${key}.splice(${idx},1);renderSettingsPanel();debouncedAutoSave()" style="font-size:16px">\u00D7</button>
-      </div>
-    </div>`;
-  for(const [j,act] of seq.activities.entries()){
-    h+=`<div class="sop-act-item">
-      <select onchange="settingsDraft.${key}[${idx}].activities[${j}].type=this.value;debouncedAutoSave()">
-        ${actTypes.map(t=>`<option value="${t}" ${t===act.type?'selected':''}>${t}</option>`).join('')}
-      </select>
-      <input value="${esc(act.subject)}" oninput="settingsDraft.${key}[${idx}].activities[${j}].subject=this.value;debouncedAutoSave()">
-      <button class="item-delete" onclick="settingsDraft.${key}[${idx}].activities.splice(${j},1);renderSettingsPanel();debouncedAutoSave()">\u00D7</button>
-    </div>`;
-  }
-  h+=`</div>`;
-  return h;
 }
 
 window.saveStripeCustomer = async (clientId, btn) => {
@@ -1017,278 +870,6 @@ function renderClientsSettings(){
   return h;
 }
 
-function renderUsersSettings(){
-  let h = `<div class="settings-section">
-    <h4>User Management</h4>
-    <p style="font-size:11px;color:var(--text-muted);margin-bottom:12px">Manage who can access the CRM and what they can see.</p>
-    <div id="users-list-container"><div style="text-align:center;padding:20px;color:var(--text-muted);font-size:12px">Loading users...</div></div>
-    <p style="font-size:11px;color:var(--text-muted);margin-top:16px;padding-top:12px;border-top:1px solid var(--border)">Users are added automatically on first Google sign-in (as Employee, unless invited below with another role). Change anyone's role above.</p>
-  </div>
-  <div class="settings-section">
-    <h4>Invite someone</h4>
-    <p style="font-size:11px;color:var(--text-muted);margin-bottom:10px">Set a new person's role <b>before</b> their first sign-in, so an SDR lands on the Cold Calling tab and never sees the rest of the CRM. For a company (@theheadlinetheory.com) account. An SDR on a personal Gmail goes in <b>Approved Gmail accounts</b> below.</p>
-    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-      <input id="invite-email" type="email" placeholder="name@theheadlinetheory.com" style="flex:1;min-width:220px;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)">
-      <select id="invite-role" style="padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)">
-        <option value="sdr" selected>SDR (cold calling only)</option>
-        <option value="employee">Employee</option>
-        <option value="admin">Admin</option>
-      </select>
-      <button class="btn btn-primary" onclick="inviteUser()" style="font-size:12px">Invite</button>
-    </div>
-    <div id="invites-list" style="margin-top:10px"></div>
-  </div>` + renderExternalAccessSettings();
-  setTimeout(()=>{ loadUsersIntoPanel(); loadInvites(); loadExternalAccess(); }, 50);
-  return h;
-}
-
-let usersListCache = null;
-
-async function loadUsersIntoPanel(){
-  const container = document.getElementById('users-list-container');
-  if(!container) return;
-  const users = await loadAllUsers();
-  usersListCache = users;
-  if(!container.parentElement) return;
-  let h = '';
-  if(users.length===0){
-    h = '<div style="text-align:center;padding:20px;color:var(--text-muted);font-size:12px">No users found</div>';
-  } else {
-    for(const u of users){
-      const isSelf = u.uid === currentUser.uid;
-      const roleColor = u.role==='admin' ? '#059669' : u.role==='employee' ? '#f59e0b' : u.role==='sdr' ? '#7c3aed' : '#2563eb';
-      const photoUrl = u.photoURL || '';
-      h += `<div style="display:flex;align-items:flex-start;gap:10px;padding:10px;margin-bottom:6px;background:#f9fafb;border:1px solid var(--border);border-radius:8px">
-        <div style="position:relative;flex-shrink:0">
-          ${photoUrl
-            ? `<img src="${esc(photoUrl)}" style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid ${roleColor}">`
-            : `<div style="width:40px;height:40px;border-radius:50%;background:${roleColor};display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:15px">${esc((u.name||u.email||'?')[0].toUpperCase())}</div>`}
-          <label style="position:absolute;bottom:-3px;right:-3px;width:22px;height:22px;border-radius:50%;background:#059669;border:2px solid #fff;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:11px;color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)" title="Change photo">
-            <input type="file" accept="image/*" style="display:none" onchange="handleUserPhoto('${u.uid}',this)">
-            &#9998;
-          </label>
-        </div>
-        <div style="flex:1;min-width:0">
-          <input type="text" value="${esc(u.name||'')}" placeholder="Enter name" onkeydown="if(event.key==='Enter')this.blur()" style="font-size:13px;font-weight:600;border:1px solid transparent;background:transparent;padding:2px 6px;border-radius:4px;font-family:var(--font);width:100%;box-sizing:border-box" onfocus="this.style.borderColor='var(--border)';this.style.background='#fff'" onblur="this.style.borderColor='transparent';this.style.background='transparent';saveUserName('${u.uid}',this.value)">${isSelf?' <span style="font-size:10px;color:var(--text-muted)">(you)</span>':''}
-          <div style="font-size:11px;color:var(--text-muted);padding:2px 6px">${esc(u.email||'')}</div>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex-shrink:0">
-          <div style="display:flex;gap:6px;align-items:center">
-            <select onchange="changeUserRole('${u.uid}',this.value)" style="padding:4px 8px;border:1px solid var(--border);border-radius:4px;font-size:11px;font-family:var(--font)"${isSelf?' disabled':''}>
-              <option value="admin"${u.role==='admin'?' selected':''}>Admin</option>
-              <option value="employee"${u.role==='employee'?' selected':''}>Employee</option>
-              <option value="sdr"${u.role==='sdr'?' selected':''}>SDR (cold calling only)</option>
-            </select>
-          </div>
-          <div style="display:flex;gap:3px;align-items:center">
-            <span style="font-size:9px;color:var(--text-muted);margin-right:2px">Tag:</span>
-            ${TAG_PALETTE.map(c => `<button onclick="saveUserTagColor('${u.uid}','${c}')" style="width:16px;height:16px;border-radius:50%;border:2px solid ${(u.tagColor||TAG_PALETTE[0])===c?'#111':'transparent'};background:${c};cursor:pointer;padding:0;flex-shrink:0" title="${c}"></button>`).join('')}
-          </div>
-          ${!isSelf?`<button onclick="handleDeleteUser(${jsArg(u.uid)},${jsArg(u.name||u.email||'')})" style="font-size:10px;color:#ef4444;background:none;border:none;cursor:pointer;padding:2px 6px;font-family:var(--font)">Remove</button>`:''}
-        </div>
-      </div>`;
-    }
-  }
-  container.innerHTML = h;
-}
-
-// ─── Role invites (role_invites, read by the handle_new_user sign-up trigger) ───
-const ROLE_LABEL = { sdr: 'SDR', employee: 'Employee', admin: 'Admin' };
-async function loadInvites(){
-  const el = document.getElementById('invites-list');
-  if(!el) return;
-  const [{ data, error }, users] = await Promise.all([
-    supabase.from('role_invites').select('email,role,created_at').order('created_at', { ascending: false }),
-    usersListCache ? Promise.resolve(usersListCache) : loadAllUsers(),
-  ]);
-  if(error){ el.innerHTML = `<div style="font-size:11px;color:#dc2626">Couldn't load invites: ${esc(error.message)}</div>`; return; }
-  const signedUp = new Set((users||[]).map(u => (u.email||'').toLowerCase()));
-  const pending = (data||[]).filter(i => !signedUp.has(i.email));
-  el.innerHTML = pending.length
-    ? `<div style="font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:4px">Waiting for first sign-in</div>` + pending.map(i => `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border:1px solid var(--border);border-radius:6px;margin-bottom:4px;font-size:12px">
-        <span>${esc(i.email)} · <b>${esc(ROLE_LABEL[i.role]||i.role)}</b></span>
-        <button onclick="removeInvite(${jsArg(i.email)})" style="background:none;border:none;color:#dc2626;cursor:pointer;font-size:11px">Remove</button></div>`).join('')
-    : '';
-}
-async function inviteUser(){
-  const email = (document.getElementById('invite-email')?.value || '').trim().toLowerCase();
-  const role = document.getElementById('invite-role')?.value || 'sdr';
-  if(!/^[^@\s]+@theheadlinetheory\.com$/.test(email)){ alert('Use their @theheadlinetheory.com address here. For an SDR\u2019s personal Gmail, use "Approved Gmail accounts" below.'); return; }
-  // Already signed in once: the invite would never be read, so change their role directly.
-  const users = usersListCache || await loadAllUsers();
-  const existing = users.find(u => (u.email||'').toLowerCase() === email);
-  try {
-    if(existing){
-      await updateUserRole(existing.uid, role);
-      alert(`${email} already has a CRM account, so their role is now ${ROLE_LABEL[role]}. They see it on their next page load.`);
-      loadUsersIntoPanel();
-    } else {
-      const { error } = await supabase.from('role_invites').upsert({ email, role }, { onConflict: 'email' });
-      if(error) throw error;
-    }
-    const input = document.getElementById('invite-email'); if(input) input.value = '';
-    loadInvites();
-  } catch(e){ alert('Invite failed: ' + e.message); }
-}
-async function removeInvite(email){
-  const { error } = await checked(supabase.from('role_invites').delete().eq('email', email), 'email');
-  if(error) alert('Could not remove: ' + error.message);
-  loadInvites();
-}
-window.inviteUser = inviteUser;
-window.removeInvite = removeInvite;
-
-async function changeUserRole(uid, role){
-  try { await updateUserRole(uid, role); loadUsersIntoPanel(); }
-  catch(e){ alert('Failed to update role: '+e.message); loadUsersIntoPanel(); }
-}
-async function saveUserName(uid, name){
-  const trimmed = name.trim();
-  if(!trimmed) return;
-  const cached = usersListCache && usersListCache.find(u => u.uid === uid);
-  if(cached && cached.name === trimmed) return;
-  try {
-    await updateUserName(uid, trimmed);
-    if(cached) cached.name = trimmed;
-    state.assignableUsers = [];
-  } catch(e){ alert('Failed to update name: '+e.message); }
-}
-async function saveUserTagColor(uid, color){
-  try {
-    await updateUserTagColor(uid, color);
-    const cached = usersListCache && usersListCache.find(u => u.uid === uid);
-    if(cached) cached.tagColor = color;
-    state.assignableUsers = [];
-    loadUsersIntoPanel();
-  } catch(e){ alert('Failed to update tag color: '+e.message); }
-}
-async function handleDeleteUser(uid, name){
-  if(!confirm('Remove "'+name+'" from the CRM? This deletes their profile and revokes their admin/employee role. If they still have a company Google account they will return as a basic Employee on next sign-in — to fully offboard, disable their Google Workspace account.')) return;
-  try {
-    await deleteUser(uid);
-    loadUsersIntoPanel();
-    state.assignableUsers = [];
-  } catch(e){ alert('Failed to remove user: '+e.message); }
-}
-async function handleUserPhoto(uid, input){
-  const file = input.files && input.files[0];
-  if(!file) return;
-  const img = new Image();
-  img.onload = async function(){
-    const canvas = document.createElement('canvas');
-    const MAX = 128;
-    let w = img.width, h = img.height;
-    if(w > h){ h = Math.round(h * MAX / w); w = MAX; }
-    else { w = Math.round(w * MAX / h); h = MAX; }
-    canvas.width = w; canvas.height = h;
-    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-    try {
-      await updateUserPhoto(uid, dataUrl);
-      loadUsersIntoPanel();
-    } catch(e){ alert('Failed to save photo: '+e.message); }
-  };
-  img.src = URL.createObjectURL(file);
-}
-window.saveUserName = saveUserName;
-window.saveUserTagColor = saveUserTagColor;
-window.handleDeleteUser = handleDeleteUser;
-window.handleUserPhoto = handleUserPhoto;
-
-// ─── Campaign Assignment Settings ───
-let _fetchedCampaigns = null;
-let _campStatusFilter = 'ACTIVE';   // default view shows only active campaigns
-window.setCampStatusFilter = (v) => { _campStatusFilter = v; fetchAcquisitionCampaigns(); };
-
-function renderCampaignAssignSettings(){
-  let h = `<div class="settings-section">
-    <h4>${svgIcon('bar-chart',14)} Acquisition Campaign Assignments</h4>
-    <p style="font-size:11px;color:var(--text-muted);margin-bottom:12px">Assign each acquisition campaign to a team member. Leads from that campaign will be tagged with their color on the board.</p>
-    <div id="campaign-assign-container"><div style="text-align:center;padding:20px;color:var(--text-muted);font-size:12px">Loading campaigns...</div></div>
-  </div>`;
-  setTimeout(()=>fetchAcquisitionCampaigns(), 50);
-  return h;
-}
-
-async function fetchAcquisitionCampaigns(){
-  const container = document.getElementById('campaign-assign-container');
-  if(!container) return;
-  if(!usersListCache || usersListCache.length===0){
-    try { usersListCache = await loadAllUsers(); } catch(e){}
-  }
-  const adminUsers = (usersListCache||[]).filter(u => u.role==='admin' || u.role==='employee').map(u => u.name||u.email);
-  if(!_fetchedCampaigns){
-    container.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted);font-size:12px">Fetching campaigns from SmartLead...</div>';
-    try {
-      const campaigns = await invokeEdgeFunction('list-campaigns', {});
-      if(Array.isArray(campaigns)){
-        _fetchedCampaigns = campaigns;
-      } else {
-        container.innerHTML = '<div style="text-align:center;padding:20px;color:var(--red);font-size:12px">Failed to load campaigns. Try again.</div>';
-        return;
-      }
-    } catch(e){
-      container.innerHTML = '<div style="text-align:center;padding:20px;color:var(--red);font-size:12px">Error: '+esc(e.message)+'</div>';
-      return;
-    }
-  }
-  if(!container.parentElement) return;
-  const assignments = state.campaignAssignments || {};
-  const allNames = new Set(_fetchedCampaigns.map(c=>c.name));
-  const extraAssigned = Object.keys(assignments).filter(n => !allNames.has(n));
-
-  // Default view = active only; dropdown switches to other statuses / all.
-  const STATUS_FILTERS = ['ACTIVE','PAUSED','DRAFTED','COMPLETED','ALL'];
-  const filteredCampaigns = _campStatusFilter === 'ALL'
-    ? _fetchedCampaigns
-    : _fetchedCampaigns.filter(c => String(c.status||'').toUpperCase() === _campStatusFilter);
-
-  let h = '';
-  if(_fetchedCampaigns.length === 0 && extraAssigned.length === 0){
-    h = '<div style="text-align:center;padding:20px;color:var(--text-muted);font-size:12px">No acquisition campaigns found in SmartLead.</div>';
-  } else {
-    h += `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
-      <span style="font-size:11px;font-weight:600;color:var(--text-secondary)">${filteredCampaigns.length} ${_campStatusFilter==='ALL'?'':_campStatusFilter.toLowerCase()+' '}campaign${filteredCampaigns.length!==1?'s':''}${_campStatusFilter!=='ALL'?` <span style="color:var(--text-muted);font-weight:400">of ${_fetchedCampaigns.length}</span>`:''}</span>
-      <div style="display:flex;align-items:center;gap:6px">
-        <select onchange="setCampStatusFilter(this.value)" style="padding:4px 8px;border:1px solid var(--border);border-radius:6px;font-size:10px;font-family:var(--font)">
-          ${STATUS_FILTERS.map(s=>`<option value="${s}"${_campStatusFilter===s?' selected':''}>${s==='ALL'?'All statuses':s.charAt(0)+s.slice(1).toLowerCase()}</option>`).join('')}
-        </select>
-        <button class="btn btn-ghost" style="font-size:10px;padding:3px 10px;background:#f9fafb;color:#6b7280;border:1px solid var(--border);display:inline-flex;align-items:center;gap:4px" onclick="_fetchedCampaigns=null;fetchAcquisitionCampaigns()">${svgIcon('refresh-cw',12)} Refresh</button>
-      </div>
-    </div>`;
-    for(const camp of filteredCampaigns){
-      const assigned = assignments[camp.name] || '';
-      const ownerInfo = assigned ? getOwnerColor(assigned) : null;
-      h += `<div style="display:flex;align-items:center;gap:10px;padding:10px;margin-bottom:6px;background:#f9fafb;border:1px solid var(--border);border-radius:8px">
-        <div style="flex:1;min-width:0">
-          <div style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(camp.name)}</div>
-          <div style="font-size:10px;color:var(--text-muted)">${esc(camp.status||'')}</div>
-        </div>
-        ${ownerInfo?`<span class="owner-tag" style="background:${ownerInfo.bg};color:${ownerInfo.fg}">${esc(assigned)}</span>`:''}
-        <select onchange="assignCampaignOwner(${jsArg(camp.name)},this.value)" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:11px;font-family:var(--font);min-width:120px">
-          <option value=""${!assigned?' selected':''}>Unassigned</option>
-          ${adminUsers.map(u => `<option value="${esc(u)}"${assigned===u?' selected':''}>${esc(u)}</option>`).join('')}
-        </select>
-      </div>`;
-    }
-    if(extraAssigned.length > 0){
-      h += '<div style="margin-top:12px;padding-top:8px;border-top:1px solid var(--border)"><div style="font-size:10px;font-weight:600;color:var(--text-muted);margin-bottom:6px">Previously assigned (not currently in SmartLead):</div>';
-      for(const name of extraAssigned){
-        h += `<div style="display:flex;align-items:center;gap:10px;padding:6px 10px;margin-bottom:4px;background:#fef3c7;border:1px solid #fde68a;border-radius:6px;font-size:11px">
-          <span style="flex:1">${esc(name)}</span>
-          <span style="color:#92400e;font-weight:600">${esc(assignments[name])}</span>
-          <button onclick="removeCampaignAssignment(${jsArg(name)})" style="background:none;border:none;color:#d1d5db;cursor:pointer;font-size:14px" title="Remove">&times;</button>
-        </div>`;
-      }
-      h += '</div>';
-    }
-  }
-  container.innerHTML = h;
-}
-
-function getOwnerColor(name){
-  return authGetOwnerColor(name);
-}
 
 function renderDialerSettings(){
   let h = '';
@@ -1383,94 +964,6 @@ export function updateClientField(clientId, field, value){
   mirrorClientFieldInputs(clientId, field, value);
 }
 
-export function uploadKml(clientId){
-  const input=document.createElement('input');
-  input.type='file';
-  input.accept='.kml,.kmz';
-  input.onchange=async()=>{
-    const file=input.files[0];
-    if(!file) return;
-    const c=state.clients.find(x=>str(x.id)===str(clientId));
-    if(!c) return;
-    try {
-      const text=await file.text();
-      const parser=new DOMParser();
-      const xml=parser.parseFromString(text,'text/xml');
-      const readRing=ce=>{
-        const ring=ce.textContent.trim().split(/\s+/)
-          .map(s=>{const p=s.split(',');return [parseFloat(p[0]),parseFloat(p[1])];})
-          .filter(p=>!isNaN(p[0])&&!isNaN(p[1]));
-        return ring.length>=3?ring:null;
-      };
-      // Keep each Polygon's inner boundaries as holes. Treating every
-      // <coordinates> element as its own polygon paints a client's uncovered
-      // pockets as covered and makes them read "inside" in the area check.
-      const parts=[];
-      for(const poly of xml.querySelectorAll('Polygon')){
-        const outerEl=poly.querySelector('outerBoundaryIs coordinates');
-        const outer=outerEl&&readRing(outerEl);
-        if(!outer) continue;
-        const part=[outer];
-        for(const inner of poly.querySelectorAll('innerBoundaryIs coordinates')){
-          const hole=readRing(inner);
-          if(hole) part.push(hole);
-        }
-        parts.push(part);
-      }
-      if(!parts.length){
-        // Not a Polygon KML (or an unusual dialect) — fall back to the old
-        // every-ring read so such a file still imports.
-        for(const ce of xml.querySelectorAll('coordinates')){
-          const ring=readRing(ce);
-          if(ring) parts.push([ring]);
-        }
-      }
-      if(!parts.length){ showToast('No polygon coordinates found in KML file','error'); return; }
-      const polygon={type:'Feature',properties:{name:c.name},geometry:parts.length===1?{type:'Polygon',coordinates:parts[0]}:{type:'MultiPolygon',coordinates:parts}};
-      c.serviceAreaPolygons=polygon;
-      invalidateServiceAreaCache(c.name);
-      pendingWrites.value++;
-      try {
-        await sbUpdateClient(c.id,{service_area_polygons:polygon});
-        const slug=c.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-+$/,'');
-        const storagePath='service-areas/'+slug+'.kml';
-        try { await sbDeleteFile(storagePath); } catch(_){}
-        const blob=new Blob([text],{type:'application/vnd.google-earth.kml+xml'});
-        const kmlFile=new File([blob],slug+'.kml',{type:'application/vnd.google-earth.kml+xml'});
-        await supabase.storage.from('client-documents').upload(storagePath,kmlFile,{cacheControl:'3600',upsert:true});
-      }
-      finally { pendingWrites.value--; }
-      showToast('Service area polygon uploaded for '+c.name,'success');
-      render();
-    } catch(e){ console.error('KML parse error:',e); showToast('Failed to parse KML: '+e.message,'error'); }
-  };
-  input.click();
-}
-
-export async function downloadKml(clientId){
-  const c=state.clients.find(x=>str(x.id)===str(clientId));
-  if(!c) return;
-  const slugOf=(name)=>name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-+$/,'');
-  const slug=slugOf(c.name);
-  try {
-    // The file is stored under the name the client had when it was uploaded: after a rename, look there too.
-    let url='', missing=null;
-    for(const s of new Set([c.name,...(c.formerNames||[])].map(slugOf))){
-      const { data, error }=await supabase.storage.from('client-documents').createSignedUrl('service-areas/'+s+'.kml',300);
-      if(data?.signedUrl){ url=data.signedUrl; break; }
-      missing=missing||error;
-    }
-    if(!url) throw missing||new Error('not found');
-    const a=document.createElement('a');
-    a.href=url;
-    a.download=slug+'.kml';
-    a.click();
-  } catch(e){
-    console.error('KML download error:',e);
-    showToast('No KML file found in storage for '+c.name+'. Try re-uploading.','error');
-  }
-}
-
 export async function createLeadTrackerSheet(clientId, clientName, hasInboxMgmt) {
   const btn = event?.target?.closest('button');
   if (btn) { btn.disabled = true; btn.textContent = 'Creating...'; }
@@ -1548,39 +1041,6 @@ export async function saveSettingsToSheet(){
 }
 
 // Settings sub-functions called from inline HTML
-export function addSettingsStage(key,inputId){
-  const el=document.getElementById(inputId);
-  const name=(el?el.value:'').trim();
-  if(!name) return;
-  const colors=['#059669','#10b981','#2563eb','#0891b2','#059669','#d97706','#ef4444','#34d399','#f97316','#10b981'];
-  settingsDraft[key].push({id:name,label:name,color:colors[settingsDraft[key].length%colors.length],order:settingsDraft[key].length});
-  renderSettingsPanel();
-  debouncedAutoSave();
-}
-export function addSettingsActivityType(){
-  const iconEl=document.getElementById('new-act-icon');
-  const nameEl=document.getElementById('new-act-name');
-  const icon=(iconEl?iconEl.value:'').trim()||'\u2713';
-  const name=(nameEl?nameEl.value:'').trim();
-  if(!name) return;
-  settingsDraft.activity_types.push({name,icon,order:settingsDraft.activity_types.length});
-  renderSettingsPanel();
-  debouncedAutoSave();
-}
-export function addSopSequence(key,inputId){
-  const el=document.getElementById(inputId);
-  const name=(el?el.value:'').trim();
-  if(!name) return;
-  settingsDraft[key].push({name,activities:[{type:'Email',subject:'Email'},{type:'Call',subject:'Call'}]});
-  renderSettingsPanel();
-  debouncedAutoSave();
-}
-export function addSopActivity(key,idx){
-  settingsDraft[key][idx].activities.push({type:'Call',subject:'Activity'});
-  renderSettingsPanel();
-  debouncedAutoSave();
-}
-
 // Expose to inline HTML handlers
 // Expose settingsDraft as a live getter so inline handlers always see the current object
 Object.defineProperty(window, 'settingsDraft', {
@@ -1777,14 +1237,6 @@ window.addSettingsStage = addSettingsStage;
 window.addSettingsActivityType = addSettingsActivityType;
 window.addSopSequence = addSopSequence;
 window.addSopActivity = addSopActivity;
-window.changeUserRole = changeUserRole;
-window.fetchAcquisitionCampaigns = fetchAcquisitionCampaigns;
-// _fetchedCampaigns needs live getter for inline onclick="..._fetchedCampaigns=null;..."
-Object.defineProperty(window, '_fetchedCampaigns', {
-  get(){ return _fetchedCampaigns; },
-  set(v){ _fetchedCampaigns = v; },
-  configurable: true
-});
 
 // ─── Onboarding Doc Parse + Confirmation Modal ───
 
