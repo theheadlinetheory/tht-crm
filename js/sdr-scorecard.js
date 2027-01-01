@@ -8,6 +8,7 @@
 // their daily dial minimum (150; no hours target). Bookings come from the Lead Tracker
 // (cold-call rows, by setter; blank setter = Ioannis). Math: sdr-metrics.js.
 // ═══════════════════════════════════════════════════════════
+import { sameClientName } from './client-identity.js?v=20261231100600';
 import { state } from './app.js?v=20261231100600';
 import { render } from './render.js?v=20261231100600';
 import { esc } from './utils.js?v=20261231100600';
@@ -87,7 +88,7 @@ function bookedIso(dateAdded) {
 function coldCallBookings() {
   return (state.trackerEntries || [])
     .filter((e) => e.leadSource === 'cold_call')
-    .filter((e) => !EXCLUDED_CLIENTS.includes(String(e.clientName || '').trim().toLowerCase()))
+    .filter((e) => !EXCLUDED_CLIENTS.some((n) => sameClientName(state.clients, e.clientName, n)))
     .map((e) => ({ setter: String(e.setter || '').trim() || DEFAULT_SETTER, day: bookedIso(e.dateAdded) }))
     .filter((b) => b.day);
 }

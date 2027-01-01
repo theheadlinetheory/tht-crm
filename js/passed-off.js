@@ -13,6 +13,7 @@
 //   cold-call lead → Cold Calling → Callbacks under its client (it never shows on Client Leads)
 // The meeting it was delivered for stays counted; a new booking counts again (Tim, 2026-11-17).
 // A few old archives have no deal row left: restore_deal re-creates those from the archived copy.
+import { clientByName, stageNow } from './client-identity.js?v=20261231100600';
 import { state } from './app.js?v=20261231100600';
 import { render } from './render.js?v=20261231100600';
 import { supabase } from './supabase-client.js?v=20261231100600';
@@ -37,7 +38,7 @@ export async function bringBackDeal(r) {
   try { localStorage.setItem('tht_deletedDeals', JSON.stringify([...deletedDealIds])); } catch {}
   const api = await import('./api.js?v=20261231100600');
 
-  const active = state.clients.some(c => c.name === r.client && c.status !== 'inactive');
+  const active = state.clients.some(c => c === clientByName(state.clients, r.client) && c.status !== 'inactive');
   const stage = r.coldCall ? CALLBACK_STAGE : active ? r.client : 'Client Not Distributed';
   // 1. ONE server call (restore_deal): the deal is switched back on in place — or, for the few old archives
   //    with no deal row left, re-created from its archived copy — lands in `stage` with its delivery stamps
@@ -66,6 +67,9 @@ export async function bringBackDeal(r) {
 // ─── Lead Tracker → Passed off ───
 const po = { rows: null, loading: false, search: '', client: '', showRemoved: false, limit: 200 };
 
+// The client as it is called now, also for a lead archived under a former name.
+const nameNow = (name, clientId) => stageNow(state.clients, name, clientId);
+
 async function load() {
   po.loading = true;
   try {
@@ -75,11 +79,11 @@ async function load() {
     const deals = new Map();
     const chunks = [];
     for (let i = 0; i < ids.length; i += 150) chunks.push(ids.slice(i, i + 150));
-    const results = await Promise.all(chunks.map(c => supabase.from('deals').select('id,lead_source,phone,booked_date,booked_time,cold_call_client').in('id', c)));
+    const results = await Promise.all(chunks.map(c => supabase.from('deals').select('id,client_id,lead_source,phone,booked_date,booked_time,cold_call_client').in('id', c)));
     for (const { data, error } of results) { if (error) throw error; for (const d of data || []) deals.set(d.id, d); }
     po.rows = arch.map(a => {
       const d = deals.get(a.id) || {};
-      return { ...a, ...d, client: d.cold_call_client || a.client_name || a.stage, coldCall: d.lead_source === 'cold_call' };
+      return { ...a, ...d, client: nameNow(d.cold_call_client || a.client_name || a.stage, d.client_id), coldCall: d.lead_source === 'cold_call' };
     }).sort((a, b) => str(b.archived_at).localeCompare(str(a.archived_at)));
   } catch (e) { po.rows = { error: e.message || String(e) }; }
   po.loading = false;

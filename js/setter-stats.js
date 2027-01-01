@@ -6,6 +6,7 @@
 // including ones later called back. Rendered under the Weekly Intake chart on
 // the Client Fulfillment dashboard; channel = All / Cold email / Cold call.
 // ═══════════════════════════════════════════════════════════
+import { sameClientName } from './client-identity.js?v=20261231100600';
 import { state } from './app.js?v=20261231100600';
 import { render } from './render.js?v=20261231100600';
 import { esc } from './utils.js?v=20261231100600';
@@ -47,7 +48,7 @@ function channelOf(entry) { return entry.leadSource === 'cold_call' ? 'cold_call
 
 function bookingDates(channel) {
   return state.trackerEntries
-    .filter((e) => !EXCLUDED_CLIENTS.includes(String(e.clientName || '').trim().toLowerCase()))
+    .filter((e) => !EXCLUDED_CLIENTS.some((n) => sameClientName(state.clients, e.clientName, n)))
     .filter((e) => channel === 'all' || channelOf(e) === channel)
     .map((e) => bookedIso(e.dateAdded))
     .filter((iso) => iso && iso >= SETTER_START)

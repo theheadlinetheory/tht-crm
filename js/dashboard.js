@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════════════════
 // DASHBOARD — Dashboard rendering (client fulfillment + acquisition)
 // ═══════════════════════════════════════════════════════════
+import { clientByName, looseClientName } from './client-identity.js?v=20261231100600';
 import { state } from './app.js?v=20261231100600';
 import { dealsVersion } from './state.js?v=20261231100600';
 import { ACQUISITION_STAGES, NURTURE_STAGES, RENEWAL_STAGES, DEFAULT_CLIENT_STAGES, ALL_PIPELINES } from './config.js?v=20261231100600';
@@ -91,28 +92,22 @@ export function getStagesForPipeline(pip){
 
 export function resolveClientName(rawName) {
   if (!rawName) return rawName;
-  const exact = state.clients.find(c => c.name === rawName);
-  if (exact) return exact.name;
-  const lower = rawName.toLowerCase();
-  const ci = state.clients.find(c => c.name.toLowerCase() === lower);
-  if (ci) return ci.name;
-  const partial = state.clients.find(c => c.name.toLowerCase().startsWith(lower) || lower.startsWith(c.name.toLowerCase()));
-  if (partial) return partial.name;
-  return rawName;
+  const client = clientByName(state.clients, rawName);
+  return client ? client.name : looseClientName(rawName, state.clients.map(c => c.name)) || rawName;
 }
 
 function getClientForDeal(deal) {
   // Priority: bookedFor → clientName (archive) → stage
   if (deal.bookedFor) {
-    const client = state.clients.find(c => c.name === deal.bookedFor);
+    const client = clientByName(state.clients, deal.bookedFor);
     if (client) return client.name;
   }
   if (deal.clientName) {
-    const client = state.clients.find(c => c.name === deal.clientName);
+    const client = clientByName(state.clients, deal.clientName);
     if (client) return client.name;
   }
   if (deal.stage && deal.stage !== 'Client Not Distributed') {
-    const client = state.clients.find(c => c.name === deal.stage);
+    const client = clientByName(state.clients, deal.stage);
     if (client) return client.name;
   }
   return null;

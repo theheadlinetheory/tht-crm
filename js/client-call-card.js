@@ -328,7 +328,7 @@ const BOOKING_DAY_NOTES = [
 ];
 function bookingDayNote(cl) {
   const today = getToday();
-  return BOOKING_DAY_NOTES.filter(n => n.re.test(str(cl.name)) && !(n.until && today >= n.until)).map(n => `<div style="display:flex;align-items:center;gap:12px;color:#fff;background:#dc2626;border:2px solid #991b1b;border-radius:10px;padding:12px 16px;margin:-4px 0 12px;box-shadow:0 2px 8px rgba(220,38,38,.35)">
+  return BOOKING_DAY_NOTES.filter(n => [cl.name, ...(cl.formerNames || [])].some(name => n.re.test(str(name))) && !(n.until && today >= n.until)).map(n => `<div style="display:flex;align-items:center;gap:12px;color:#fff;background:#dc2626;border:2px solid #991b1b;border-radius:10px;padding:12px 16px;margin:-4px 0 12px;box-shadow:0 2px 8px rgba(220,38,38,.35)">
     <span style="font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;background:#fff;color:#b91c1c;padding:3px 8px;border-radius:6px;white-space:nowrap">${esc(n.tag)}</span>
     <span style="font-size:16px;font-weight:800">${esc(n.head)}</span>
     ${n.rest ? `<span style="font-size:13px;font-weight:600;opacity:.95">${esc(n.rest)}</span>` : ''}

@@ -18,14 +18,13 @@ export function openWarmCallSheet(dealId){
   _streetViewInitialized = false;
   const deal=state.deals.find(d=>d.id===dealId);
   if(!deal){console.error('openWarmCallSheet: deal not found',dealId);return;}
-  const mc=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
+  const mc=findClientForDeal(deal);
   if(!mc){console.error('openWarmCallSheet: client not found for deal',deal.stage);return;}
   const info=lookupClientInfo(mc.name)||{};
   const { copyToClipboard } = window;
   const { clientIanaTz, savePrefillField } = window;
 
   const now=new Date();
-  const clientNameLower=mc.name.toLowerCase();
 
   function parseBookedDate(dateStr, timeStr){
     if(!dateStr) return null;
@@ -44,17 +43,16 @@ export function openWarmCallSheet(dealId){
   }
 
   // Clients on the same calendar as this one (shared-calendar.js): their meetings show too, named.
-  const calMates=calendarClientNames(state.clients, mc.name).slice(1);
+  const calNames=calendarClientNames(state.clients, mc.name), calMates=calNames.slice(1);
   const sharedFrom=name=>calMates.includes(name)?name:'';
-  function fuzzyClientMatch(name){
-    const n=String(name||'').toLowerCase();
-    return n===clientNameLower || clientNameLower.includes(n) || n.includes(clientNameLower) || calMates.includes(name);
-  }
+  // Names on cards and meetings are the client's own (client-identity.js). A part of a name is not enough: it listed
+  // another client's meetings as this one's.
+  const onCalendar=name=>calNames.includes(name);
 
   const dealMeetings=state.deals.filter(d=>{
     const dt=parseBookedDate(d.bookedDate, d.bookedTime);
     if(!dt || dt<now) return false;
-    return fuzzyClientMatch(d.stage);
+    return onCalendar(d.stage);
   }).map(d=>({
     name: d.company||d.contact||'Unknown',
     date: d.bookedDate,
@@ -67,7 +65,7 @@ export function openWarmCallSheet(dealId){
   const apptMeetings=(state.appointments||[]).filter(a=>{
     const dt=parseBookedDate(a.apptDate, a.apptTime);
     if(!dt || dt<now) return false;
-    return fuzzyClientMatch(a.clientName);
+    return onCalendar(a.clientName);
   }).map(a=>({
     name: a.leadName||'Unknown',
     date: a.apptDate,
@@ -455,7 +453,7 @@ export async function pushToLeadTracker(dealId){
   if(btn){btn.disabled=true;btn.innerHTML='Pushing...';}
   try {
     // Same routing as the Won drop: PPM → Lead Tracker, retainer → Pass Off
-    const client=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
+    const client=findClientForDeal(deal);
     const clientName=client?client.name:deal.stage;
     const { deliverBookedLead } = await import('./booked-lead-routing.js?v=20261231100600');
     await deliverBookedLead(deal, clientName);
@@ -614,7 +612,7 @@ export async function doCopyLeadInfo(dealId){
   const deal=state.deals.find(d=>d.id===dealId);
   if(!deal) return;
   const { buildLeadMessage } = await import('./email.js?v=20261231100600');
-  const client=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
+  const client=findClientForDeal(deal);
   const msg=buildLeadMessage(deal, client?client.name:'');
   if(msg){
     navigator.clipboard.writeText(msg).then(()=>{
