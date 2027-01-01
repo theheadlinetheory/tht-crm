@@ -1,12 +1,12 @@
 // ═══════════════════════════════════════════════════════════
 // DIALER — JustCall Dialer (embedded iframe via SDK protocol)
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20261228142432';
-import { str, esc, uid, getToday } from './utils.js?v=20261228142432';
-import { invokeEdgeFunction, sbCreateActivity, camelToSnake } from './api.js?v=20261228142432';
-import { getBestNumberForLead, getRegionForPhone, recordCallOutcome } from './number-health.js?v=20261228142432';
-import { JUSTCALL_USER_MAP } from './config.js?v=20261228142432';
-import { currentUser } from './auth.js?v=20261228142432';
+import { state } from './app.js?v=20270101141106';
+import { str, esc, uid, getToday } from './utils.js?v=20270101141106';
+import { invokeEdgeFunction, sbCreateActivity, camelToSnake } from './api.js?v=20270101141106';
+import { getBestNumberForLead, getRegionForPhone, recordCallOutcome } from './number-health.js?v=20270101141106';
+import { JUSTCALL_USER_MAP } from './config.js?v=20270101141106';
+import { currentUser } from './auth.js?v=20270101141106';
 
 const DIALER_URL = 'https://app.justcall.io/dialer';
 let dialerReady = false;
@@ -192,7 +192,7 @@ async function onCallEnded(){
     }));
 
     // The webhook has had a few seconds by now — pull its touchpoint in.
-    const { refreshModal } = await import('./render.js?v=20261228142432');
+    const { refreshModal } = await import('./render.js?v=20270101141106');
     // selectedDeal is the deal object, not its id — this never matched (Tim, 2026-11-12).
     if(state.selectedDeal && String(state.selectedDeal.id) === String(dealId)) refreshModal();
 

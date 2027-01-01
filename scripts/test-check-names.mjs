@@ -52,5 +52,12 @@ test('names taken from a dynamic import', names({ 'a.js': `export const f = asyn
   'b.js': 'export const a = () => 1;' }).sort(), ['no1', 'no2', 'no3', 'no4']);
 test('an import in index.html', names('export const x = 1;', `<script type="module">\nimport { boot } from './js/a.js?v=2';\nboot();\n</script>`), ['boot']);
 test('a module from elsewhere is not checked', names("import { createClient } from 'https://example.com/x.js'; createClient();"), []);
+test('an import without ./ in front', names("import x from 'lodash'; x;"), ['lodash']);
+test('a file in the wrong letter case', names({ 'a.js': "import './B.js';", 'b.js': B }), ['js/B.js']);
+test('an imported file outside js/ that is not there', names("import '../data/gone.js';"), ['data/gone.js']);
+test('a script and a stylesheet that are not there', names('export const x = 1;',
+  '<link rel="stylesheet" href="css/gone.css?v=1"><script src="gone.min.js"></script><script src="https://example.com/x.js"></script><link rel="icon" href="data:image/png,x">'),
+  ['css/gone.css', 'gone.min.js']);
+test('a script that is there', names('export const x = 1;', '<script src="js/a.js?v=1"></script>'), []);
 
 console.log(`${passed} passed`);

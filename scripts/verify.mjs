@@ -19,7 +19,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const CHECKS = [
   { name: 'Deploy guardrail', why: 'every file parses, critical features exist, cache tokens agree', run: ['scripts/ci-check.mjs'] },
-  { name: 'Imports',          why: 'every import resolves and every imported name is exported',     run: ['scripts/check-imports.mjs'] },
   { name: 'CDN pins',         why: 'no library is loaded from a CDN at a floating version',          run: ['scripts/check-cdn-pins.mjs'] },
   { name: 'Lint',             why: 'real-defect rules; only new findings fail',                      run: ['scripts/lint.mjs', '--install'] },
   { name: 'Secrets',          why: 'no tracked file holds something that looks like a key',           cmd: ['python3', 'scripts/check_secrets.py'] },

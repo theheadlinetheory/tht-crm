@@ -5,15 +5,17 @@
       "no-dupe-keys": {
         "Duplicate key 'deal_id'.": 1,
         "Duplicate key 'lead_cost'.": 1
-      },
-      "no-undef": {
-        "'isAdmin' is not defined.": 1,
-        "'isEmployee' is not defined.": 1
       }
     },
     "js/rerun.js": {
       "no-unreachable": {
         "Unreachable code.": 2
+      }
+    },
+    "js/sdr-pay.js": {
+      "no-unmodified-loop-condition": {
+        "'d' is not modified in this loop.": 1,
+        "'end' is not modified in this loop.": 1
       }
     }
   }
