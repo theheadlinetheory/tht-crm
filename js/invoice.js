@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════════════════
 // INVOICE — Stripe invoice generation from Lead Tracker
 // ═══════════════════════════════════════════════════════════
+import { clientRules } from './client-rules.js?v=20270101130000';
 import { clientByName, clientOf, rowIsClients } from './client-identity.js?v=20270101130000';
 import { state, pendingWrites } from './app.js?v=20270101130000';
 import { invokeEdgeFunction } from './api.js?v=20270101130000';
@@ -507,9 +508,7 @@ function renderDoneStep(m) {
 }
 
 function hasMultipleContacts(clientName) {
-  const extras = ['Dallas Land Care', 'Canopy Land Solutions'];
-  const client = clientNamed(clientName);
-  return !!client && extras.some(e => clientNamed(e) === client);
+  return !!clientRules(clientNamed(clientName)).second_invoice_contact;
 }
 
 function renderEmailPreviewStep(m) {

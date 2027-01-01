@@ -4,6 +4,7 @@
 // One failed save used to be a toast for 5 seconds, easy to miss on a call. Each thing that was not saved gets a
 // line here; the same failure again only raises its count.
 import { reportError } from './error-report.js?v=20270101130000';
+import { refusalWords } from './write-safety.js?v=20270101130000';
 
 const items = new Map(); // what + why → { el, n }
 
@@ -24,7 +25,7 @@ function panel() {
  * shown = the longer wording for the screen, which may name the company or person and is never recorded.
  */
 export function notSaved(what, err, context, shown = what) {
-  const why = (err && err.message) || String(err || 'unknown error');
+  const why = refusalWords(err);
   reportError('write_failed', err, { op: what, ...context });
   if (typeof document === 'undefined') return;
   const key = shown + '|' + why;

@@ -5,7 +5,7 @@ import { state, store, pendingWrites } from './app.js?v=20270101130000';
 import { CLIENT_PALETTE } from './config.js?v=20270101130000';
 import { str, uid } from './utils.js?v=20270101130000';
 import { sbCreateClient, sbUpdateClient, camelToSnake } from './api.js?v=20270101130000';
-import { clientById, clientByName, clientOfCampaign, isLabelStage } from './client-identity.js?v=20270101130000';
+import { clientByName, clientOfCampaign, clientOfCard } from './client-identity.js?v=20270101130000';
 import { answeredQuestions } from './client-acquisition.js?v=20270101130000';
 
 // ─── Derive campaign keyword from client name ───
@@ -83,15 +83,11 @@ function keywordHitsCampaign(campaign, kw){
   return false;
 }
 
+const tiesSeen=new Set();
 export function findClientForDeal(deal){
   if(!deal) return null;
   if(!deal.pipeline || deal.pipeline==='Client'){
-    // The column first: a card that was just dragged belongs there before the database has answered with the new id.
-    // Columns carry the client's name as it is now (client-identity.js), so this is the same answer as the id.
-    const own = (!isLabelStage(deal.stage) && clientByName(state.clients, deal.stage))
-      || clientById(state.clients, deal.clientId)
-      // A cold-call callback card sits in the Callbacks column; the client it was called for is on the card.
-      || clientByName(state.clients, deal.coldCallClient);
+    const own = clientOfCard(state.clients, deal);
     if(own) return own;
   }
   // The campaign keyword only decides WHICH client a client lead belongs to. It must
@@ -106,15 +102,20 @@ export function findClientForDeal(deal){
   if(linked) return linked;
   const cn=str(deal.campaignName).toLowerCase();
   if(!cn) return null;
-  // Longest matching keyword wins — NOT whichever client comes first. state.clients
-  // is loaded with a plain select('*') and has no stable order, so first-match-wins
-  // made an ambiguous campaign resolve to a different client run to run.
-  let best=null, bestLen=0;
+  // Longest matching keyword wins. Two clients that fit equally well: nobody is guessed, the lead stays without a
+  // client and the server raises the alert that asks for a campaign link.
+  let best=null, bestLen=0, tied=null;
   for(const c of state.clients){
     const keywords=(str(c.campaignKeywords)+','+str(c.campaignName)).toLowerCase().split(',').map(k=>k.trim()).filter(k=>k);
     for(const kw of keywords){
-      if(kw.length>bestLen && keywordHitsCampaign(cn,kw)){ best=c; bestLen=kw.length; }
+      if(kw.length<bestLen || !keywordHitsCampaign(cn,kw)) continue;
+      if(kw.length>bestLen){ best=c; bestLen=kw.length; tied=null; }
+      else if(c!==best) tied=c;
     }
+  }
+  if(tied){
+    if(!tiesSeen.has(cn)){ tiesSeen.add(cn); console.warn('[campaign] fits two clients equally well, so neither is taken: link the campaign to its client'); }
+    return null;
   }
   return best;
 }

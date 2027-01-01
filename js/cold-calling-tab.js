@@ -49,7 +49,7 @@
 //   The same assignments can be changed per client from its row in Manager → Clients this week (the rep names under
 //   the client open a picker). Rules and the one save both views use: cold-call-assign.js + changeAssign().
 
-import { adoptNames, adoptRows, stageNow } from './client-identity.js?v=20270101130000';
+import { adoptNames, adoptRows, clientNameNow, keepNames } from './client-identity.js?v=20270101130000';
 import { state } from './app.js?v=20270101130000';
 import { render } from './render.js?v=20270101130000';
 import { captureMedia, restoreMedia } from './render-preserve.js?v=20270101130000';
@@ -1562,6 +1562,14 @@ export function clientColdCallStatsHtml(clientName) {
   </div>`;
 }
 
+// The client each open list is narrowed to, after a rename.
+keepNames(now => {
+  cc.trackerClient = now(cc.trackerClient);
+  trend.client = now(trend.client);
+  if (cc.industryFilter?.client) cc.industryFilter.client = now(cc.industryFilter.client);
+  if (Array.isArray(cc.passed)) for (const r of cc.passed) r.client = clientNameNow(state.clients, r.client_id, r.client);
+});
+
 function industriesHtml() {
   const f = cc.industryFilter || { days: 0, client: '' };
   const since = f.days ? new Date(Date.now() - f.days * 864e5).toISOString().slice(0, 10) : '';
@@ -1762,7 +1770,7 @@ async function loadPassed() {
       for (const a of data || []) arch.set(a.id, a);
     }
     // A cancelled deal with no archive row was purged or never finished archiving: not a lead to bring back.
-    cc.passed = (deals || []).filter(d => arch.has(d.id)).map(d => ({ ...d, client: stageNow(state.clients, d.cold_call_client || d.stage, d.client_id), ...arch.get(d.id) }))
+    cc.passed = (deals || []).filter(d => arch.has(d.id)).map(d => ({ ...d, client: clientNameNow(state.clients, d.client_id, d.cold_call_client || d.stage), ...arch.get(d.id) }))
       .sort((a, b) => str(b.archived_at).localeCompare(str(a.archived_at)));
   } catch (e) { cc.passed = { error: e.message || String(e) }; }
   cc.passedLoading = false;

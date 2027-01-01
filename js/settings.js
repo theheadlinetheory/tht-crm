@@ -5,7 +5,7 @@ import { state, pendingWrites, settingsOpen, setSettingsOpen, settingsTab, setSe
          settingsDraft, setSettingsDraft, clientsSubTab, setClientsSubTab } from './app.js?v=20270101130000';
 import { ACQUISITION_STAGES, NURTURE_STAGES, SOP_DAYS, CLIENT_SOP_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, CLIENT_INFO_SHEET_ID, SEQUENCE_TEMPLATES } from './config.js?v=20270101130000';
 import { render } from './render.js?v=20270101130000';
-import { sbBatchUpdateClients, sbUpdateClient, camelToSnake, supabase, invokeEdgeFunction, showToast, sbDeleteFile, sbGetSignedUrl } from './api.js?v=20270101130000';
+import { sbBatchUpdateClients, sbUpdateClient, camelToSnake, supabase, invokeEdgeFunction, showToast, sbDeleteFile, renamedClient } from './api.js?v=20270101130000';
 import { renderRoutingRules } from './routing-rules.js?v=20270101130000';
 import { renderCcSmsSwitches } from './cc-sms-switches.js?v=20270101130000';
 import { esc, jsArg, str, svgIcon } from './utils.js?v=20270101130000';
@@ -18,6 +18,7 @@ import { renderRetainerBilling } from './retainer-billing.js?v=20270101130000';
 import { renderCalendarShareField } from './calendar-share-setting.js?v=20270101130000';
 import { renderGhlKeyField } from './ghl-key-setting.js?v=20270101130000';
 import { snapshotRows, diffRows, commitRows, snapshotSettings, diffSettings, commitSettings } from './settings-diff.js?v=20270101130000';
+import { renameFieldHtml, renameClientTo, campaignsHtml, moveCampaignTo, releaseName } from './client-rename.js?v=20270101130000';
 import { stripeCustomerFieldHtml, saveStripeCustomerId } from './stripe-customer.js?v=20270101130000';
 import { renderAutoChargeToggle } from './auto-charge.js?v=20270101130000';
 import { showClientEndPicker, clearClientEnd } from './client-end.js?v=20270101130000';
@@ -531,6 +532,46 @@ window.saveStripeCustomer = async (clientId, btn) => {
   } finally { btn.disabled = false; }
 };
 
+const rpcCall = (fn, args) => supabase.rpc(fn, args);
+const clientRow = (id) => state.clients.find(x => str(x.id) === str(id));
+// One button at a time; the screen shows the result in every open list.
+async function withButton(btn, work){
+  btn.disabled = true;
+  pendingWrites.value++; // a full sync waits, so it can not bring the old name back half way
+  try { if(await work()){ if(settingsOpen) renderSettingsPanel(); render(); } }
+  finally { pendingWrites.value--; btn.disabled = false; }
+}
+window.renameClient = (clientId, btn) => withButton(btn, async () => {
+  const client = clientRow(clientId), input = document.getElementById(`client-rename-${clientId}`);
+  return !!client && !!input && renameClientTo({ client, value: input.value, rpc: rpcCall, confirm: (q) => window.confirm(q), toast: showToast,
+    renamed: (id, name) => renamedClient({ id, name }) });
+});
+window.releaseFormerName = (clientId, name, btn) => withButton(btn, async () => {
+  const client = clientRow(clientId);
+  if(!client || !await releaseName({ client, name, rpc: rpcCall, confirm: (q) => window.confirm(q), toast: showToast })) return false;
+  client.formerNames = client.formerNames.filter(n => n !== name);
+  return true;
+});
+window.showLinkedCampaigns = async (clientId) => {
+  const host = document.getElementById(`client-campaigns-${clientId}`), client = clientRow(clientId);
+  if(!host || !client) return;
+  const { data, error } = await supabase.from('client_campaigns').select('sl_campaign_id,campaign_name').eq('client_id', client.id).order('campaign_name').limit(1000);
+  if(error){ host.textContent = 'Could not load the campaigns: ' + error.message; return; }
+  const others = state.clients.filter(c => c !== client && c.status !== 'inactive').sort((a,b) => str(a.name).localeCompare(str(b.name)));
+  host.innerHTML = campaignsHtml(data || [], client, others, { esc, jsArg });
+};
+window.moveCampaign = async (campaignId, fromId, select) => {
+  const from = clientRow(fromId), to = clientRow(select.value);
+  select.disabled = true;
+  try {
+    if(from && to && await moveCampaignTo({ campaignId, from, to, rpc: rpcCall, confirm: (q) => window.confirm(q), toast: showToast })){
+      from.campaignIds = (from.campaignIds || []).filter(x => x !== campaignId);
+      to.campaignIds = [...(to.campaignIds || []), campaignId];
+      window.showLinkedCampaigns(fromId);
+    }
+  } finally { select.disabled = false; select.value = ''; }
+};
+
 function renderClientsSettings(){
   let h=`<div style="padding:16px 0">
     <h4 style="font-size:13px;font-weight:700;color:var(--text);margin:0 0 4px">Client Configuration</h4>
@@ -580,6 +621,7 @@ function renderClientsSettings(){
       <div class="client-body" style="display:${isExpanded?'block':'none'};padding:0 14px 14px">
 
       ${setupBanner(c)}
+      ${isAdmin()?renameFieldHtml(c,{esc,jsArg}):''}
 
       <div style="margin-bottom:10px">
         <label style="font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px">Campaign Keywords</label>
@@ -951,7 +993,7 @@ function renderClientsSettings(){
         ${_inactiveClients.map(c=>`<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px;border-top:1px solid var(--border)">
           <span style="font-size:13px;font-weight:500;color:var(--text-muted)">${esc(c.name)}</span>
           <button class="btn btn-ghost" style="font-size:11px;padding:3px 10px;background:#f0fdf4;color:#059669;border:1px solid #a7f3d0" onclick="restoreClient(${jsArg(c.id)})">Restore</button>
-        </div>${isAdmin()?`<div style="padding:0 14px">${stripeCustomerFieldHtml(c,{esc,jsArg})}</div>`:''}`).join('')}
+        </div>${isAdmin()?`<div style="padding:0 14px">${renameFieldHtml(c,{esc,jsArg})}${stripeCustomerFieldHtml(c,{esc,jsArg})}</div>`:''}`).join('')}
       </div>
     </div>`;
   }
@@ -1397,10 +1439,17 @@ export function uploadKml(clientId){
 export async function downloadKml(clientId){
   const c=state.clients.find(x=>str(x.id)===str(clientId));
   if(!c) return;
-  const slug=c.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-+$/,'');
-  const storagePath='service-areas/'+slug+'.kml';
+  const slugOf=(name)=>name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-+$/,'');
+  const slug=slugOf(c.name);
   try {
-    const url=await sbGetSignedUrl(storagePath,300);
+    // The file is stored under the name the client had when it was uploaded: after a rename, look there too.
+    let url='', missing=null;
+    for(const s of new Set([c.name,...(c.formerNames||[])].map(slugOf))){
+      const { data, error }=await supabase.storage.from('client-documents').createSignedUrl('service-areas/'+s+'.kml',300);
+      if(data?.signedUrl){ url=data.signedUrl; break; }
+      missing=missing||error;
+    }
+    if(!url) throw missing||new Error('not found');
     const a=document.createElement('a');
     a.href=url;
     a.download=slug+'.kml';

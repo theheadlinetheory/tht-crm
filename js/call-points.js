@@ -12,6 +12,7 @@
 // that never asked do not start getting call details. Admins switch it on per
 // client from the card.
 import { clientNamed } from './client-info.js?v=20270101130000';
+import { clientOfCard } from './client-identity.js?v=20270101130000';
 import { state } from './app.js?v=20270101130000';
 import { supabase, sbUpdateClient, showToast } from './api.js?v=20270101130000';
 import { esc, jsArg, str } from './utils.js?v=20270101130000';
@@ -23,8 +24,7 @@ const HEADING = 'From the call:';
 const loading = new Set(); // deal ids being fetched
 
 function clientFor(deal, clientName) {
-  const name = str(deal.coldCallClient) || clientName;
-  return clientNamed(name) || clientNamed(clientName);
+  return clientOfCard(state.clients, deal) || clientNamed(deal.coldCallClient) || clientNamed(clientName);
 }
 
 function sharesPoints(client) {

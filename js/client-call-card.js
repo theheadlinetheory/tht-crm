@@ -11,6 +11,7 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
+import { clientRules } from './client-rules.js?v=20270101130000';
 import { state } from './app.js?v=20270101130000';
 import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20270101130000';
 import { supabase } from './supabase-client.js?v=20270101130000';
@@ -320,15 +321,9 @@ function usesCalendly(cl) {
 // Aidan 2026-12-09: Orlando is Tuesdays, Tampa is Fridays (the two days their shared Calendly offers); the earlier
 // Monday/Thursday wording was wrong and people missed the note, so it is a solid banner now.
 // Aidan 2026-12-09: a note can expire by itself. `until` (YYYY-MM-DD) is the first day it no longer shows.
-const BOOKING_DAY_NOTES = [
-  { re: /timesavers\s+orlando/i, tag: 'Booking days', head: 'Orlando: Tuesdays only', rest: 'Tampa is Fridays only.' },
-  { re: /timesavers\s+tampa/i, tag: 'Booking days', head: 'Tampa: Fridays only', rest: 'Orlando is Tuesdays only.' },
-  // Paul (Greenblock), email 2026-12-09: "I'm away as of Friday until Jan 2."
-  { re: /greenblock/i, tag: 'Client away', head: 'Paul is away Fri Dec 11 until Jan 2', rest: '', until: '2027-01-02' },
-];
 function bookingDayNote(cl) {
   const today = getToday();
-  return BOOKING_DAY_NOTES.filter(n => [cl.name, ...(cl.formerNames || [])].some(name => n.re.test(str(name))) && !(n.until && today >= n.until)).map(n => `<div style="display:flex;align-items:center;gap:12px;color:#fff;background:#dc2626;border:2px solid #991b1b;border-radius:10px;padding:12px 16px;margin:-4px 0 12px;box-shadow:0 2px 8px rgba(220,38,38,.35)">
+  return (clientRules(cl).booking_notes || []).filter(n => !(n.until && today >= n.until)).map(n => `<div style="display:flex;align-items:center;gap:12px;color:#fff;background:#dc2626;border:2px solid #991b1b;border-radius:10px;padding:12px 16px;margin:-4px 0 12px;box-shadow:0 2px 8px rgba(220,38,38,.35)">
     <span style="font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;background:#fff;color:#b91c1c;padding:3px 8px;border-radius:6px;white-space:nowrap">${esc(n.tag)}</span>
     <span style="font-size:16px;font-weight:800">${esc(n.head)}</span>
     ${n.rest ? `<span style="font-size:13px;font-weight:600;opacity:.95">${esc(n.rest)}</span>` : ''}

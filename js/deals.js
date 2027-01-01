@@ -11,7 +11,7 @@ import { requestTrackerRemoval } from './tracker-removal.js?v=20270101130000';
 import { supabase } from './supabase-client.js?v=20270101130000';
 import { optimistic, moveCard, createKeyedQueue } from './write-safety.js?v=20270101130000';
 import { notSaved } from './not-saved.js?v=20270101130000';
-import { stageNow, storedStages } from './client-identity.js?v=20270101130000';
+import { clientIdAt, stageNow, storedStages } from './client-identity.js?v=20270101130000';
 
 const TODAY = getToday;
 
@@ -122,7 +122,7 @@ async function readRow(id){
 }
 const clearPendingStage = (id, stage) => {
   const pending = pendingDealFields[String(id)];
-  if(pending && pending.stage === stage) delete pending.stage;
+  if(pending && pending.stage === stage){ delete pending.stage; delete pending.clientId; }
   if(pending && Object.keys(pending).length === 0) delete pendingDealFields[String(id)];
 };
 // Show the move at once, save it only if the card is still in the column it was dragged from, and put the card
@@ -139,10 +139,15 @@ function saveMove(id, from, to){
   const newest = () => latestMove.get(key) === mine;
   let done = null;
   latestMove.set(key, mine);
-  // On screen now, whatever is still saving.
-  const shown = card(); if(shown) shown.stage = to;
+  // On screen now, whatever is still saving. The column's client comes with it, as in the database: a card's id
+  // decides where it stands (client-identity.js), so the old one would pull it back at the next sync.
+  const stand = (d, stage, id = clientIdAt(state.clients, d, stage)) => { d.stage = stage; d.clientId = id; };
+  const shown = card(), fromId = shown ? shown.clientId ?? null : null;
+  if(shown) stand(shown, to);
   // So a sync landing during the save doesn't show the old column.
-  (pendingDealFields[key] ||= {}).stage = to;
+  const pending = (pendingDealFields[key] ||= {});
+  pending.stage = to;
+  if(shown) pending.clientId = shown.clientId;
   render();
   return moveQueue(key, () => optimistic({
     apply(){},
@@ -159,7 +164,7 @@ function saveMove(id, from, to){
         serverStage.set(key, to);
         if(newest()){
           clearPendingStage(key, to);
-          const d = card(); if(d && d.stage !== to){ d.stage = to; render(); }
+          const d = card(); if(d && d.stage !== to){ stand(d, to); render(); }
         }
       } catch(e) {
         const before = serverStage.has(key) ? serverStage.get(key) : from;
@@ -171,7 +176,8 @@ function saveMove(id, from, to){
       if(!newest()) return;
       clearPendingStage(key, to);
       const d = card();
-      if(d && d.stage === to) d.stage = serverStage.get(key) ?? from;
+      const back = serverStage.get(key) ?? from;
+      if(d && d.stage === to){ if(back === from) stand(d, from, fromId); else stand(d, back); }
       render();
     },
     onFail(e){

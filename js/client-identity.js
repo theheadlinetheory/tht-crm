@@ -115,50 +115,77 @@ export const storedStages = (dealId, shown) => {
   return s && s.shown === shown ? [shown, s.stored] : [shown];
 };
 
-/** The column to show for a stored stage of this card. */
+/** The column to show for a stored stage of this card: the stored id decides, the name only without one. */
 export function stageNow(clients, stage, clientId) {
-  if (isLabelStage(stage)) return stage;
-  const named = clientByName(clients, stage);
-  return named ? named.name : clientById(clients, clientId)?.name ?? stage;
+  return isLabelStage(stage) ? stage : clientNameNow(clients, clientId, stage);
+}
+
+/** What a stored row's client is called now: by its id; without one by the name on the row, else that name as it is. */
+export function clientNameNow(clients, clientId, name) {
+  return (clientById(clients, clientId) || clientByName(clients, name))?.name ?? name;
+}
+
+/** The client of a card on the client board: its id, else its column, else the client it was cold-called for. */
+export function clientOfCard(clients, card) {
+  if (!card || (card.pipeline && card.pipeline !== 'Client')) return null;
+  return clientById(clients, card.clientId)
+    || (isLabelStage(card.stage) ? null : clientByName(clients, card.stage))
+    || clientByName(clients, card.coldCallClient);
+}
+
+/**
+ * The id a card has once it stands in this column. A card that is moved on screen takes it together with the column:
+ * the database does the same when the move is saved, and until then the old id would pull the card back.
+ */
+export function clientIdAt(clients, card, stage) {
+  if (card.pipeline && card.pipeline !== 'Client') return card.clientId ?? null;
+  return (clientByName(clients, stage) || clientByName(clients, card.coldCallClient))?.id ?? null;
 }
 
 /** Cards, in place: the column and the cold-call client get the client's name as it is now. */
 export function adoptDeals(deals, clients) {
-  const now = new Map((clients || []).map(c => [c.name, c]));
+  const now = new Set((clients || []).map(c => c.name));
+  const byId = new Map((clients || []).map(c => [idOf(c.id), c]));
   for (const d of deals || []) {
-    if (d.pipeline === 'Client') {
-      if (d.stage && !now.has(d.stage)) {
-        const was = d.stage, shown = stageNow(clients, was, d.clientId);
-        if (shown !== was) {
-          stored.set(String(d.id), { shown, stored: was });
-          d.stage = shown;
-          if (clientNameKey(d.coldCallClient) === clientNameKey(was)) d.coldCallClient = shown;
-        }
+    const own = d.pipeline === 'Client' ? byId.get(idOf(d.clientId)) : null;
+    if (d.pipeline === 'Client' && d.stage && !(own ? own.name === d.stage : now.has(d.stage))) {
+      const was = d.stage, shown = stageNow(clients, was, d.clientId);
+      if (shown !== was) {
+        stored.set(String(d.id), { shown, stored: was });
+        d.stage = shown;
+        if (clientNameKey(d.coldCallClient) === clientNameKey(was)) d.coldCallClient = shown;
       }
     }
-    if (d.coldCallClient && !now.has(d.coldCallClient)) {
-      const c = clientByName(clients, d.coldCallClient)
-        || (d.pipeline === 'Client' && isLabelStage(d.stage) ? clientById(clients, d.clientId) : null);
-      if (c) d.coldCallClient = c.name;
-    }
+    // In a column that is no client, the card's id is the client it was cold-called for.
+    if (d.coldCallClient && own && isLabelStage(d.stage)) d.coldCallClient = own.name;
+    else if (d.coldCallClient && !now.has(d.coldCallClient)) d.coldCallClient = clientByName(clients, d.coldCallClient)?.name ?? d.coldCallClient;
     if (d.bookedFor && !now.has(d.bookedFor)) d.bookedFor = clientByName(clients, d.bookedFor)?.name ?? d.bookedFor;
   }
   return deals;
 }
+
+const onNames = [];
+/** For a tab that keeps names of its own (an open filter, a loaded list): fn(now) runs after every adoptAll; now(name) is the name as it is now. */
+export const keepNames = (fn) => { onNames.push(fn); };
 
 /** Everything in state after a load, or after a client's name changed. */
 export function adoptAll(state) {
   adoptDeals(state.deals, state.clients);
   for (const list of [state.trackerEntries, state.passOffs, state.appointments]) adoptRows(list, state.clients);
   if (state.archiveData) adoptArchive(state.archiveData, state.clients);
+  // A list narrowed to one client stays on that client when its name changes.
+  const now = (name) => (name ? clientByName(state.clients, name)?.name ?? name : name);
+  for (const f of [state.trackerFilters, state.passOffsFilters]) if (f && f.client) f.client = now(f.client);
+  for (const k of ['archiveFilterClient', 'dashboardChartClient']) if (state[k]) state[k] = now(state[k]);
+  for (const fn of onNames) fn(now);
 }
 
 /** Archive lines: the snapshot keeps the name of its time; show and filter by the client as it is called now. */
 export function adoptArchive(rows, clients) {
   for (const r of rows || []) {
-    const pipeline = String(r.pipeline || '').toLowerCase();
-    for (const k of ['clientName', 'client_name']) if (r[k]) r[k] = clientByName(clients, r[k])?.name ?? r[k];
-    if (pipeline === 'client' && r.stage) r.stage = stageNow(clients, r.stage, r.clientId);
+    const own = String(r.pipeline || '').toLowerCase() === 'client', id = own ? r.clientId ?? r.client_id : null;
+    for (const k of ['clientName', 'client_name']) if (r[k]) r[k] = stageNow(clients, r[k], id);
+    if (own && r.stage) r.stage = stageNow(clients, r.stage, id);
   }
   return rows;
 }

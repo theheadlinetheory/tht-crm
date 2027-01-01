@@ -560,13 +560,14 @@ export async function subscribeRealtime() {
 const HEAVY_FIELDS = ['email_body', 'call_transcript'];
 
 // A colleague (or this tab) renamed a client: its rows are shown under the new name at once.
-function renamedClient(row) {
+export function renamedClient(row) {
   const c = clientById(state.clients, row.id);
   if (!c || !row.name) return;
   const was = c.knownName ?? c.name;
   c.knownName = row.name;
   if (was === row.name) return;
-  c.formerNames = [...(c.formerNames || []), clientNameKey(was)];
+  const now = clientNameKey(row.name); // renamed back: that name is no former one any more
+  c.formerNames = [...new Set([...(c.formerNames || []), clientNameKey(was)])].filter(n => n !== now);
   c.name = row.name;
   adoptAll(state);
 }

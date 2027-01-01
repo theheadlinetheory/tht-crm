@@ -221,6 +221,7 @@ await test('restore: a conflict names the live card and says the archive was lef
   assert.match(out.message, /left as it is/);
   assert.throws(() => requireRestored(res), (e) => e.restoreFailed === true && e.result === 'conflict');
   assert.match(restoreOutcome({ ok: false, result: 'conflict', existing_deal_id: null }).message, /another live card/);
+  assert.match(restoreOutcome({ ok: false, result: 'conflict', existing_deal_id: null, constraint: 'deals_live_cold_call_phone_uniq' }).message, /already has a live cold-call card with this number.*archived copy was left/);
 });
 
 await test('restore: every other refusal is a failure with a reason', () => {

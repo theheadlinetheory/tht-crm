@@ -28,18 +28,41 @@ assert.equal(I.clientOfCampaign(clients, ''), null);
 // rows take the name of today, camelCase and snake_case
 assert.deepEqual(I.adoptRows([{ clientId: 'a', clientName: 'Acme' }, { client_id: 'a', client_name: 'Acme' }, { client_id: null, client_name: 'Acme' }], clients).map(r => r.clientName ?? r.client_name), ['Zeta Grounds', 'Zeta Grounds', 'Acme']);
 
-// cards: a column that is a client now wins over a stale id (a card just dragged); a former name follows the id
+// stored cards: the id decides, also where the column's text is by now another client's name; the text only without an id
 const deals = I.adoptDeals([
   { id: 1, pipeline: 'Client', stage: 'Acme', clientId: 'a', coldCallClient: 'Acme' },
-  { id: 2, pipeline: 'Client', stage: 'Calm Co', clientId: 'a' },
+  { id: 2, pipeline: 'Client', stage: 'Calm Co', clientId: 'a', coldCallClient: 'Calm Co' },
   { id: 3, pipeline: 'Client', stage: 'Cold Call Callback', clientId: 'a', coldCallClient: 'Acme' },
   { id: 4, pipeline: 'Acquisition', stage: 'Acme', clientId: null },
   { id: 5, pipeline: 'Client', stage: 'Old Name', clientId: 'c' },
+  { id: 6, pipeline: 'Client', stage: 'Acme', clientId: null },
+  { id: 7, pipeline: 'Client', stage: 'Calm Co', clientId: 'deleted' },
+  { id: 8, pipeline: 'Client', stage: 'Cold Call Callback', clientId: 'a', coldCallClient: 'Calm Co' },
 ], clients);
-assert.deepEqual(deals.map(d => d.stage), ['Zeta Grounds', 'Calm Co', 'Cold Call Callback', 'Acme', 'Calm Co']);
-assert.deepEqual([deals[0].coldCallClient, deals[2].coldCallClient], ['Zeta Grounds', 'Zeta Grounds']);
+assert.deepEqual(deals.map(d => d.stage), ['Zeta Grounds', 'Zeta Grounds', 'Cold Call Callback', 'Acme', 'Calm Co', 'Zeta Grounds', 'Calm Co', 'Cold Call Callback']);
+assert.deepEqual([0, 1, 2, 7].map(i => deals[i].coldCallClient), Array(4).fill('Zeta Grounds'));
 assert.deepEqual(I.storedStages(1, 'Zeta Grounds'), ['Zeta Grounds', 'Acme'], 'a move is checked against what the database holds');
-assert.deepEqual(I.storedStages(2, 'Calm Co'), ['Calm Co']);
+assert.deepEqual(I.storedStages(2, 'Zeta Grounds'), ['Zeta Grounds', 'Calm Co']);
+assert.deepEqual(I.storedStages(7, 'Calm Co'), ['Calm Co']);
+// a card moved on screen takes the client of its new column
+const moved = { pipeline: 'Client', clientId: 'a', coldCallClient: 'Acme' };
+assert.deepEqual(['Calm Co', 'Cold Call Callback', 'Nobody'].map(s => I.clientIdAt(clients, moved, s)), ['c', 'a', 'a']);
+assert.equal(I.clientIdAt(clients, { pipeline: 'Client', clientId: 'a' }, 'Client Not Distributed'), null);
+assert.equal(I.clientIdAt(clients, { pipeline: 'Renewal', clientId: 'a' }, 'Onboarded'), 'a');
+// which client a card is: id, column, the client it was cold-called for; only on the client board
+assert.deepEqual([{ clientId: 'b', stage: 'Calm Co' }, { stage: 'Calm Co', coldCallClient: 'Acme' }, { stage: 'Cold Call Callback', coldCallClient: 'Acme' }, { pipeline: 'Renewal', clientId: 'a' }, {}].map(d => I.clientOfCard(clients, d)?.id ?? null), ['b', 'c', 'a', null, null]);
+
+// archive lines: by id on the client board; a label stays a label; without an id, and on other boards, by name
+assert.deepEqual(I.adoptArchive([
+  { pipeline: 'Client', stage: 'Calm Co', clientName: 'Calm Co', clientId: 'a' }, { pipeline: 'Client', stage: 'Client Not Distributed', clientName: 'Acme', clientId: null },
+  { pipeline: 'Acquisition', stage: 'Won', clientName: 'Acme', clientId: 'b' },
+], clients).map(r => [r.clientName, r.stage]), [['Zeta Grounds', 'Zeta Grounds'], ['Zeta Grounds', 'Client Not Distributed'], ['Zeta Grounds', 'Won']]);
+
+// open filters follow a rename, in the state and in the tabs that keep their own
+{ let seen; I.keepNames(now => { seen = [now('Acme'), now(''), now('Nobody')]; });
+  const s = { clients, deals: [], trackerFilters: { client: 'Acme' }, passOffsFilters: { client: 'Acme' }, archiveFilterClient: 'Acme', dashboardChartClient: 'Acme' };
+  I.adoptAll(s);
+  assert.deepEqual([s.trackerFilters.client, s.passOffsFilters.client, s.archiveFilterClient, s.dashboardChartClient, ...seen], [...Array(5).fill('Zeta Grounds'), '', 'Nobody']); }
 
 // settings kept by name
 assert.deepEqual(I.adoptNames(['Acme', 'Calm Co', 'Zeta Grounds', 'Nobody'], clients), ['Zeta Grounds', 'Calm Co', 'Nobody']);

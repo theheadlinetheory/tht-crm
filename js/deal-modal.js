@@ -53,7 +53,7 @@ import { authedFetch } from './edge-auth.js?v=20270101130000'; // session token,
 import { renderSdrOwnerField } from './cold-call-owner.js?v=20270101130000';
 import { pushEvents, mergeTimeline } from './deal-timeline.js?v=20270101130000';
 import { notSaved } from './not-saved.js?v=20270101130000';
-import { adoptDeals, stageNow } from './client-identity.js?v=20270101130000';
+import { adoptDeals, clientIdAt, stageNow } from './client-identity.js?v=20270101130000';
 
 function actTypeClass(type){
   const t=(type||'').toLowerCase();
@@ -345,12 +345,13 @@ export function changeDealPipeline(newPipeline){
     return;
   }
 
-  const before = { pipeline: deal.pipeline, stage: deal.stage };
+  const before = { pipeline: deal.pipeline, stage: deal.stage, clientId: deal.clientId };
   deal.pipeline = newPipeline;
   if(newPipeline === 'Acquisition'){
     deal.stage = ACQUISITION_STAGES[0]?.id || 'Initial Response';
   } else if(newPipeline === 'Client'){
     deal.stage = 'Client Not Distributed';
+    deal.clientId = clientIdAt(state.clients, deal, deal.stage);
   } else if(newPipeline === 'Renewal'){
     deal.stage = 'Onboarded';
   }
@@ -451,11 +452,12 @@ async function casUpdateRow(id, fields, seen){
 }
 async function casReadRow(id, keys){
   const cols=Object.keys(camelToSnake(Object.fromEntries(keys.map(k=>[k,1]))));
+  if(cols.includes('stage') && !cols.includes('client_id')) cols.push('client_id');
   const { data, error }=await supabase.from('deals').select([...cols,'updated_at'].join(',')).eq('id',id).maybeSingle();
   if(error) throw error;
   if(!data) return null;
   const row=normalizeRow(data);
-  if('stage' in row) row.stage=stageNow(state.clients, row.stage, dealObjs(id)[0]?.clientId); // a former name of the same client is no conflict
+  if('stage' in row) row.stage=stageNow(state.clients, row.stage, row.clientId); // a former name of the same client is no conflict
   return { ...row, updatedAt: data.updated_at };
 }
 function setCardField(dealId, k, v){
@@ -577,10 +579,15 @@ async function changeStage(deal, from, to){
   const id=String(deal.id);
   noteBase(id,'stage',from);
   deal.stage=to;
-  const moved=await moveCardStage(deal.id, from, to);
-  const held=state.deals.find(d=>String(d.id)===id);
+  const moving=moveCardStage(deal.id, from, to);
+  const onBoard=()=>state.deals.find(d=>String(d.id)===id);
+  const takeClient=()=>{ const b=onBoard(); if(b) for(const d of dealObjs(id)) d.clientId=b.clientId; }; // the column's client comes with it
+  takeClient();
+  const moved=await moving;
+  const held=onBoard();
   const now=held?held.stage:(moved?to:from);
   for(const d of dealObjs(id)) d.stage=now;
+  takeClient();
   if(held && held.lastUpdated && moved) sawVersion(id, held.lastUpdated);
   settleBase(id,{stage:now});
   if(now!==to && state.selectedDeal && String(state.selectedDeal.id)===id) refreshModal(true);

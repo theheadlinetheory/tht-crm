@@ -6,7 +6,8 @@
 // including ones later called back. Rendered under the Weekly Intake chart on
 // the Client Fulfillment dashboard; channel = All / Cold email / Cold call.
 // ═══════════════════════════════════════════════════════════
-import { sameClientName } from './client-identity.js?v=20270101130000';
+import { clientOf } from './client-identity.js?v=20270101130000';
+import { clientRules } from './client-rules.js?v=20270101130000';
 import { state } from './app.js?v=20270101130000';
 import { render } from './render.js?v=20270101130000';
 import { esc } from './utils.js?v=20270101130000';
@@ -14,8 +15,6 @@ import { registerActions } from './delegate.js?v=20270101130000';
 
 // Ioannis's first payroll month
 const SETTER_START = '2026-03-01';
-// Not an arm's-length client — kept out of every metric
-const EXCLUDED_CLIENTS = ['landy rose media'];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const CHANNELS = [
@@ -48,7 +47,7 @@ function channelOf(entry) { return entry.leadSource === 'cold_call' ? 'cold_call
 
 function bookingDates(channel) {
   return state.trackerEntries
-    .filter((e) => !EXCLUDED_CLIENTS.some((n) => sameClientName(state.clients, e.clientName, n)))
+    .filter((e) => !clientRules(clientOf(state.clients, e)).not_in_setter_stats)
     .filter((e) => channel === 'all' || channelOf(e) === channel)
     .map((e) => bookedIso(e.dateAdded))
     .filter((iso) => iso && iso >= SETTER_START)

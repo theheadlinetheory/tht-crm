@@ -34,6 +34,7 @@ export async function loadArchive(silent){
           stage: row.stage || '',
           clientName: row.client_name || row.stage || '',
           location: row.location || '',
+          clientId: row.client_id || null,
         };
         if(deal.archiveStatus && deal.archiveStatus.startsWith('Passed Off')) deal.archiveStatus='Passed Off';
         return deal;

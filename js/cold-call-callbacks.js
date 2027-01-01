@@ -33,6 +33,7 @@ import { currentUser, isSdr } from './auth.js?v=20270101130000';
 import { registerActions } from './delegate.js?v=20270101130000';
 import { callNumberInJustCall } from './dialer.js?v=20270101130000';
 import { selectAllPages } from './paging.js?v=20270101130000';
+import { adoptRows, clientOfCard, keepNames } from './client-identity.js?v=20270101130000';
 import { applyCallEvent, liveClaim } from './callback-state.js?v=20270101130000';
 import { reportError } from './error-report.js?v=20270101130000';
 
@@ -41,6 +42,8 @@ const RECENT_DAYS = 14;     // open callbacks older than this fold away under "O
 const DONE_SHOW_DAYS = 7;
 
 const cb = { rows: null, loading: false, error: '', attaching: null, showOlder: false, showDone: false, channel: null, pending: [], dropped: false, rep: '', side: 'all', dialer: new Map() };
+
+keepNames(() => { if (cb.rows) adoptRows(cb.rows, state.clients); });
 
 const SOURCE = {
   deal: ['CRM card', '#dcfce7', '#15803d'],
@@ -86,7 +89,7 @@ async function loadCallbacks() {
   for (const p of cb.pending) rows = applyCallEvent(rows, p, sinceIso());
   cb.pending = [];
   await loadDialers().catch(e => reportError('callbacks_dialers', e));
-  cb.rows = rows;
+  cb.rows = adoptRows(rows, state.clients);
   cb.error = error ? error.message : '';
   cb.loading = false;
   render();
@@ -112,7 +115,7 @@ function watch() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'inbound_calls' }, async (p) => {
       if (cb.loading) { cb.pending.push(p); return; }
       if (!cb.rows) return;
-      cb.rows = applyCallEvent(cb.rows, p, sinceIso());
+      cb.rows = adoptRows(applyCallEvent(cb.rows, p, sinceIso()), state.clients);
       const row = p.new;
       if (row && row.last_dial_at && !cb.dialer.has(row.call_id)) {
         await loadDialers(row.called_at).catch(e => reportError('callbacks_dialers', e));
@@ -300,8 +303,8 @@ export function renderCallbacks(section, canSee, reps = []) {
     + (done.length ? section(`Dealt with, last ${DONE_SHOW_DAYS} days (${done.length})`, toggle('cbToggleDone', cb.showDone, done.length, 'them') + (cb.showDone ? '<div style="margin-top:8px">' + list(done) + '</div>' : '')) : '');
 }
 
-/** The client a card belongs to, the same way callback-sync reads it. */
-const dealClient = d => str(d.coldCallClient) || (str(d.pipeline) === 'Client' ? str(d.stage) : '') || null;
+/** The client a card belongs to: by its id; without one from the card's text, the way callback-sync reads it. */
+const dealClient = d => clientOfCard(state.clients, { pipeline: d.pipeline || '?', stage: d.stage, clientId: d.clientId })?.name || str(d.coldCallClient) || (str(d.pipeline) === 'Client' ? str(d.stage) : '') || null;
 /** The card's side, by callback-sync's rule (lib.ts candidateSide): keep the two in step. */
 const dealSide = d => (dealClient(d) ? 'client' : ['Acquisition', 'Nurture', 'Renewal'].includes(str(d.pipeline)) ? 'acquisition' : 'unknown');
 
