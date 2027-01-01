@@ -3,12 +3,12 @@
 //
 //   node scripts/build-site.mjs <out-dir> [token]
 //
-// A new kind of file the site loads must be added to PUBLISH; scripts/check-site.mjs fails until it is.
+// Every file in git is listed once: in PUBLISH or in NOT_PUBLISHED. scripts/check-site.mjs fails on any other.
 // The token is the time of the commit being published, so nobody has to bump tokens by hand and a second publish
 // of the same commit gives the same site.
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { join, dirname, resolve } from 'node:path';
+import { join, dirname, resolve, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,6 +21,19 @@ export const PUBLISH = [
   ['data/geo', /\.json$/],
 ];
 
+/** Files in git that stay out of the published folder. */
+export const NOT_PUBLISHED = [
+  /^(\.github|docs|scripts|supabase)\//,
+  /^js\/([^/]+\.test\.mjs|package\.json)$/,
+  /^(\.DS_Store|\.gitignore|CLAUDE\.md|README\.md|deploy\.sh|leadhero-api-endpoints\.md|service_area_data\.js)$/,
+];
+
+const published = file => PUBLISH.some(([dir, pattern]) =>
+  posix.dirname(file) === dir && pattern.test(posix.basename(file)));
+
+/** The files that are in neither list. */
+export const unlisted = files => files.filter(f => !published(f) && !NOT_PUBLISHED.some(p => p.test(f)));
+
 export function commitToken() {
   return execFileSync('git', ['log', '-1', '--format=%cd', '--date=format-local:%Y%m%d%H%M%S'],
     { cwd: ROOT, encoding: 'utf8', env: { ...process.env, TZ: 'UTC' } }).trim();
@@ -28,7 +41,7 @@ export function commitToken() {
 
 /** The same three shapes scripts/bump-tokens.mjs rewrites. */
 export function stamp(text, token) {
-  return text.replace(/(\?v=)[0-9A-Za-z]+/g, `$1${token}`)
+  return text.replace(/(\.(?:js|css)\?v=)[0-9A-Za-z]+/g, `$1${token}`)
     .replace(/(__APP_V\s*=\s*['"])[0-9A-Za-z]+(['"])/g, `$1${token}$2`)
     .replace(/("v"\s*:\s*")[0-9A-Za-z]+(")/g, `$1${token}$2`);
 }

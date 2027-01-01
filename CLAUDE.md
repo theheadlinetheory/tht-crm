@@ -30,8 +30,8 @@ Starting points in `js/`: `render.js` (screen), `deals.js` (board actions), `dea
 `cold-calling-tab.js`, `lead-tracker.js`, `settings.js`, `api.js` (database calls), `app.js` and `state.js`
 (state), `auth.js` (sign-in and roles).
 
-A file the site loads that is not covered by `PUBLISH` in `scripts/build-site.mjs` is not published;
-`scripts/check-site.mjs` fails until it is added.
+Only what `PUBLISH` in `scripts/build-site.mjs` covers is published. Every file in git is in `PUBLISH` or in
+`NOT_PUBLISHED`; `scripts/check-site.mjs` fails on any other, so a new folder or kind of file is decided once.
 
 ## Server side is elsewhere
 
@@ -44,7 +44,7 @@ them, and a change to a table or a permission starts there.
   change for all three. The database decides what each may read and write; the screen only follows.
 - Keep the `?v=` token on every module import. The same module imported with and without it is loaded twice.
 - Anything from the database or a lead is escaped before it goes into HTML (`esc`, `jsArg`).
-- A read that can exceed 1,000 rows is read in pages (`selectAllPages` in `api.js`).
+- A read that can exceed 1,000 rows is read in pages (`selectAllPages` in `paging.js`).
 - A failed save is shown to the person; a failed read is not "nothing there".
 - Buttons that send or bill stay disabled while the request runs; the server refuses a repeat.
 - Functions set on `window` are called from `onclick` text: renaming one breaks the button without any import error.

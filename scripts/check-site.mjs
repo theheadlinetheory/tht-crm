@@ -3,11 +3,14 @@
 //   1. Builds it, then follows every reference from the pages: scripts, styles, static and dynamic imports, CSS url(),
 //      new URL(…, import.meta.url), fetch() of a file of the site. Each must be in the folder.
 //   2. No document, script of this repository, test or tool is in it.
+//   3. Every file in git is in PUBLISH or NOT_PUBLISHED (build-site.mjs). This one does not depend on reading the
+//      code, so it also catches a file named only in text: an image in a template, a worker, a computed fetch().
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, relative, resolve, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildSite } from './build-site.mjs';
+import { execFileSync } from 'node:child_process';
+import { buildSite, unlisted } from './build-site.mjs';
 
 const TOKEN = '00000000000001';
 
@@ -86,7 +89,7 @@ export function checkSite(dir) {
   const app = readFileSync(join(dir, 'index.html'), 'utf8').match(/__APP_V\s*=\s*['"]([^'"]+)['"]/)?.[1];
   if (version !== app) problems.push(`version.json says ${version}, index.html says ${app}: every open tab would reload`);
   for (const f of files.filter(x => /\.(html|js)$/.test(x))) {
-    for (const [, t] of readFileSync(join(dir, f), 'utf8').matchAll(/\?v=([0-9A-Za-z]+)/g)) {
+    for (const [, t] of readFileSync(join(dir, f), 'utf8').matchAll(/\.(?:js|css)\?v=([0-9A-Za-z]+)/g)) {
       if (t !== version) { problems.push(`${f} carries the token ${t}, not ${version}`); break; }
     }
   }
@@ -98,6 +101,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     buildSite(dir, TOKEN);
     const { problems, files, needs } = checkSite(dir);
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
+    for (const f of unlisted(tracked)) {
+      problems.push(`${f} is in neither PUBLISH nor NOT_PUBLISHED (scripts/build-site.mjs): say whether the site needs it`);
+    }
     if (problems.length) { console.error(problems.join('\n')); console.error(`✗ ${problems.length} problem(s)`); process.exitCode = 1; }
     else {
       const bytes = files.reduce((n, f) => n + statSync(join(dir, f)).size, 0);
