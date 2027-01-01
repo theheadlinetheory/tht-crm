@@ -51,10 +51,16 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Only what a browser needs is published, with this commit's time as the cache token (scripts/build-site.mjs).
+      - name: Build the published folder
+        run: node scripts/check-site.mjs && node scripts/build-site.mjs _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
       # deploy-pages looks the artifact up ~0.4 s after the upload finalizes.
       # On 2026-11-25 GitHub's artifact listing lagged a few seconds behind, so
       # five runs in a row failed with "No artifacts named github-pages were
