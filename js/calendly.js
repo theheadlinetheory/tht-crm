@@ -202,7 +202,7 @@ window.addEventListener('message',function(e){
     if(calendlyBookingDealId){
       const deal=state.deals.find(d=>d.id===calendlyBookingDealId);
       if(deal){
-        const client=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
+        const client=findClientForDeal(deal);
         const clientName=client?client.name:'';
         const ianaTz=clientName?clientIanaTz(clientName):null;
         if(startTime){

@@ -53,6 +53,7 @@ import { authedFetch } from './edge-auth.js?v=20261231100600'; // session token,
 import { renderSdrOwnerField } from './cold-call-owner.js?v=20261231100600';
 import { pushEvents, mergeTimeline } from './deal-timeline.js?v=20261231100600';
 import { notSaved } from './not-saved.js?v=20261231100600';
+import { stageNow } from './client-identity.js?v=20261231100600';
 
 function actTypeClass(type){
   const t=(type||'').toLowerCase();
@@ -452,7 +453,10 @@ async function casReadRow(id, keys){
   const cols=Object.keys(camelToSnake(Object.fromEntries(keys.map(k=>[k,1]))));
   const { data, error }=await supabase.from('deals').select([...cols,'updated_at'].join(',')).eq('id',id).maybeSingle();
   if(error) throw error;
-  return data ? { ...normalizeRow(data), updatedAt: data.updated_at } : null;
+  if(!data) return null;
+  const row=normalizeRow(data);
+  if('stage' in row) row.stage=stageNow(state.clients, row.stage, dealObjs(id)[0]?.clientId); // a former name of the same client is no conflict
+  return { ...row, updatedAt: data.updated_at };
 }
 function setCardField(dealId, k, v){
   for(const d of dealObjs(dealId)) d[k]=v;
@@ -729,7 +733,7 @@ export async function doWonDrop(){
   state.dragId=null;
   const deal=state.deals.find(d=>d.id===id);
   if(!deal) return;
-  const client=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
+  const client=findClientForDeal(deal);
   const clientName=client?client.name:deal.stage;
 
   // Acquisition Won → auto-create CRM client + Client Info + dropdowns
@@ -1663,7 +1667,7 @@ export function renderDealModal(deal){
         `;
   p.passoff=`${(()=>{
           if(deal.pipeline==='Client'){
-            const _mc=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
+            const _mc=findClientForDeal(deal);
             return _mc ? renderPassoffSection(deal, _mc.name) : '';
           }
           return '';
@@ -1756,7 +1760,7 @@ export function renderDealModal(deal){
   // Client Action Buttons — CLIENT PIPELINE ONLY
   if(deal.pipeline==='Client'){
     // Find matched client for this deal (by campaign keyword OR by stage name)
-    const matchedClient=findClientForDeal(deal) || state.clients.find(c=>c.name===deal.stage);
+    const matchedClient=findClientForDeal(deal);
 
     if(matchedClient){
       const isOn=(field)=>str(matchedClient[field]).toUpperCase()==='TRUE';
@@ -2033,7 +2037,7 @@ export function renderDealModal(deal){
   // Location Map — show for ANY deal with an address, regardless of pipeline or matched client
   {
     const saResult = serviceAreaResults[deal.id] || {};
-    const _mc = findClientForDeal(deal) || state.clients.find(c=>c.name===deal.stage) || null;
+    const _mc = findClientForDeal(deal);
     const polyMatch = _mc ? findPolygonForClient(_mc.name) : null;
     const _addr = str(deal.address || deal.location || '').trim();
     const cachedGeo = _addr ? geocodeCache[_addr] : null;
@@ -2374,7 +2378,7 @@ export function confirmScheduleAndCopy(){
   pendingWrites.value++;
   sbUpdateDeal(dealId, camelToSnake({bookedDate:dateVal,bookedTime:timeVal})).catch(restoreDealOnFail(dealId, before)).finally(()=>{pendingWrites.value--;});
   if(window.fillPassoffAppointment) window.fillPassoffAppointment(dealId, deal);
-  const client=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
+  const client=findClientForDeal(deal);
   if(client && dateVal){
     import('./calendly.js?v=20261231100600').then(mod=>{
       const apptAddr=(deal.address||deal.location||'').trim();
@@ -2453,7 +2457,7 @@ window.bookAvailabilitySlot = function(dealId, ayc) {
   }
   const deal = state.deals.find(d => String(d.id) === String(dealId));
   if (!deal) return;
-  const client = findClientForDeal(deal) || state.clients.find(c => c.name === deal.stage);
+  const client = findClientForDeal(deal);
   if (!client) return;
   const hasRules = !!(client.availabilityRules && client.availabilityRules.windows && client.availabilityRules.windows.length);
   const d = new Date(dateVal + 'T00:00:00');

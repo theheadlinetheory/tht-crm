@@ -10,10 +10,9 @@
 // so the meeting is logged without changing how the client is billed.
 import { isRetainerClient, findClientForDeal } from './client-info.js?v=20261231100600';
 import { str } from './utils.js?v=20261231100600';
-import { state } from './app.js?v=20261231100600';
 
 function tracksMeetings(deal) {
-  const c = findClientForDeal(deal) || state.clients.find(x => x.name === deal.stage);
+  const c = findClientForDeal(deal);
   const on = v => str(v).toUpperCase() === 'TRUE';
   return !!c && on(c.enableTracker) && !on(c.enablePassoff);
 }

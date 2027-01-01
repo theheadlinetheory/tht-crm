@@ -11,6 +11,7 @@ import { requestTrackerRemoval } from './tracker-removal.js?v=20261231100600';
 import { supabase } from './supabase-client.js?v=20261231100600';
 import { optimistic, moveCard, createKeyedQueue } from './write-safety.js?v=20261231100600';
 import { notSaved } from './not-saved.js?v=20261231100600';
+import { stageNow, storedStages } from './client-identity.js?v=20261231100600';
 
 const TODAY = getToday;
 
@@ -108,15 +109,16 @@ export async function purgeDeal(id){
 const MOVE_TIMEOUT_MS = 15000; // a request that never answers counts as a lost answer
 async function moveRow(id, from, to){
   let q = supabase.from('deals').update({ stage: to }).eq('id', id).eq('lead_status', 'active');
-  q = from == null ? q.is('stage', null) : q.eq('stage', from);
+  const names = storedStages(id, from); // two when the card still stands under its client's former name
+  q = from == null ? q.is('stage', null) : names.length > 1 ? q.in('stage', names) : q.eq('stage', from);
   const { data, error } = await q.select('updated_at').abortSignal(AbortSignal.timeout(MOVE_TIMEOUT_MS));
   if(error) throw error;
   return data && data.length ? data[0].updated_at : null;
 }
 async function readRow(id){
-  const { data, error } = await supabase.from('deals').select('stage,updated_at,lead_status').eq('id', id).abortSignal(AbortSignal.timeout(MOVE_TIMEOUT_MS)).maybeSingle();
+  const { data, error } = await supabase.from('deals').select('stage,client_id,updated_at,lead_status').eq('id', id).abortSignal(AbortSignal.timeout(MOVE_TIMEOUT_MS)).maybeSingle();
   if(error) throw error;
-  return data ? { stage: data.stage, updatedAt: data.updated_at, live: data.lead_status === 'active' } : null;
+  return data ? { stage: stageNow(state.clients, data.stage, data.client_id), updatedAt: data.updated_at, live: data.lead_status === 'active' } : null;
 }
 const clearPendingStage = (id, stage) => {
   const pending = pendingDealFields[String(id)];

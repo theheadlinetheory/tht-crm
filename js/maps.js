@@ -348,7 +348,7 @@ function drawPolygonLayers(map, polygon){
 function enrichAddress(deal){
   let addr=normalizeAddressForGeocode(deal.address||deal.location||'');
   if(!addr) return '';
-  const client=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
+  const client=findClientForDeal(deal);
   if(client){
     const hasGeoContext = /\b[A-Z]{2}\b/.test(addr) || /\b\d{5}\b/.test(addr);
     if(!hasGeoContext){
@@ -511,7 +511,7 @@ export async function runServiceAreaChecks(){
     if(!addr) continue;
     const cached=geocodeCache[addr];
     if(!cached) continue;
-    const client=findClientForDeal(d)||state.clients.find(c=>c.name===d.stage);
+    const client=findClientForDeal(d);
     const clientName=client?client.name:'';
     const pm=client?findPolygonForClient(clientName):null;
     const inArea=pm?checkPointInServiceArea(cached.lat, cached.lng, pm.polygon):undefined;
@@ -690,7 +690,7 @@ export async function geocodeAndCheckDeal(dealId){
   if(!deal) return;
   const addr=enrichAddress(deal);
   if(!addr) return;
-  const client=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
+  const client=findClientForDeal(deal);
   const clientName=client?client.name:'';
 
   await batchGeocode([addr]);

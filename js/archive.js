@@ -12,6 +12,7 @@ import { registerActions } from './delegate.js?v=20261231100600';
 import { openDeal } from './deal-modal.js?v=20261231100600';
 import { filterSelect } from './html-helpers.js?v=20261231100600';
 import { loadJourneys, journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20261231100600';
+import { adoptArchive } from './client-identity.js?v=20261231100600';
 
 export async function loadArchive(silent){
   if(!silent){
@@ -37,7 +38,7 @@ export async function loadArchive(silent){
         if(deal.archiveStatus && deal.archiveStatus.startsWith('Passed Off')) deal.archiveStatus='Passed Off';
         return deal;
       });
-      store.setArchiveData(parsed, {silent: true});
+      store.setArchiveData(adoptArchive(parsed, state.clients), {silent: true});
     }
     await loadJourneys(); // where each lead left the funnel, and why — for the two filters on both archive screens
   } catch(e){ console.warn('Failed to load archive:', e); }

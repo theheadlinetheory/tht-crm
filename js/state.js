@@ -31,6 +31,7 @@ export const state = {
   searchQuery: "",
   searchResults: null,
   savedSettings: null,
+  storedSettings: null, // crm_settings as last read from or written to the database, without defaults or unsaved edits
   dashboardTab: 'client_leads',
   dashboardMonth: new Date().toISOString().slice(0,7),
   dashboardWeek: null, // Monday of the selected week, 'YYYY-MM-DD' (null = current week)
