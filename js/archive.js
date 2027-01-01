@@ -12,10 +12,13 @@ import { registerActions } from './delegate.js?v=20270101160000';
 import { openDeal } from './deal-modal.js?v=20270101160000';
 import { filterSelect } from './html-helpers.js?v=20270101160000';
 import { loadJourneys, journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20270101160000';
+import { withTimeout } from './sync-control.js?v=20270101160000';
 import { ARCHIVE_PAGE, archivePage, archiveMoreHtml } from './archive-page.js?v=20270101160000';
 import { adoptArchive } from './client-identity.js?v=20270101160000';
 
 // One load at a time: the archive screen asks for it on every redraw until it is there.
+// A read that never answers ends after this long, or no later load could ever start.
+const LOAD_TIMEOUT_MS=60000;
 let loading=null;
 export function loadArchive(silent){
   // Started a tick later: readArchive redraws at once, and that redraw asks again.
@@ -28,7 +31,7 @@ async function readArchive(silent){
     render();
   }
   try {
-    const data=await sbGetArchive();
+    const data=await withTimeout(sbGetArchive(), LOAD_TIMEOUT_MS);
     if(Array.isArray(data)){
       const parsed = data.map(row => {
         const deal = {
@@ -49,7 +52,7 @@ async function readArchive(silent){
       });
       store.setArchiveData(adoptArchive(parsed, state.clients), {silent: true});
     }
-    await loadJourneys(); // where each lead left the funnel, and why — for the two filters on both archive screens
+    await withTimeout(loadJourneys(), LOAD_TIMEOUT_MS); // where each lead left the funnel, and why — for the two filters on both archive screens
   } catch(e){ console.warn('Failed to load archive:', e); }
   state.archiveLoaded=true;
   render();

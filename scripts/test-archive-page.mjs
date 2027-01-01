@@ -15,8 +15,12 @@ assert.match(archiveMoreHtml(p), /Showing 5950 of 6000[\s\S]*archiveShowMore[\s\
 assert.equal(archivePage(null, 'x', 0).total, 0);
 assert.ok(archiveMatches(rows[1], ' ACME  pat ') && !archiveMatches(rows[0], 'acme') && archiveMatches({}, '  '));
 
+assert.ok(archiveMatches({ archiveStatus: 'Passed Off' }, 'passed') && archiveMatches({ id: 1 }, 'no-show dec', () => 'Dec 3, 26 No-show'));
+
 let updates = [], refuse = false, archiveReads = 0; // archiveReads: how many times the list itself was asked for
+let hang = false;
 const db = fakeDb(q => {
+  if (hang && /^archive/.test(q.table)) return new Promise(() => {});
   if (/^(get_)?archive/.test(q.table) && q.op !== 'update') archiveReads++;
   if (q.table === 'number_health' && q.op === 'update') { updates.push(q.values); return { data: refuse ? [] : [{ number: '+1' }], error: null }; }
   if (q.op === 'rpc' && /^number_health/.test(q.table)) return { data: null, error: { code: 'PGRST202' } };
@@ -34,6 +38,14 @@ await a;
 const once = archiveReads;
 await archive.loadArchive(true);
 assert.ok(once > 0 && archiveReads === 2 * once, 'a later load reads again');
+
+// a read that never answers does not block the next load for ever
+const realTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms, ...a) => realTimeout(fn, ms >= 60000 ? 5 : ms, ...a);
+hang = true; await archive.loadArchive(true); hang = false;
+assert.equal(state.archiveLoaded, true);
+const before = archiveReads; await archive.loadArchive(true); assert.ok(archiveReads > before);
+globalThis.setTimeout = realTimeout;
 
 // show more, and back to the first page with every filter
 const act = globalThis.__actions;

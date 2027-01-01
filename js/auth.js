@@ -306,6 +306,7 @@ export function resetAppState(){
   state.showAddClient = false;
   state.showEmployeeArchive = false;
   state.archiveSearch = '';
+  state.archiveShown = 0;
   state.archiveLoaded = false;
   state.archiveData = [];
   state.nurtureSubTab = 'manual';

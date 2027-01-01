@@ -726,7 +726,9 @@ function renderInternal(){
             <th style="padding:8px 10px;text-align:left;font-weight:600">Archived</th>
             <th style="padding:8px 10px;text-align:left;font-weight:600"></th>
           </tr></thead><tbody id="archive-tbody">`;
-    const page=archivePage(empArchive, state.archiveSearch, state.archiveShown);
+    const dateOf=d=>d.archivedAt?new Date(d.archivedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'2-digit'}):'';
+    const shownToo=d=>{ const j=archivePipeline==='acquisition'?journeyFor(d.id):{}; return [dateOf(d),j.leftAt,j.why,j.reason].filter(Boolean).join(' '); };
+    const page=archivePage(empArchive, state.archiveSearch, state.archiveShown, shownToo);
     if(!page.total){
       html+=`<tr><td colspan="8" style="padding:20px;text-align:center;color:var(--text-muted)">${state.archiveLoaded?'No archived leads':'Loading...'}</td></tr>`;
     }
@@ -734,7 +736,7 @@ function renderInternal(){
       const isWin=d.archiveStatus==='Closed Won'||d.archiveStatus==='Meeting Booked'; // Meeting Booked = PPM client lead (booked-lead-routing.js)
       const stColor=isWin?'#22c55e':d.archiveStatus==='Passed Off'?'#f59e0b':'#ef4444';
       const stBg=isWin?'#f0fdf4':d.archiveStatus==='Passed Off'?'#fffbeb':'#fef2f2';
-      const dateStr=d.archivedAt?new Date(d.archivedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'2-digit'}):'';
+      const dateStr=dateOf(d);
       html+=`<tr style="border-bottom:1px solid var(--border)">
         <td style="padding:8px 10px;font-weight:500"><span data-action="openArchivedDeal" data-id="${esc(d.id)}" style="color:#1e1b4b;text-decoration:underline dotted;cursor:pointer" title="Open the deal card — timeline, notes, everything — without restoring it">${esc(d.company||d.contact||'?')}</span></td>
         <td style="padding:8px 10px">${esc(d.contact||'')}</td>

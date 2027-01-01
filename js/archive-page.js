@@ -8,17 +8,17 @@
 
 export const ARCHIVE_PAGE = 100;
 
-/** Does a line match what was typed? Every word has to be in the company, contact, email, client or column. */
-export function archiveMatches(d, search) {
+/** Does a line match what was typed? Every word has to be somewhere on its line. also(d): what the screen shows besides its own fields. */
+export function archiveMatches(d, search, also = () => '') {
   const words = String(search || '').toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
-  const text = [d.company, d.contact, d.email, d.clientName, d.stage].map(v => String(v || '').toLowerCase()).join(' ');
+  const text = [d.company, d.contact, d.email, d.clientName, d.stage, d.archiveStatus, also(d)].map(v => String(v || '').toLowerCase()).join(' ');
   return words.every(w => text.includes(w));
 }
 
 /** { rows: the lines to draw, total: how many match, more: how many the next "Show more" adds } */
-export function archivePage(list, search, shown) {
-  const hits = (list || []).filter(d => archiveMatches(d, search));
+export function archivePage(list, search, shown, also) {
+  const hits = (list || []).filter(d => archiveMatches(d, search, also));
   const limit = Math.max(ARCHIVE_PAGE, Number(shown) || 0);
   return { rows: hits.slice(0, limit), total: hits.length, more: Math.min(ARCHIVE_PAGE, Math.max(0, hits.length - limit)) };
 }
