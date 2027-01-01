@@ -1,17 +1,17 @@
 // ═══════════════════════════════════════════════════════════
 // ARCHIVE — Admin archive (Deals sheet archive), load/render
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20261231100600';
-import { render } from './render.js?v=20261231100600';
-import { sbGetArchive, sbGetArchiveSnapshots, sbRestoreFromArchive, normalizeRow, supabase } from './api.js?v=20261231100600';
-import { checked } from './write-safety.js?v=20261231100600';
-import { notSaved } from './not-saved.js?v=20261231100600';
-import { snapshotToCard, restoreClears, deliveredOn } from './archive-core.js?v=20261231100600';
-import { esc, str, fmtDate } from './utils.js?v=20261231100600';
-import { registerActions } from './delegate.js?v=20261231100600';
-import { openDeal } from './deal-modal.js?v=20261231100600';
-import { filterSelect } from './html-helpers.js?v=20261231100600';
-import { loadJourneys, journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20261231100600';
+import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20270101130000';
+import { render } from './render.js?v=20270101130000';
+import { sbGetArchive, sbGetArchiveSnapshots, sbRestoreFromArchive, normalizeRow, supabase } from './api.js?v=20270101130000';
+import { checked } from './write-safety.js?v=20270101130000';
+import { notSaved } from './not-saved.js?v=20270101130000';
+import { snapshotToCard, restoreClears, deliveredOn } from './archive-core.js?v=20270101130000';
+import { esc, str, fmtDate } from './utils.js?v=20270101130000';
+import { registerActions } from './delegate.js?v=20270101130000';
+import { openDeal } from './deal-modal.js?v=20270101130000';
+import { filterSelect } from './html-helpers.js?v=20270101130000';
+import { loadJourneys, journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20270101130000';
 
 export async function loadArchive(silent){
   if(!silent){
@@ -215,7 +215,7 @@ export async function restoreFromArchive(id){
   deletedDealIds.delete(String(id));
   localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
   store.removeArchiveItem(id);
-  const { initialSync, showToast } = await import('./api.js?v=20261231100600');
+  const { initialSync, showToast } = await import('./api.js?v=20270101130000');
   showToast(out.already ? 'That deal was already back on the board.' : ('Restored. ' + (out.note || '')).trim(), 'success');
   await initialSync();
 }
