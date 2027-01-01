@@ -84,7 +84,7 @@ const FIELD_MAP = {
   pushed_to_client_sheet: 'pushedToClientSheet',
   pushed_to_ghl: 'pushedToGhl',
   ghl_location_id: 'ghlLocationId',
-  ghl_api_key: 'ghlApiKey',
+  ghl_key_on_file: 'ghlKeyOnFile',
   ghl_pipeline_id: 'ghlPipelineId',
   ghl_stage_id: 'ghlStageId',
   client_sheet_id: 'clientSheetId',
@@ -255,11 +255,14 @@ for (const [snake, camel] of Object.entries(FIELD_MAP)) {
   REVERSE_FIELD_MAP[camel] = snake;
 }
 
-const BOOLEAN_FIELDS = new Set(['done', 'hasNewReply', 'hasNewText']);
+const BOOLEAN_FIELDS = new Set(['ghlKeyOnFile','done', 'hasNewReply', 'hasNewText']);
 
 export function normalizeRow(row) {
   const normalized = {};
+  // A client's GoHighLevel key never enters the page's state, only whether there is one (ghl-key-setting.js).
+  if ('ghl_api_key' in row && !('ghl_key_on_file' in row)) normalized.ghlKeyOnFile = !!String(row.ghl_api_key ?? '').trim();
   for (const [key, value] of Object.entries(row)) {
+    if (key === 'ghl_api_key') continue;
     const camelKey = FIELD_MAP[key] || key;
     if (BOOLEAN_FIELDS.has(camelKey)) {
       normalized[camelKey] = (value === true || value === 'true' || value === 'TRUE');
@@ -349,7 +352,7 @@ async function runSync(isStartup) {
     if (!_cachedIsAdmin()) {
       state.clients.forEach(c => {
         c.ghlConfigured = ghlSetUp(c);
-        delete c.ghlApiKey; delete c.ghlLocationId;
+        delete c.ghlLocationId;
       });
     }
     state.appointments = (appointments || []).map(normalizeRow);
@@ -566,7 +569,6 @@ function applyRealtimeEvent(table, payload) {
   // Strip sensitive GHL credentials for non-admin users on client realtime events
   if (table === 'clients' && newRow && _cachedIsAdmin && !_cachedIsAdmin()) {
     newRow.ghlConfigured = ghlSetUp(newRow);
-    delete newRow.ghlApiKey;
     delete newRow.ghlLocationId;
   }
 

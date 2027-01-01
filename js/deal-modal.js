@@ -1953,7 +1953,7 @@ export function renderDealModal(deal){
       }
 
       // Push to GHL button (only for clients with GHL configured)
-      const ghlConfigured = matchedClient.ghlConfigured || (str(matchedClient.ghlLocationId).trim() && str(matchedClient.ghlApiKey).trim());
+      const ghlConfigured = matchedClient.ghlConfigured || (str(matchedClient.ghlLocationId).trim() && matchedClient.ghlKeyOnFile);
       {
         if (ghlConfigured) {
           const ghlPushed = deal.pushedToGhl;

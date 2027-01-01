@@ -16,6 +16,7 @@ import { renderDocumentsSection, initDocumentHandlers } from './documents.js?v=2
 import { DEFAULT_BOOKING_SMS_TEMPLATE } from './booking-sms.js?v=20261231100600';
 import { renderRetainerBilling } from './retainer-billing.js?v=20261231100600';
 import { renderCalendarShareField } from './calendar-share-setting.js?v=20261231100600';
+import { renderGhlKeyField } from './ghl-key-setting.js?v=20261231100600';
 import { snapshotRows, diffRows, commitRows, snapshotSettings, diffSettings, commitSettings } from './settings-diff.js?v=20261231100600';
 import { stripeCustomerFieldHtml, saveStripeCustomerId } from './stripe-customer.js?v=20261231100600';
 import { renderAutoChargeToggle } from './auto-charge.js?v=20261231100600';
@@ -183,7 +184,6 @@ function buildClientUpdate(c) {
     ...('calendarGroup' in c ? { calendarGroup: str(c.calendarGroup).trim() } : {})
   };
   if(c.ghlLocationId) u.ghlLocationId = c.ghlLocationId;
-  if(c.ghlApiKey) u.ghlApiKey = c.ghlApiKey;
   if(c.ghlPipelineId) u.ghlPipelineId = c.ghlPipelineId;
   if(c.ghlStageId) u.ghlStageId = c.ghlStageId;
   return u;
@@ -852,14 +852,7 @@ function renderClientsSettings(){
             oninput="updateClientField(${jsArg(c.id)},'ghlLocationId',this.value);debouncedAutoSave()"
             style="width:100%;box-sizing:border-box;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font);background:var(--card);color:var(--text);margin-top:3px">
         </div>
-        <div style="margin-bottom:6px;position:relative">
-          <label style="font-size:10px;font-weight:600;color:var(--text-muted)">GHL API Key</label>
-          <input type="password" id="ghl-key-${esc(c.id)}" placeholder="pit-..." value="${esc(str(c.ghlApiKey))}"
-            oninput="updateClientField(${jsArg(c.id)},'ghlApiKey',this.value);debouncedAutoSave()"
-            style="width:100%;box-sizing:border-box;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font);background:var(--card);color:var(--text);margin-top:3px">
-          <button onclick="const i=document.getElementById('ghl-key-${esc(c.id)}');i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'Show':'Hide'"
-            style="position:absolute;right:6px;top:20px;border:none;background:none;color:var(--text-muted);cursor:pointer;font-size:10px;font-family:var(--font)">Show</button>
-        </div>
+        ${renderGhlKeyField(c)}
         <div style="display:flex;gap:6px;margin-bottom:2px">
           <div style="flex:1">
             <label style="font-size:10px;font-weight:600;color:var(--text-muted)">Pipeline ID</label>
