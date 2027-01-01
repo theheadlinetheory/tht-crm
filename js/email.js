@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════════════════
 // EMAIL — Forward to client, lead tracker push, send to thread
 // ═══════════════════════════════════════════════════════════
+import { readStaff, leadMailCcs } from './staff.js?v=20270101150000';
 import { adoptRows } from './client-identity.js?v=20270101150000';
 import { isSdr } from './auth.js?v=20270101150000';
 import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20270101150000';
@@ -78,7 +79,7 @@ function showForwardPreview(deal, client){
   const rawNotify=str(client.notifyEmails).trim();
   const isEmail=rawNotify && rawNotify.includes('@') && !rawNotify.startsWith('http');
   const recipientTo=info.forwardEmail || (isEmail ? rawNotify : '') || 'NO EMAIL CONFIGURED';
-  const recipientCCs=['aidan@theheadlinetheory.com','lars@theheadlinetheory.com'];
+  const recipientCCs=leadMailCcs(state.savedSettings, client);
   // Lead delivery always starts a fresh thread — one email per lead.
   const recipientThread='New thread (one per lead)';
 
@@ -133,7 +134,7 @@ function showForwardPreview(deal, client){
         <div style="margin-top:6px;font-size:12px;line-height:1.8;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:8px 12px">
           <div><strong style="color:#dc2626">TO:</strong> <span style="color:#111;font-weight:600">${esc(recipientTo)}</span></div>
           <div><strong style="color:#dc2626">CC:</strong> <span style="color:#111;font-weight:600">${esc(recipientCCs.join(', ')||'none')}</span></div>
-          <div><strong style="color:#6b7280">FROM:</strong> contact@theheadlinetheory.com</div>
+          <div><strong style="color:#6b7280">FROM:</strong> ${esc(readStaff(state.savedSettings, 'staff_mail_sender').email)}</div>
           <div style="color:#6b7280;font-size:11px;margin-top:2px">${esc(recipientThread)}</div>
         </div>
       </div>
@@ -283,7 +284,7 @@ export async function openPassOffPreview(dealId, clientName){
   const rawNotify=str(client.notifyEmails).trim();
   const isEmail=rawNotify && rawNotify.includes('@') && !rawNotify.startsWith('http');
   const recipientTo=info.forwardEmail||(isEmail?rawNotify:'')||'NO EMAIL CONFIGURED';
-  const recipientCCs=['aidan@theheadlinetheory.com','lars@theheadlinetheory.com'];
+  const recipientCCs=leadMailCcs(state.savedSettings, client);
   const threadId=getClientThreadId(client.name);
 
   const forwarded=deal.forwardedAt && str(deal.forwardedAt).trim()!=='';
@@ -344,7 +345,7 @@ export async function openPassOffPreview(dealId, clientName){
         <div style="margin-top:6px;font-size:12px;line-height:1.8;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:8px 12px">
           <div><strong style="color:#dc2626">TO:</strong> <span style="color:#111;font-weight:600">${esc(recipientTo)}</span></div>
           <div><strong style="color:#dc2626">CC:</strong> <span style="color:#111;font-weight:600">${esc(recipientCCs.join(', '))}</span></div>
-          <div><strong style="color:#6b7280">FROM:</strong> contact@theheadlinetheory.com</div>
+          <div><strong style="color:#6b7280">FROM:</strong> ${esc(readStaff(state.savedSettings, 'staff_mail_sender').email)}</div>
           <div style="color:#6b7280;font-size:11px;margin-top:2px">${threadId?'Thread: Lead Delivery - '+esc(client.name):'New email (no existing thread)'}</div>
         </div>
       </div>

@@ -177,6 +177,7 @@ const FIELD_MAP = {
   booking_sms_sent_at: 'bookingSmsSentAt',
   home_base: 'homeBase',
   campaign_keywords: 'campaignKeywords',
+  lead_mail_cc: 'leadMailCc', // extra copy addresses on this client's lead emails (send-email)
   client_notes: 'clientNotes',
   warm_call_notes_text: 'warmCallNotesText',
   managed_properties: 'managedProperties',

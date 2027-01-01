@@ -29,6 +29,7 @@ import { replaceSetting, replaceText } from './settings-merge.js?v=2027010115000
 import { checked } from './write-safety.js?v=20270101150000';
 import { notSaved } from './not-saved.js?v=20270101150000';
 import { writeKept } from './kept-data.js?v=20270101150000';
+import { renderStaffSettings, loadStaffPanel, redraw } from './staff-settings-panel.js?v=20270101150000';
 
 export function getDefaultSettings(){
   return {
@@ -206,7 +207,8 @@ function buildClientUpdate(c) {
     onboardingDocUrl:str(c.onboardingDocUrl ?? ''),
     onboardingParsedAt:c.onboardingParsedAt||null,
     // Only once the column exists (calendar-share-setting.js): an unknown column would fail the whole client save.
-    ...('calendarGroup' in c ? { calendarGroup: str(c.calendarGroup).trim() } : {})
+    ...('calendarGroup' in c ? { calendarGroup: str(c.calendarGroup).trim() } : {}),
+    ...('leadMailCc' in c ? { leadMailCc: str(c.leadMailCc).trim() } : {})
   };
   if(c.ghlLocationId) u.ghlLocationId = c.ghlLocationId;
   if(c.ghlPipelineId) u.ghlPipelineId = c.ghlPipelineId;
@@ -308,7 +310,8 @@ export function renderSettingsPanel(){
   <div class="settings-tab-bar">
     ${isStaff()?`<button class="settings-tab ${settingsTab==='pipeline'?'active':''}" onclick="settingsTab='pipeline';refreshSettingsBody()">Pipeline Config</button>
     <button class="settings-tab ${settingsTab==='clients'?'active':''}" onclick="settingsTab='clients';refreshSettingsBody()">Clients</button>`:''}
-    ${isAdmin()?`<button class="settings-tab ${settingsTab==='users'?'active':''}" onclick="settingsTab='users';refreshSettingsBody()">Users</button>`:''}
+    ${isAdmin()?`<button class="settings-tab ${settingsTab==='users'?'active':''}" onclick="settingsTab='users';refreshSettingsBody()">Users</button>
+    <button class="settings-tab ${settingsTab==='staff'?'active':''}" onclick="settingsTab='staff';refreshSettingsBody()">Staff</button>`:''}
     ${isStaff()?`<button class="settings-tab ${settingsTab==='campaigns'?'active':''}" onclick="settingsTab='campaigns';refreshSettingsBody()">Campaigns</button>
     <button class="settings-tab ${settingsTab==='dialer'?'active':''}" onclick="settingsTab='dialer';refreshSettingsBody()">Dialer</button>`:''}
     ${isStaff()?`<button class="settings-tab ${settingsTab==='ai'?'active':''}" onclick="settingsTab='ai';refreshSettingsBody()">AI</button>`:''}
@@ -323,6 +326,7 @@ export function renderSettingsPanel(){
   else if(settingsTab==='dialer'){ h+=renderDialerSettings(); h+=renderCcSmsSwitches(); }
   else if(settingsTab==='ai') h+=renderAISettings();
   else if(settingsTab==='templates') h+=renderTemplatesSettings();
+  else if(settingsTab==='staff') h+=renderStaffSettings();
 
   h+=`</div>
   <div class="settings-footer">
@@ -350,7 +354,7 @@ export function refreshSettingsBody(){
   if(!panel){ renderSettingsPanel(); return; }
   panel.querySelectorAll('.settings-tab').forEach(btn=>{
     const tab=btn.textContent.trim().toLowerCase();
-    const map={'pipeline config':'pipeline','clients':'clients','users':'users','campaigns':'campaigns','dialer':'dialer','billing':'billing','ai':'ai','templates':'templates'};
+    const map={'pipeline config':'pipeline','clients':'clients','users':'users','staff':'staff','campaigns':'campaigns','dialer':'dialer','billing':'billing','ai':'ai','templates':'templates'};
     btn.classList.toggle('active', map[tab]===settingsTab);
   });
   const body=panel.querySelector('.settings-body');
@@ -370,6 +374,7 @@ export function refreshSettingsBody(){
   }
   else if(settingsTab==='ai') h=renderAISettings();
   else if(settingsTab==='templates') h=renderTemplatesSettings();
+  else if(settingsTab==='staff') h=renderStaffSettings();
   // Preserve scroll on in-place refreshes (add/delete/reorder rows, async
   // reloads). Only jump to top when the settings TAB actually changes.
   const _prevScroll = body.scrollTop;
@@ -381,6 +386,8 @@ export function refreshSettingsBody(){
   if(settingsTab==='users') loadUsersIntoPanel();
   if(settingsTab==='campaigns') fetchAcquisitionCampaigns();
   if(settingsTab==='ai') loadAISettings();
+  // Read once when the tab is opened; a redraw after that keeps what was read (and what is being typed).
+  if(settingsTab==='staff' && _tabChanged) loadStaffPanel(redraw);
 }
 
 function renderPipelineConfigSettings(){
@@ -787,6 +794,10 @@ function renderClientsSettings(){
                 style="${inputStyle}">
             </div>
           </div>
+          ${'leadMailCc' in c ? `<div style="margin-bottom:8px">
+            <label style="font-size:10px;font-weight:600;color:var(--text-muted)">Also copy on lead emails<span style="font-weight:400"> · besides our own staff, comma separated</span></label>
+            <input type="text" value="${esc(str(c.leadMailCc))}" oninput="updateClientField(${jsArg(c.id)},'leadMailCc',this.value)" style="${inputStyle}">
+          </div>` : ''}
           <div>
             <label style="font-size:10px;font-weight:600;color:var(--text-muted)">Weekly Update CCs<span style="font-weight:400"> · edit on the client card</span></label>
             <div style="font-size:12px;color:var(--text);white-space:pre-wrap;padding:6px 10px;background:#f8fafc;border:1px solid var(--border);border-radius:6px;margin-top:3px;min-height:14px">${esc(str(c.otherContacts))||'—'}</div>

@@ -3,6 +3,7 @@
 // Admin-only. One live invoice per deal. Body-level overlay so render()
 // cannot destroy it. Nothing is emailed except via diDoSend().
 // ═══════════════════════════════════════════════════════════
+import { readStaff } from './staff.js?v=20270101150000';
 import { state } from './app.js?v=20270101150000';
 import { str, esc, escAttr, jsArg } from './utils.js?v=20270101150000';
 import { showToast } from './api.js?v=20270101150000';
@@ -146,7 +147,7 @@ export async function openDealInvoiceModal(dealId) {
   const d = state.deals.find((x) => String(x.id) === String(dealId));
   if (!d) return;
   _dealId = dealId;
-  _draft = newDraft(d);
+  _draft = newDraft(d, readStaff(state.savedSettings, 'staff_owner').email);
   _invoice = null;
   _step = 'compose';
 

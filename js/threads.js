@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════════════════
 // THREADS — SmartLead thread viewer, client thread sender
 // ═══════════════════════════════════════════════════════════
+import { readStaff } from './staff.js?v=20270101150000';
 import { clientIdOf } from './client-info.js?v=20270101150000';
 import { state } from './app.js?v=20270101150000';
 import { refreshModal } from './render.js?v=20270101150000';
@@ -116,7 +117,7 @@ export async function openSendToClientPreview(dealId, clientName){
         <div style="margin-top:6px;font-size:12px;line-height:1.8;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:8px 12px">
           <div><strong style="color:#dc2626">TO:</strong> <span style="color:#111;font-weight:600">${esc(_toEmail)}</span></div>
           <div><strong style="color:#dc2626">CC:</strong> <span style="color:#111;font-weight:600">${esc(_ccs.join(', ')||'none')}</span></div>
-          <div><strong style="color:#6b7280">FROM:</strong> contact@theheadlinetheory.com</div>
+          <div><strong style="color:#6b7280">FROM:</strong> ${esc(readStaff(state.savedSettings, 'staff_mail_sender').email)}</div>
           <div style="color:#6b7280;font-size:11px;margin-top:2px">${esc(_threadInfo)}</div>
         </div>
       </div>

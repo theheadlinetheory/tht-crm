@@ -1,0 +1,84 @@
+// ═══════════════════════════════════════════════════════════
+// STAFF SETTINGS PANEL — Settings › Staff, admins only
+// ═══════════════════════════════════════════════════════════
+// The database refuses a change by anyone but an admin and a value that would send to nobody, and only an admin can
+// read the record of changes. Hiding the tab from others is a convenience, not the protection.
+import { state } from './app.js?v=20270101150000';
+import { supabase } from './supabase-client.js?v=20270101150000';
+import { showToast } from './api.js?v=20270101150000';
+import { isAdmin } from './auth.js?v=20270101150000';
+import { esc, jsArg } from './utils.js?v=20270101150000';
+import { STAFF_KINDS, staffProblem, staffText, staffFromText } from './staff.js?v=20270101150000';
+
+let rows = null;     // key -> the stored text, as read
+let log = null;      // newest first; null = could not be read
+let failed = '';
+
+const parse = raw => { try { return JSON.parse(raw); } catch { return null; } };
+
+export async function loadStaffPanel(redraw) {
+  const [settings, history] = await Promise.all([
+    supabase.from('crm_settings').select('key, value').like('key', 'staff_%'),
+    supabase.from('staff_settings_log').select('*').order('id', { ascending: false }).limit(50),
+  ]);
+  failed = settings.error ? settings.error.message : '';
+  rows = settings.error ? null : Object.fromEntries((settings.data || []).map(r => [r.key, r.value]));
+  log = history.error ? null : history.data || [];
+  redraw();
+}
+
+const hint = { sender: 'Name, then address on the next line', email: 'One address', emails: 'One address per line', names: 'address = name, one per line', slack: 'One Slack id', slacks: 'One Slack id per line' };
+const short = raw => { const v = parse(raw); return v == null ? String(raw ?? '') : typeof v === 'string' ? v : Array.isArray(v) ? v.join(', ') : Object.entries(v).map(([k, n]) => `${k}: ${n}`).join(', '); };
+
+export function renderStaffSettings() {
+  if (!isAdmin()) return '';
+  let h = `<div class="settings-section"><h4>Staff</h4>
+    <p style="font-size:11px;color:var(--text-muted);margin-bottom:12px">Who sends, who is copied, whose calendar is used and where alerts go. The server picks a change up within a minute.</p>`;
+  if (failed) return h + `<div style="color:var(--red);font-size:12px">Could not read the settings: ${esc(failed)}</div></div>`;
+  if (!rows) return h + '<div style="color:var(--text-muted);font-size:12px">Loading...</div></div>';
+  if (!Object.keys(rows).length) return h + '<div style="color:var(--text-muted);font-size:12px">The staff settings are not in the database yet.</div></div>';
+  for (const [key, [kind, label]] of Object.entries(STAFF_KINDS)) {
+    if (!(key in rows)) continue;
+    const text = staffText(key, parse(rows[key]));
+    h += `<div style="margin-bottom:10px">
+      <label style="font-size:12px;font-weight:600">${esc(label)}</label>
+      <div style="font-size:10px;color:var(--text-muted)">${hint[kind]}</div>
+      <div style="display:flex;gap:6px;align-items:flex-start">
+        <textarea id="staff-field-${key}" rows="${Math.max(1, text.split('\n').length)}" style="flex:1;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)">${esc(text)}</textarea>
+        <button class="btn btn-primary" style="font-size:12px" onclick="saveStaffSetting(${jsArg(key)})">Save</button>
+      </div></div>`;
+  }
+  h += `</div><div class="settings-section"><h4>Changes</h4>`;
+  if (!log) h += '<div style="color:var(--text-muted);font-size:12px">The record of changes could not be read.</div>';
+  else if (!log.length) h += '<div style="color:var(--text-muted);font-size:12px">No change recorded yet.</div>';
+  else h += log.map(l => `<div style="font-size:11px;padding:6px 0;border-bottom:1px solid var(--border)">
+    <b>${esc(STAFF_KINDS[l.key]?.[1] || l.key)}</b> · ${esc(l.changed_by_email || 'the server')} · ${esc(new Date(l.changed_at).toLocaleString('en-US'))}<br>
+    <span style="color:var(--text-muted)">was: ${esc(short(l.old_value))}</span><br>now: ${esc(short(l.new_value))}</div>`).join('');
+  return h + '</div>';
+}
+
+// Only while Settings is still open: a redraw of a closed panel would open it again.
+export const redraw = () => { if (document.getElementById('settings-panel')) window.refreshSettingsBody?.(); };
+
+/** Saves one setting, and only while it still is what this screen showed. */
+export async function saveStaffSetting(key) {
+  const value = staffFromText(key, document.getElementById('staff-field-' + key)?.value);
+  const problem = staffProblem(key, value);
+  if (problem) { showToast(problem, 'error'); return false; }
+  const next = JSON.stringify(value);
+  if (next === rows[key]) return true;
+  const { data, error } = await supabase.from('crm_settings')
+    .update({ value: next, updated_at: new Date().toISOString() }).eq('key', key).eq('value', rows[key]).select('key');
+  if (error) { showToast('Not saved: ' + error.message, 'error'); return false; }
+  if (!data?.length) {
+    showToast('Not saved: it was changed in the meantime, or your login may not change it. It now shows the stored value.', 'error');
+    await loadStaffPanel(redraw);
+    return false;
+  }
+  if (state.savedSettings) state.savedSettings[key] = value;
+  if (state.storedSettings) state.storedSettings[key] = value;
+  showToast('Saved', 'success');
+  await loadStaffPanel(redraw);
+  return true;
+}
+window.saveStaffSetting = saveStaffSetting;
