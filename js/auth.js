@@ -10,6 +10,7 @@ import { resolveRoutingOwner } from './routing-rules.js?v=20261231100600';
 import { mergeSetting } from './settings-merge.js?v=20261231100600';
 import { checked } from './write-safety.js?v=20261231100600';
 import { resetPayPlans } from './pay-plans.js?v=20261231100600';
+import { openKept, closeKept } from './kept-data.js?v=20261231100600';
 
 export let currentUser = null;
 
@@ -123,6 +124,7 @@ export function setupAuthListener(onLogin){
         return;
       }
       currentUser = toUser(user, profile);
+      if(openKept(user.id)) forgetKeptState(); // somebody else was signed in on this page
 
       document.getElementById('login-screen').style.display='none';
       showTransitionScreen('Loading your CRM...');
@@ -294,6 +296,8 @@ export function getOwnerNameForDeal(deal){
   return state.campaignAssignments[deal.campaignName] || resolveRoutingOwner(deal.campaignName) || '';
 }
 
+function forgetKeptState(){ state.weekly = null; state.analysis = null; state.analysisMonthly = null; }
+
 export function resetAppState(){
   currentUser = null;
   state.pipeline = 'client_leads';
@@ -315,7 +319,8 @@ export function resetAppState(){
   state.viewMode = 'board';
   location.hash = '';
   resetPayPlans(); // also forgets the My Pay rows
-  localStorage.removeItem('tht_settings');
+  forgetKeptState();
+  closeKept();
 }
 
 export function showTransitionScreen(msg){

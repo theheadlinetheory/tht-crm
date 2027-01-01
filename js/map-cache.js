@@ -14,7 +14,11 @@ function db() {
     if (typeof indexedDB === 'undefined') return reject(new Error('no IndexedDB'));
     const req = indexedDB.open(DB, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      // kept-data.js removes the database when somebody else signs in; an open connection would hold that up.
+      req.result.onversionchange = () => { req.result.close(); _dbp = null; };
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
   }).catch(e => { _dbp = null; throw e; });
   return _dbp;

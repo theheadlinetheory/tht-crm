@@ -19,6 +19,7 @@ import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=2026123110
 import { esc, str, svgIcon, jsArg } from './utils.js?v=20261231100600';
 import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20261231100600';
 import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, applyWeeklyGroupTemplate, mergeWeeklyGroups, weeklyGreeting } from './weekly-template.js?v=20261231100600';
+import { readKept, writeKept, dropKept, keptDates } from './kept-data.js?v=20261231100600';
 
 // Both live on the fulfillment-dashboard Supabase project (verify_jwt=false)
 const STATS_PROXY_URL = 'https://zrmobsgcfcloufajemxj.supabase.co/functions/v1/smartlead-proxy';
@@ -355,14 +356,12 @@ export function weeklyToggleCtx(i){
 // edits. We mirror the whole review state to localStorage (debounced on every
 // edit) so it survives until you send. Restored from the idle screen.
 const DRAFT_KEY = 'tht_weekly_draft';
-const DRAFT_AT_KEY = 'tht_weekly_draft_at';
 let _autosaveTimer = null;
 function saveDraftNow(){
   try{
     const w = state.weekly;
     if(w && Array.isArray(w.rows) && w.rows.length){
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(w));
-      localStorage.setItem(DRAFT_AT_KEY, new Date().toISOString());
+      writeKept(DRAFT_KEY, JSON.stringify(w));
     }
   }catch(e){ /* quota/serialize — non-fatal, the tab still has the live copy */ }
 }
@@ -372,15 +371,16 @@ export function weeklyAutosave(){
 }
 function loadDraftMeta(){
   try{
-    const raw = localStorage.getItem(DRAFT_KEY);
+    const raw = readKept(DRAFT_KEY);
     if(!raw) return null;
     const w = JSON.parse(raw);
     if(!w || !Array.isArray(w.rows) || !w.rows.length) return null;
-    return { w, at: localStorage.getItem(DRAFT_AT_KEY) || '' };
+    return { w, ...keptDates(DRAFT_KEY) };
   }catch(e){ return null; }
 }
 function clearDraft(){
-  try{ localStorage.removeItem(DRAFT_KEY); localStorage.removeItem(DRAFT_AT_KEY); }catch(e){}
+  clearTimeout(_autosaveTimer);
+  dropKept(DRAFT_KEY);
 }
 export function weeklyRestoreDraft(){
   const meta = loadDraftMeta();
@@ -721,7 +721,7 @@ export function renderWeeklyUpdates(){
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
             <div>
               <div style="font-size:13.5px;font-weight:800;color:var(--purple)">💾 Saved draft found — ${n} client${n===1?'':'s'}</div>
-              <div style="font-size:12px;color:var(--text-muted);margin-top:3px">Your edited copy from ${esc(when)}. Restore it instead of re-prepping — Prepare rebuilds every email from the template and discards edits.</div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:3px">Your edited copy from ${esc(when)}. Restore it instead of re-prepping — Prepare rebuilds every email from the template and discards edits. Only you see it in this browser, until ${esc(new Date(draft.until).toLocaleDateString('en-US',{ month:'short', day:'numeric' }))}.</div>
             </div>
             <div style="display:flex;gap:8px">
               <button ${btnP} onclick="weeklyRestoreDraft()">Restore saved drafts</button>

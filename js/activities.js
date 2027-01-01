@@ -10,6 +10,7 @@ import { uid, getToday, isValidDate, fmtTime12, esc, jsArg } from './utils.js?v=
 import { findClientForDeal } from './client-info.js?v=20261231100600';
 import { isDay1EmailTask, askEmailTemplate } from './email-template-pick.js?v=20261231100600';
 import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20261231100600';
+import { readKept, writeKept } from './kept-data.js?v=20261231100600';
 
 // One retry loop, inside sbCall: it raises the "Not saved" notice only after the last try.
 const ACTIVITY_RETRIES = { retries: 3 };
@@ -26,20 +27,20 @@ async function writeActivity(fn, label, undo){
 const WAL_KEY='tht_pendingActivities';
 function savePendingActivity(a){
   try{
-    const pending=JSON.parse(localStorage.getItem(WAL_KEY)||'[]');
+    const pending=JSON.parse(readKept(WAL_KEY)||'[]');
     if(!pending.find(p=>p.id===a.id)) pending.push(a);
-    localStorage.setItem(WAL_KEY,JSON.stringify(pending));
+    writeKept(WAL_KEY,JSON.stringify(pending));
   }catch(e){}
 }
 function removePendingActivity(id){
   try{
-    const pending=JSON.parse(localStorage.getItem(WAL_KEY)||'[]');
-    localStorage.setItem(WAL_KEY,JSON.stringify(pending.filter(p=>p.id!==id)));
+    const pending=JSON.parse(readKept(WAL_KEY)||'[]');
+    writeKept(WAL_KEY,JSON.stringify(pending.filter(p=>p.id!==id)));
   }catch(e){}
 }
 export function replayPendingActivities(){
   try{
-    const pending=JSON.parse(localStorage.getItem(WAL_KEY)||'[]');
+    const pending=JSON.parse(readKept(WAL_KEY)||'[]');
     if(!pending.length) return;
     console.log(`Replaying ${pending.length} pending activities from WAL`);
     for(const a of pending){

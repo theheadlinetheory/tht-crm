@@ -15,6 +15,7 @@ import { loadJourneys, journeyFor } from './archive-journey.js?v=20261231100600'
 import { assignReactivationSequence } from './activities.js?v=20261231100600';
 import { renderManualReactivation } from './nurture-manual.js?v=20261231100600';
 import { requestTrackerRemoval } from './tracker-removal.js?v=20261231100600';
+import { readKept, writeKept, dropKept } from './kept-data.js?v=20261231100600';
 
 // ─── Data Loading ───
 
@@ -344,12 +345,12 @@ export function setNurtureOwner(dealId, ownerName) {
 const NURTURE_SEEN_KEY = 'nurtureSeenDueIds';
 
 function readSeenDueIds() {
-  try { return new Set(JSON.parse(localStorage.getItem(NURTURE_SEEN_KEY) || '[]')); }
+  try { return new Set(JSON.parse(readKept(NURTURE_SEEN_KEY) || '[]')); }
   catch { return new Set(); }
 }
 
 function markDueIdsSeen(items) {
-  try { localStorage.setItem(NURTURE_SEEN_KEY, JSON.stringify(items.map(r => String(r.id)))); }
+  try { writeKept(NURTURE_SEEN_KEY, JSON.stringify(items.map(r => String(r.id)))); }
   catch { /* storage blocked — chip just stays lit */ }
 }
 
@@ -582,7 +583,7 @@ function nurtureDraftId() {
 
 function readNurtureDraft() {
   try {
-    const raw = JSON.parse(localStorage.getItem(NURTURE_DRAFT_KEY) || 'null');
+    const raw = JSON.parse(readKept(NURTURE_DRAFT_KEY) || 'null');
     if (!raw || raw.id !== nurtureDraftId()) return null;
     if (Date.now() - (raw.savedAt || 0) > NURTURE_DRAFT_MAX_AGE) return null;
     return raw;
@@ -591,7 +592,7 @@ function readNurtureDraft() {
 
 function writeNurtureDraft() {
   try {
-    localStorage.setItem(NURTURE_DRAFT_KEY, JSON.stringify({
+    writeKept(NURTURE_DRAFT_KEY, JSON.stringify({
       id: nurtureDraftId(),
       savedAt: Date.now(),
       bucket: state._nurtureEntryBucket || null,
@@ -607,7 +608,7 @@ export function clearNurtureDraft() {
   state._nurtureEntryDate = null;
   state._nurtureEntryNote = null;
   state._nurtureEntryBlockedBy = null;
-  try { localStorage.removeItem(NURTURE_DRAFT_KEY); } catch {}
+  dropKept(NURTURE_DRAFT_KEY);
 }
 
 function closeNurtureEntry() {

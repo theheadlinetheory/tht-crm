@@ -26,6 +26,7 @@ import { renderExternalAccessSettings, loadExternalAccess } from './external-acc
 import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20261231100600';
 import { checked } from './write-safety.js?v=20261231100600';
 import { notSaved } from './not-saved.js?v=20261231100600';
+import { writeKept } from './kept-data.js?v=20261231100600';
 
 export function getDefaultSettings(){
   return {
@@ -212,7 +213,7 @@ export function debouncedAutoSave(){
 export function applySettings(s, skipCache){
   if(!s) return;
   state.savedSettings = s;
-  if(!skipCache) try{ localStorage.setItem('tht_settings',JSON.stringify(s)); }catch(e){}
+  if(!skipCache) writeKept('tht_settings',JSON.stringify(s));
   if(s.acquisition_stages){
     ACQUISITION_STAGES.length=0;
     s.acquisition_stages.forEach(st=>ACQUISITION_STAGES.push({id:st.id||st.label,label:st.label,color:st.color}));

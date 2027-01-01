@@ -34,7 +34,7 @@ export async function initApp(){
     // Apply cached settings immediately
     try{
       const { applySettings } = await import('./settings.js?v=20261231100600');
-      const cached=JSON.parse(localStorage.getItem('tht_settings'));
+      const cached=JSON.parse(readKept('tht_settings'));
       if(cached) applySettings(cached, true);
     }catch(e){}
     if(isStaff()){
@@ -100,6 +100,7 @@ export async function initApp(){
 
 // ─── Event Delegation ───
 import { initDelegation } from './delegate.js?v=20261231100600';
+import { readKept } from './kept-data.js?v=20261231100600';
 
 // ─── Deploy auto-reload gate ───
 // index.html reloads the tab when a new version is deployed. It asks this first, so a reload
