@@ -1,16 +1,17 @@
 // ═══════════════════════════════════════════════════════════
 // AUTH — Supabase Auth (Google OAuth), roles, campaign assignments
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20270101150000';
-import { state } from './app.js?v=20270101150000';
-import { render } from './render.js?v=20270101150000';
-import { getVisiblePipelinesWithArchive } from './search.js?v=20270101150000';
-import { esc, svgIcon } from './utils.js?v=20270101150000';
-import { resolveRoutingOwner } from './routing-rules.js?v=20270101150000';
-import { mergeSetting } from './settings-merge.js?v=20270101150000';
-import { checked } from './write-safety.js?v=20270101150000';
-import { resetPayPlans } from './pay-plans.js?v=20270101150000';
-import { openKept, closeKept } from './kept-data.js?v=20270101150000';
+import { readStaff } from './staff.js?v=20270102004109';
+import { supabase } from './supabase-client.js?v=20270102004109';
+import { state } from './app.js?v=20270102004109';
+import { render } from './render.js?v=20270102004109';
+import { getVisiblePipelinesWithArchive } from './search.js?v=20270102004109';
+import { esc, svgIcon } from './utils.js?v=20270102004109';
+import { resolveRoutingOwner } from './routing-rules.js?v=20270102004109';
+import { mergeSetting } from './settings-merge.js?v=20270102004109';
+import { checked } from './write-safety.js?v=20270102004109';
+import { resetPayPlans } from './pay-plans.js?v=20270102004109';
+import { openKept, closeKept } from './kept-data.js?v=20270102004109';
 
 export let currentUser = null;
 
@@ -27,12 +28,11 @@ export function isSdr(){ return currentUser && currentUser.role === 'sdr'; }
 // personal Gmail, so those are hidden for them instead of answering "Not authorised" (Dec 2026).
 export function hasCompanyGoogle(){ return !!currentUser && String(currentUser.email||'').toLowerCase().endsWith('@theheadlinetheory.com'); }
 
-// Founders only (Lars + Aidan) — gates the CAC view (company financials,
+// Founders only (the staff setting staff_call_review_readers) — gates the CAC view (company financials,
 // including selling-labor payouts). The fulfillment cac-report edge fn
 // enforces this same two-address allowlist server-side; this function only
 // decides whether the UI is drawn at all.
-const FOUNDER_EMAILS = ['lars@theheadlinetheory.com', 'aidan@theheadlinetheory.com'];
-export function isFounder(){ return !!(currentUser && currentUser.email && FOUNDER_EMAILS.includes(currentUser.email.toLowerCase())); }
+export function isFounder(){ return !!(currentUser && currentUser.email && readStaff(state.savedSettings, 'staff_call_review_readers').includes(currentUser.email.toLowerCase())); }
 
 // ─── Google sign-in ───
 export async function handleGoogleSignIn(){
@@ -224,7 +224,7 @@ async function persistAssignment(campaignName, userName){
     if(current) state.campaignAssignments = current;
   } catch(e){
     console.warn('Failed to save campaign assignment:', e);
-    import('./api.js?v=20270101150000').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
+    import('./api.js?v=20270102004109').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
     await loadCampaignAssignments(); // undo the optimistic change on screen
     render();
   }

@@ -59,6 +59,17 @@ down = true; await weeklyRefreshStats();
 down = false; campaigns = []; await weeklyRefreshStats();
 assert.deepEqual([state.weekly.statsAt, row('Gamma').sent, state.weekly.statsRefreshing], [at, 6, false]);
 
+// The service marks an answer from its own copy.
+campaigns = [c('gamma 1', 6)];
+assert.doesNotMatch(renderWeeklyUpdates(), /from the cache/);
+const plain = globalThis.fetch;
+globalThis.fetch = async (url, o) => { const r = await plain(url, o); if (JSON.parse(o.body).action !== 'weekly_client_stats') return r; const d = await r.json(); return { ...r, json: async () => ({ ...d, cached: true }) }; };
+await weeklyRefreshStats();
+assert.match(renderWeeklyUpdates(), /from the cache/);
+globalThis.fetch = plain;
+await weeklyRefreshStats();
+assert.doesNotMatch(renderWeeklyUpdates(), /from the cache/, 'a fresh answer takes the mark away');
+
 // Two days later.
 state.weekly.statsAt = new Date(Date.now() - 2 * 86400000).toISOString();
 assert.match(renderWeeklyUpdates(), /Stats fetched 2 days ago/);
