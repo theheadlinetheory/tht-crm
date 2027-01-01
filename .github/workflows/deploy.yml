@@ -8,15 +8,16 @@ name: Verify & Deploy to Pages
 on:
   push:
     branches: [main]
+  pull_request: {}
   workflow_dispatch: {}
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
+# One run of main at a time, from the first check to the publish, so an older commit is never published over a
+# newer one. Pull requests (and manual runs of other branches) queue separately and never publish.
 concurrency:
-  group: pages
+  group: ${{ github.ref == 'refs/heads/main' && 'pages' || format('verify-{0}', github.ref) }}
   cancel-in-progress: false
 
 jobs:
@@ -26,13 +27,25 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - name: Run deploy guardrail
-        run: node scripts/ci-check.mjs
+          node-version: 24
+      # The lint tooling is installed from npm only when the lockfile changes or the cache has expired.
+      - uses: actions/cache@v4
+        with:
+          path: scripts/lint/node_modules
+          key: lint-${{ runner.os }}-node24-${{ hashFiles('scripts/lint/package-lock.json') }}
+      # Every check is listed in scripts/verify.mjs.
+      - name: Run all checks
+        run: node scripts/verify.mjs
 
   deploy:
     needs: verify          # ← deploy is skipped entirely if verify fails
+    # A pull request is checked, never published.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

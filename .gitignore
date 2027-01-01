@@ -1,2 +1,5 @@
 # Local Claude Code state and agent worktrees — never commit
 .claude/
+
+# Lint tooling installed by scripts/lint.mjs
+scripts/lint/node_modules/
