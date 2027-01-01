@@ -6,6 +6,7 @@ import { CLIENT_PALETTE } from './config.js?v=20270101150000';
 import { str, uid } from './utils.js?v=20270101150000';
 import { sbCreateClient, sbUpdateClient, camelToSnake } from './api.js?v=20270101150000';
 import { clientByName, clientOfCampaign, clientOfCard } from './client-identity.js?v=20270101150000';
+import { clientsFitting } from './campaign-match.js?v=20270101150000';
 import { answeredQuestions } from './client-acquisition.js?v=20270101150000';
 
 // ─── Derive campaign keyword from client name ───
@@ -68,21 +69,6 @@ export function getWarmCallQA(clientName){
   return answeredQuestions(c).filter(q=>q.answered).map(q=>({q:q.q,a:q.a}));
 }
 
-// A keyword only counts when it lands on a word boundary. A bare `includes` let
-// GM Landscaping's 2-char keyword "gm" match INSIDE "non GMaps", so every lead
-// from "Timesavers … non GMaps Housing leads Tampa FL" and "LawnValue … non
-// GMaps Leads Nashville TN" auto-assigned to GM Landscaping.
-function keywordHitsCampaign(campaign, kw){
-  let i=campaign.indexOf(kw);
-  while(i!==-1){
-    const before=i>0?campaign[i-1]:' ';
-    const after=campaign[i+kw.length]||' ';
-    if(!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) return true;
-    i=campaign.indexOf(kw,i+1);
-  }
-  return false;
-}
-
 const tiesSeen=new Set();
 export function findClientForDeal(deal){
   if(!deal) return null;
@@ -102,22 +88,14 @@ export function findClientForDeal(deal){
   if(linked) return linked;
   const cn=str(deal.campaignName).toLowerCase();
   if(!cn) return null;
-  // Longest matching keyword wins. Two clients that fit equally well: nobody is guessed, the lead stays without a
-  // client and the server raises the alert that asks for a campaign link.
-  let best=null, bestLen=0, tied=null;
-  for(const c of state.clients){
-    const keywords=(str(c.campaignKeywords)+','+str(c.campaignName)).toLowerCase().split(',').map(k=>k.trim()).filter(k=>k);
-    for(const kw of keywords){
-      if(kw.length<bestLen || !keywordHitsCampaign(cn,kw)) continue;
-      if(kw.length>bestLen){ best=c; bestLen=kw.length; tied=null; }
-      else if(c!==best) tied=c;
-    }
-  }
-  if(tied){
+  // Two clients that fit equally well: nobody is guessed, the lead stays without a client and the server raises the
+  // alert that asks for a campaign link.
+  const fits=clientsFitting(cn, state.clients);
+  if(fits.length>1){
     if(!tiesSeen.has(cn)){ tiesSeen.add(cn); console.warn('[campaign] fits two clients equally well, so neither is taken: link the campaign to its client'); }
     return null;
   }
-  return best;
+  return fits[0]||null;
 }
 
 export function buildServiceAreaUrl(mapUrl, address){
