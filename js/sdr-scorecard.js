@@ -8,19 +8,19 @@
 // their daily dial minimum (150; no hours target). Bookings come from the Lead Tracker
 // (cold-call rows, by setter; blank setter = Ioannis). Math: sdr-metrics.js.
 // ═══════════════════════════════════════════════════════════
-import { clientOf } from './client-identity.js?v=20270101210000';
-import { clientRules } from './client-rules.js?v=20270101210000';
-import { state } from './app.js?v=20270101210000';
-import { render } from './render.js?v=20270101210000';
-import { esc } from './utils.js?v=20270101210000';
-import { registerActions } from './delegate.js?v=20270101210000';
-import { supabase } from './supabase-client.js?v=20270101210000';
-import { selectAllPages } from './paging.js?v=20270101210000';
-import { scorecard, etDay, GAP_MIN, sessionsOf } from './sdr-metrics.js?v=20270101210000';
-import { timeForDay, timeTotals } from './sdr-time.js?v=20270101210000';
-import { renderTimeline } from './sdr-timeline.js?v=20270101210000';
-import { renderTeamView, teamOf } from './sdr-team-view.js?v=20270101210000';
-import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, mondayOf, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20270101210000';
+import { clientOf } from './client-identity.js?v=20270101205435';
+import { clientRules } from './client-rules.js?v=20270101205435';
+import { state } from './app.js?v=20270101205435';
+import { render } from './render.js?v=20270101205435';
+import { esc } from './utils.js?v=20270101205435';
+import { registerActions } from './delegate.js?v=20270101205435';
+import { supabase } from './supabase-client.js?v=20270101205435';
+import { selectAllPages } from './paging.js?v=20270101205435';
+import { scorecard, etDay, GAP_MIN, sessionsOf } from './sdr-metrics.js?v=20270101205435';
+import { timeForDay, timeTotals } from './sdr-time.js?v=20270101205435';
+import { renderTimeline } from './sdr-timeline.js?v=20270101205435';
+import { renderTeamView, teamOf } from './sdr-team-view.js?v=20270101205435';
+import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, mondayOf, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20270101205435';
 
 const PERIODS = [{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }];
 const DEFAULT_SETTER = 'Ioannis';
