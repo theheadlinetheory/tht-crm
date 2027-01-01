@@ -12,17 +12,17 @@
 //   CCs are ALSO editable here, on the idle checklist and on review rows.
 //   Lars's signature appended. The Client Info sheet is NOT used.
 // ═══════════════════════════════════════════════════════════
-import { replaceSetting } from './settings-merge.js?v=20270101210601';
-import { supabase } from './supabase-client.js?v=20270101210601';
-import { state } from './app.js?v=20270101210601';
-import { render } from './render.js?v=20270101210601';
-import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=20270101210601';
-import { esc, str, svgIcon, jsArg } from './utils.js?v=20270101210601';
-import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20270101210601';
-import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, applyWeeklyGroupTemplate, mergeWeeklyGroups, weeklyGreeting } from './weekly-template.js?v=20270101210601';
-import { clientKeywords, tallyStats, refreshRows } from './weekly-stats.js?v=20270101210601';
-import { agoLabel } from './analysis.js?v=20270101210601';
-import { readKept, writeKept, dropKept, keptDates } from './kept-data.js?v=20270101210601';
+import { replaceSetting } from './settings-merge.js?v=20270102004109';
+import { supabase } from './supabase-client.js?v=20270102004109';
+import { state } from './app.js?v=20270102004109';
+import { render } from './render.js?v=20270102004109';
+import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=20270102004109';
+import { esc, str, svgIcon, jsArg } from './utils.js?v=20270102004109';
+import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20270102004109';
+import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, applyWeeklyGroupTemplate, mergeWeeklyGroups, weeklyGreeting } from './weekly-template.js?v=20270102004109';
+import { clientKeywords, tallyStats, refreshRows } from './weekly-stats.js?v=20270102004109';
+import { agoLabel } from './analysis.js?v=20270102004109';
+import { readKept, writeKept, dropKept, keptDates } from './kept-data.js?v=20270102004109';
 
 // Both live on the fulfillment-dashboard Supabase project (verify_jwt=false)
 const STATS_PROXY_URL = 'https://zrmobsgcfcloufajemxj.supabase.co/functions/v1/smartlead-proxy';

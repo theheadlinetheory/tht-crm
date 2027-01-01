@@ -3,8 +3,8 @@
 // 2026-11-24). Shows as ♂/♀ next to the name; set or changed on the card.
 // Never used for scoring, sorting or filtering.
 // ═══════════════════════════════════════════════════════════
-import { jsArg } from './utils.js?v=20270101210601';
-import { findCandidate, saveFields } from './hiring.js?v=20270101210601';
+import { jsArg } from './utils.js?v=20270102004109';
+import { findCandidate, saveFields } from './hiring.js?v=20270102004109';
 
 const GENDERS = { M: { mark: '♂', label: 'Male', color: '#2563eb' }, F: { mark: '♀', label: 'Female', color: '#db2777' } };
 
