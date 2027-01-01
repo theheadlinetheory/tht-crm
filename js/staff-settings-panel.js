@@ -3,16 +3,27 @@
 // ═══════════════════════════════════════════════════════════
 // The database refuses a change by anyone but an admin and a value that would send to nobody, and only an admin can
 // read the record of changes. Hiding the tab from others is a convenience, not the protection.
-import { state } from './app.js?v=20270101205435';
-import { supabase } from './supabase-client.js?v=20270101205435';
-import { showToast } from './api.js?v=20270101205435';
-import { isAdmin } from './auth.js?v=20270101205435';
-import { esc, jsArg } from './utils.js?v=20270101205435';
-import { STAFF_KINDS, staffProblem, staffText, staffFromText } from './staff.js?v=20270101205435';
+import { state } from './app.js?v=20270101205556';
+import { supabase } from './supabase-client.js?v=20270101205556';
+import { showToast } from './api.js?v=20270101205556';
+import { isAdmin } from './auth.js?v=20270101205556';
+import { esc, jsArg } from './utils.js?v=20270101205556';
+import { STAFF_KINDS, staffSaveProblem, staffText, staffFromText } from './staff.js?v=20270101205556';
 
 let rows = null;     // key -> the stored text, as read
 let log = null;      // newest first; null = could not be read
 let failed = '';
+let drafts = {};     // key -> { text, base }: typed but not saved, and the stored text it was typed over
+
+/** A new visit to Settings starts from what is stored. */
+export function dropStaffEdits() { drafts = {}; }
+
+export function editStaffSetting(key, text) {
+  const base = drafts[key]?.base ?? rows?.[key];
+  if (text === staffText(key, parse(base))) delete drafts[key];
+  else drafts[key] = { text, base };
+}
+window.editStaffSetting = editStaffSetting;
 
 const parse = raw => { try { return JSON.parse(raw); } catch { return null; } };
 
@@ -39,12 +50,12 @@ export function renderStaffSettings() {
   if (!Object.keys(rows).length) return h + '<div style="color:var(--text-muted);font-size:12px">The staff settings are not in the database yet.</div></div>';
   for (const [key, [kind, label]] of Object.entries(STAFF_KINDS)) {
     if (!(key in rows)) continue;
-    const text = staffText(key, parse(rows[key]));
+    const text = drafts[key]?.text ?? staffText(key, parse(rows[key]));
     h += `<div style="margin-bottom:10px">
       <label style="font-size:12px;font-weight:600">${esc(label)}</label>
       <div style="font-size:10px;color:var(--text-muted)">${hint[kind]}</div>
       <div style="display:flex;gap:6px;align-items:flex-start">
-        <textarea id="staff-field-${key}" rows="${Math.max(1, text.split('\n').length)}" style="flex:1;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)">${esc(text)}</textarea>
+        <textarea id="staff-field-${key}" oninput="editStaffSetting(${jsArg(key)},this.value)" rows="${Math.max(1, text.split('\n').length)}" style="flex:1;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)">${esc(text)}</textarea>
         <button class="btn btn-primary" style="font-size:12px" onclick="saveStaffSetting(${jsArg(key)})">Save</button>
       </div></div>`;
   }
@@ -60,21 +71,47 @@ export function renderStaffSettings() {
 // Only while Settings is still open: a redraw of a closed panel would open it again.
 export const redraw = () => { if (document.getElementById('settings-panel')) window.refreshSettingsBody?.(); };
 
-/** Saves one setting, and only while it still is what this screen showed. */
+// In the page, above the Settings panel: what is stored now and what it will become.
+function confirmChange(label, from, to) {
+  return new Promise(resolve => {
+    const el = (tag, props, parent) => { const e = Object.assign(document.createElement(tag), props); parent?.appendChild(e); return e; };
+    const overlay = el('div', { id: 'staff-confirm', className: 'modal-overlay' });
+    overlay.style.zIndex = '10050';
+    const box = el('div', { className: 'modal' }, overlay);
+    box.style.cssText = 'width:420px;max-width:92vw;padding:20px';
+    el('div', { textContent: 'Change: ' + label + '?' }, box).style.cssText = 'font-size:15px;font-weight:700;margin-bottom:10px';
+    for (const line of ['Now: ' + from, 'New: ' + to, 'Email and files go out from this mailbox. If the address does not exist, they stop until it is corrected.']) {
+      el('div', { textContent: line }, box).style.cssText = 'font-size:12px;margin-bottom:8px;overflow-wrap:anywhere';
+    }
+    const done = yes => { overlay.remove(); resolve(yes); };
+    el('button', { className: 'btn', textContent: 'Cancel', onclick: () => done(false) }, box).style.cssText = 'margin-right:8px;border:1px solid var(--border)';
+    el('button', { className: 'btn btn-primary', textContent: 'Change it', onclick: () => done(true) }, box);
+    document.body.appendChild(overlay);
+  });
+}
+
+/** Saves one setting, and only while it still is what this screen showed. True when the stored value is what was typed. */
 export async function saveStaffSetting(key) {
-  const value = staffFromText(key, document.getElementById('staff-field-' + key)?.value);
-  const problem = staffProblem(key, value);
-  if (problem) { showToast(problem, 'error'); return false; }
+  const text = document.getElementById('staff-field-' + key)?.value ?? drafts[key]?.text;
+  if (!rows) { showToast('Not saved: the settings could not be read.', 'error'); return false; }
+  const base = drafts[key]?.base ?? rows[key];
+  const value = staffFromText(key, text);
   const next = JSON.stringify(value);
-  if (next === rows[key]) return true;
+  if (next === JSON.stringify(parse(base))) { delete drafts[key]; return true; } // nothing changed: nothing written or logged
+  const problem = staffSaveProblem(key, value);
+  if (problem) { showToast(problem, 'error'); return false; }
+  const [kind, label] = STAFF_KINDS[key];
+  if (kind === 'sender' && !await confirmChange(label, short(base), short(next))) return false;
   const { data, error } = await supabase.from('crm_settings')
-    .update({ value: next, updated_at: new Date().toISOString() }).eq('key', key).eq('value', rows[key]).select('key');
+    .update({ value: next, updated_at: new Date().toISOString() }).eq('key', key).eq('value', base).select('key');
   if (error) { showToast('Not saved: ' + error.message, 'error'); return false; }
   if (!data?.length) {
+    delete drafts[key];
     showToast('Not saved: it was changed in the meantime, or your login may not change it. It now shows the stored value.', 'error');
     await loadStaffPanel(redraw);
     return false;
   }
+  delete drafts[key];
   if (state.savedSettings) state.savedSettings[key] = value;
   if (state.storedSettings) state.storedSettings[key] = value;
   showToast('Saved', 'success');
@@ -82,3 +119,10 @@ export async function saveStaffSetting(key) {
   return true;
 }
 window.saveStaffSetting = saveStaffSetting;
+
+/** For the panel's main Save button: sends everything typed on the Staff tab. Returns the labels of what was not saved. */
+export async function saveStaffEdits() {
+  const unsent = [];
+  for (const key of Object.keys(drafts)) if (!await saveStaffSetting(key)) unsent.push(STAFF_KINDS[key][1]);
+  return unsent;
+}

@@ -4,12 +4,12 @@
 // call: "you literally have a button that gives you $X every single time you press it."
 // $/hour needs the hours from the SDR's EOD (#standard-work-checklist) — coming soon.
 // ═══════════════════════════════════════════════════════════
-import { esc } from './utils.js?v=20270101205435';
-import { setterInfo } from './lead-setter.js?v=20270101205435';
-import { setterRates } from './lead-payout.js?v=20270101205435';
-import { loadPayPlans, needsPayPlans, payPlansState } from './pay-plans.js?v=20270101205435';
-import { render } from './render.js?v=20270101205435';
-import { setterForEmail, earnedFor, perDial } from './sdr-money.js?v=20270101205435';
+import { esc } from './utils.js?v=20270101205556';
+import { setterInfo } from './lead-setter.js?v=20270101205556';
+import { setterRates } from './lead-payout.js?v=20270101205556';
+import { loadPayPlans, needsPayPlans, payPlansState } from './pay-plans.js?v=20270101205556';
+import { render } from './render.js?v=20270101205556';
+import { setterForEmail, earnedFor, perDial } from './sdr-money.js?v=20270101205556';
 
 const PERIODS = [['today', 'Today'], ['week', 'This week'], ['last30', 'Last 30 days']];
 const th = 'padding:6px 8px;text-align:left;font-weight:600;color:#64748b;font-size:11px;white-space:nowrap';

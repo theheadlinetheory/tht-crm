@@ -1,8 +1,8 @@
 // WEEKLY STATS — which campaign's numbers belong to which client, and what a refresh changes on a review screen that
 // is already being edited. Import-free, like weekly-template.js; tests in scripts/test-weekly-stats.mjs.
 
-import { clientKeywords, clientsFitting } from './campaign-match.js?v=20270101205435';
-import { clientOfCampaign } from './client-identity.js?v=20270101205435';
+import { clientKeywords, clientsFitting } from './campaign-match.js?v=20270101205556';
+import { clientOfCampaign } from './client-identity.js?v=20270101205556';
 export { clientKeywords };
 
 const str = v => (v == null ? '' : String(v));

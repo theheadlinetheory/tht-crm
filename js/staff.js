@@ -2,7 +2,8 @@
 // STAFF — who sends, who is copied, who counts as a founder: read from crm_settings (keys staff_*)
 // ═══════════════════════════════════════════════════════════
 // Import-free so node can test it (scripts/test-staff.mjs). The database decides who may change these; the server
-// functions read the same rows. The rules below are the same as staff_setting_problem() in the database.
+// functions read the same rows. staffProblem() is the same rule as staff_setting_problem() in the database; what this
+// page saves must also pass staffSaveProblem(), which is stricter for a few settings.
 
 export const STAFF_KINDS = {
   staff_mail_sender: ['sender', 'Mailbox lead emails go out from'],
@@ -52,6 +53,34 @@ export function staffProblem(key, v) {
   return 'No such setting.';
 }
 
+// Mailboxes the server works in, and calendar or mailbox lists it reads: only the company's own addresses.
+const COMPANY_ONLY = ['staff_mail_sender', 'staff_owner', 'staff_checkin_hosts', 'staff_checkin_mailboxes', 'staff_third_call_calendars'];
+const COMPANY = /@theheadlinetheory\.com$/;
+
+/** What is wrong with a value someone wants to save, or ''. A stored value is still read by staffProblem() alone, as the
+ * server reads it. */
+export function staffSaveProblem(key, v) {
+  const problem = staffProblem(key, v);
+  if (problem || !COMPANY_ONLY.includes(key)) return problem;
+  const addresses = STAFF_KINDS[key][0] === 'sender' ? [v.email] : v;
+  return addresses.every(a => COMPANY.test(a)) ? '' : 'Only company addresses (@theheadlinetheory.com) can be used here.';
+}
+
+// A client's extra copy addresses, in the shape the database accepts.
+const ADDRESS = /^[^@\s,;<>"]+@[^@\s,;<>"]+\.[A-Za-z]{2,}$/;
+const NAMED = /(^|[,;\n])\s*(?:"[^"]*"\s*|[^,;<>"@\n]*)<\s*([^<>\s]+)\s*>(?=\s*(?:[,;\n]|$))/g;
+
+/** "Name <a@x.com>; b@y.com," becomes "a@x.com, b@y.com". problem says what is still wrong, and then nothing is saved. */
+export function tidyCc(text) {
+  const parts = String(text ?? '').replace(NAMED, '$1$2').split(/[,;\n]/).map(s => s.trim()).filter(Boolean);
+  const wrong = parts.find(p => !ADDRESS.test(p));
+  return {
+    value: parts.join(', '),
+    list: parts.filter(p => ADDRESS.test(p)),
+    problem: wrong ? `Not saved: "${wrong}" is not an email address. Separate addresses with commas.` : '',
+  };
+}
+
 /** The stored value as the text the form shows. */
 export function staffText(key, v) {
   const kind = STAFF_KINDS[key]?.[0];
@@ -65,7 +94,7 @@ export function staffText(key, v) {
 export function staffFromText(key, text) {
   const kind = STAFF_KINDS[key]?.[0];
   const lines = String(text ?? '').split('\n').map(s => s.trim()).filter(Boolean);
-  if (kind === 'sender') return { name: lines[0] || '', email: lines[1] || '' };
+  if (kind === 'sender') return { name: lines[0] || '', email: lines.slice(1).join(' ') }; // a third line is refused, not dropped
   if (kind === 'names') return Object.fromEntries(lines.map(l => { const i = l.indexOf('='); return i < 0 ? [l, ''] : [l.slice(0, i).trim(), l.slice(i + 1).trim()]; }));
   if (kind === 'emails' || kind === 'slacks') return lines.flatMap(l => l.split(/[,;\s]+/)).filter(Boolean);
   return lines.join(' ');
@@ -79,6 +108,6 @@ export function readStaff(settings, key) {
 
 /** Who is copied on a client's email: our staff, then the client's own extra addresses, as send-email does it. */
 export function leadMailCcs(settings, client) {
-  const extra = String(client?.leadMailCc ?? '').split(',').map(s => s.trim()).filter(Boolean);
+  const extra = tidyCc(client?.leadMailCc).list;
   return [...new Set([...readStaff(settings, 'staff_lead_mail_cc'), ...extra])];
 }

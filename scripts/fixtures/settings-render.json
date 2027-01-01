@@ -17,6 +17,7 @@
   "refreshSettingsBody",
   "renderSettingsPanel",
   "saveSettingsToSheet",
+  "tidyLeadMailCc",
   "toggleClientField",
   "updateClientCalendly",
   "updateClientField",
@@ -150,6 +151,7 @@
   "doWonDrop",
   "downloadKml",
   "editInteractionDate",
+  "editStaffSetting",
   "enrichContact",
   "enrichLead",
   "executePassOff",
@@ -377,6 +379,7 @@
   "switchTrackerView",
   "switchUser",
   "syncFromSheet",
+  "tidyLeadMailCc",
   "toggleActivity",
   "toggleBadgeDropdown",
   "toggleBulkMode",
@@ -411,8 +414,8 @@
    "sha256": "82ba920b7b4b3b5627ef10e6d45429b8591c91506f82924c1991dd820b73e541"
   },
   "admin:clients": {
-   "length": 110804,
-   "sha256": "f6dae425993861dfd819cd78209a5a7b48b0529d887e78fe7498cd22a3c382e6"
+   "length": 110998,
+   "sha256": "6219da6fd9b75891ad8bb16b7e0baa1ec4abbfcc049bc0b8b04082ea2f3f2332"
   },
   "admin:users": {
    "length": 5179,
@@ -447,8 +450,8 @@
    "sha256": "7b4da4741d851846d7ac8dc8df2919e81846d77a1dbb07551ce33a018b7fc7c7"
   },
   "employee:clients": {
-   "length": 77800,
-   "sha256": "72dd2abdea8b0f1dccbe143e70855745c7428866e7eaff73e1440f2af64478cf"
+   "length": 77994,
+   "sha256": "19e1f09b02d9730230fdf01e9e389a07259f3258a72b07684b7c030ff6645637"
   },
   "employee:users": {
    "length": 4976,
