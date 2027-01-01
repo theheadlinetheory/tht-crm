@@ -90,6 +90,9 @@ function renderListView(deals,stages){
   return h;
 }
 
+// One formatter: toLocaleDateString builds a new one per call, too slow for a search over the whole archive.
+const ARCHIVE_DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: '2-digit' });
+
 // ─── refreshModal ───
 // The add-activity row (#new-act-type/-subject/-date) lives inside #activities-container, so every
 // refresh — a realtime event, a transcript landing — rebuilt it and wiped a half-typed subject
@@ -726,7 +729,7 @@ function renderInternal(){
             <th style="padding:8px 10px;text-align:left;font-weight:600">Archived</th>
             <th style="padding:8px 10px;text-align:left;font-weight:600"></th>
           </tr></thead><tbody id="archive-tbody">`;
-    const dateOf=d=>d.archivedAt?new Date(d.archivedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'2-digit'}):'';
+    const dateOf=d=>{ const t=d.archivedAt?new Date(d.archivedAt):null; return t&&!isNaN(t)?ARCHIVE_DATE.format(t):''; };
     const shownToo=d=>{ const j=archivePipeline==='acquisition'?journeyFor(d.id):{}; return [dateOf(d),j.leftAt,j.why,j.reason].filter(Boolean).join(' '); };
     const page=archivePage(empArchive, state.archiveSearch, state.archiveShown, shownToo);
     if(!page.total){
