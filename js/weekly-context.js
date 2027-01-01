@@ -17,7 +17,7 @@
 // formatting helpers below live here instead, specifically so ci-check.mjs's
 // sibling test script can exercise them.
 // ═══════════════════════════════════════════════════════════
-import { clientNameKey, looseClientName } from './client-identity.js?v=20270101205435';
+import { clientNameKey, looseClientName } from './client-identity.js?v=20270101210601';
 
 export function normName(s) {
   return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, '');

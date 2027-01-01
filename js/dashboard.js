@@ -1,18 +1,18 @@
 // ═══════════════════════════════════════════════════════════
 // DASHBOARD — Dashboard rendering (client fulfillment + acquisition)
 // ═══════════════════════════════════════════════════════════
-import { clientRules } from './client-rules.js?v=20270101205435';
-import { clientByName, looseClientName } from './client-identity.js?v=20270101205435';
-import { state } from './app.js?v=20270101205435';
-import { dealsVersion } from './state.js?v=20270101205435';
-import { ACQUISITION_STAGES, NURTURE_STAGES, RENEWAL_STAGES, DEFAULT_CLIENT_STAGES, ALL_PIPELINES } from './config.js?v=20270101205435';
-import { render } from './render.js?v=20270101205435';
-import { esc, fmt$ } from './utils.js?v=20270101205435';
-import { isAdmin } from './auth.js?v=20270101205435';
-import { getOverdueActivities } from './activities.js?v=20270101205435';
-import { renderSetterStats } from './setter-stats.js?v=20270101205435';
-import { renderSdrScorecard } from './sdr-scorecard.js?v=20270101205435';
-import { retentionLevel } from './dashboard-funnel.js?v=20270101205435';
+import { clientRules } from './client-rules.js?v=20270101210601';
+import { clientByName, looseClientName } from './client-identity.js?v=20270101210601';
+import { state } from './app.js?v=20270101210601';
+import { dealsVersion } from './state.js?v=20270101210601';
+import { ACQUISITION_STAGES, NURTURE_STAGES, RENEWAL_STAGES, DEFAULT_CLIENT_STAGES, ALL_PIPELINES } from './config.js?v=20270101210601';
+import { render } from './render.js?v=20270101210601';
+import { esc, fmt$ } from './utils.js?v=20270101210601';
+import { isAdmin } from './auth.js?v=20270101210601';
+import { getOverdueActivities } from './activities.js?v=20270101210601';
+import { renderSetterStats } from './setter-stats.js?v=20270101210601';
+import { renderSdrScorecard } from './sdr-scorecard.js?v=20270101210601';
+import { retentionLevel } from './dashboard-funnel.js?v=20270101210601';
 
 function dateAddedToDate(dateAdded) {
   if (!dateAdded) return null;
