@@ -4,8 +4,9 @@ import { fakeDb, app, place } from './lib/browser-env.mjs';
 import { ARCHIVE_PAGE } from '../js/archive-page.js';
 
 let hang = false, journeyReads = 0;
+const waiting = []; // reads that have not been answered yet
 const db = fakeDb(q => {
-  if (q.table === 'pipeline_leads') { journeyReads++; if (hang) return new Promise(() => {}); }
+  if (q.table === 'pipeline_leads') { journeyReads++; if (hang) return new Promise(done => waiting.push(done)); }
   return { data: [], error: null };
 });
 await app('app.js');
@@ -20,6 +21,20 @@ globalThis.setTimeout = realTimeout;
 assert.equal(journeys.journeysLoaded(), false);
 const before = journeyReads; await journeys.loadJourneys();
 assert.ok(journeyReads > before && journeys.journeysLoaded(), 'a later call reads again');
+
+// an answer that comes after the wait is over is used, unless a newer read has answered since
+const held = id => ({ data: [{ deal_id: id, disco_conducted_at: '2026-01-01' }], error: null });
+const settle = () => new Promise(r => realTimeout(r, 5));
+const el = place('app');
+waiting.shift()(held('old')); await settle();
+assert.ok(!journeys.journeyFor('old').hadMeeting, 'a newer read answered first');
+globalThis.setTimeout = (fn, ms, ...a) => realTimeout(fn, ms >= 60000 ? 5 : ms, ...a);
+hang = true; await journeys.loadJourneys(true); hang = false;
+globalThis.setTimeout = realTimeout;
+el.innerHTML = '';
+waiting.shift()(held('late')); await settle();
+assert.ok(journeys.journeyFor('late').hadMeeting);
+assert.notEqual(el.innerHTML, '', 'the screen is drawn again with the late answer');
 
 const rerun = await app('rerun.js');
 const N = 1200;
@@ -79,6 +94,12 @@ for (const name of ['nurtureFilterCampaign', 'nurtureFilterBucket', 'nurtureFilt
 // select all takes the whole list, not just the drawn rows
 act.toggleAllSAT({ checked: true });
 assert.equal(state.satSelected.size, N);
+act.bulkReactivateSAT();
+assert.match(rerun.renderReactivateModal(state._reactivateNurtureId, state._reactivateDealId), new RegExp(`return these ${N} leads to`));
+state.satSelected = new Set([state.rerunQueue[0].id]);
+assert.match(rerun.renderReactivateModal('__bulk__', 'x'), /return this deal to/);
+assert.match(rerun.renderReactivateModal('due0', 'x'), /return this deal to/);
+act.closeReactivateModal();
 
 // exports cover everything
 const auth = await app('auth.js');

@@ -4,8 +4,8 @@
 // All mutations go through store.* methods to prevent direct
 // state tampering and ensure consistent re-renders.
 
-import { ExpiringSet } from './write-safety.js?v=20270101170000';
-import { render, refreshModal } from './render.js?v=20270101170000';
+import { ExpiringSet } from './write-safety.js?v=20270101180000';
+import { render, refreshModal } from './render.js?v=20270101180000';
 
 // ─── Raw State (private — modules should use store.*) ───
 /** Cold Calling sub-tabs a #cold_calling/<id> link can open ('queue' is the bare #cold_calling). */
@@ -93,6 +93,7 @@ export const state = {
   trackerLoaded: false,
   trackerFilters: { client: '', setter: '', source: '', paidStatus: '', leadQuality: '', dateFrom: '', dateTo: '', dateBasis: 'appt' },
   trackerSort: { field: 'dateAdded', dir: 'desc' }, // newest lead first
+  trackerShown: 0, // how many rows the Lead Tracker draws (archive-page.js)
   trackerEditingCell: null,
   trackerDispute: null,
   hiringKind: 'applicant', // applicant | partner — which board the Hiring tab shows

@@ -1,22 +1,22 @@
 // ═══════════════════════════════════════════════════════════
 // NURTURE — Two-bucket nurture pipeline (Not Now + Service Area Taken)
 // ═══════════════════════════════════════════════════════════
-import { dealIndustry, INDUSTRIES } from './deal-industry.js?v=20270101170000';
-import { state, store, pendingWrites } from './app.js?v=20270101170000';
-import { render } from './render.js?v=20270101170000';
-import { sbGetRerunQueue, sbAddToRerun, sbUpdateRerunItem, sbUpdateRerunStatus, sbUpdateDeal, sbUpdateActivity, archiveDealNow, camelToSnake, normalizeRow, invokeEdgeFunction } from './api.js?v=20270101170000';
-import { esc, getToday, fmtDate, svgIcon } from './utils.js?v=20270101170000';
-import { registerActions } from './delegate.js?v=20270101170000';
-import { statCard, filterSelect, modalWrap, modalHeader, modalFooter } from './html-helpers.js?v=20270101170000';
-import { NURTURE_NOT_NOW_SEQUENCE, ACQUISITION_STAGES, MANUAL_OUTREACH_OWNER } from './config.js?v=20270101170000';
-import { isAdmin, getOwnerNameForDeal, getOwnerColor, loadAssignableUsers } from './auth.js?v=20270101170000';
-import { dealHadDemo } from './demo-tracker.js?v=20270101170000';
-import { loadJourneys, journeyFor } from './archive-journey.js?v=20270101170000';
-import { assignReactivationSequence } from './activities.js?v=20270101170000';
-import { renderManualReactivation } from './nurture-manual.js?v=20270101170000';
-import { requestTrackerRemoval } from './tracker-removal.js?v=20270101170000';
-import { readKept, writeKept, dropKept } from './kept-data.js?v=20270101170000';
-import { ARCHIVE_PAGE, archivePage } from './archive-page.js?v=20270101170000';
+import { dealIndustry, INDUSTRIES } from './deal-industry.js?v=20270101180000';
+import { state, store, pendingWrites } from './app.js?v=20270101180000';
+import { render } from './render.js?v=20270101180000';
+import { sbGetRerunQueue, sbAddToRerun, sbUpdateRerunItem, sbUpdateRerunStatus, sbUpdateDeal, sbUpdateActivity, archiveDealNow, camelToSnake, normalizeRow, invokeEdgeFunction } from './api.js?v=20270101180000';
+import { esc, getToday, fmtDate, svgIcon } from './utils.js?v=20270101180000';
+import { registerActions } from './delegate.js?v=20270101180000';
+import { statCard, filterSelect, modalWrap, modalHeader, modalFooter } from './html-helpers.js?v=20270101180000';
+import { NURTURE_NOT_NOW_SEQUENCE, ACQUISITION_STAGES, MANUAL_OUTREACH_OWNER } from './config.js?v=20270101180000';
+import { isAdmin, getOwnerNameForDeal, getOwnerColor, loadAssignableUsers } from './auth.js?v=20270101180000';
+import { dealHadDemo } from './demo-tracker.js?v=20270101180000';
+import { loadJourneys, journeyFor } from './archive-journey.js?v=20270101180000';
+import { assignReactivationSequence } from './activities.js?v=20270101180000';
+import { renderManualReactivation } from './nurture-manual.js?v=20270101180000';
+import { requestTrackerRemoval } from './tracker-removal.js?v=20270101180000';
+import { readKept, writeKept, dropKept } from './kept-data.js?v=20270101180000';
+import { ARCHIVE_PAGE, archivePage } from './archive-page.js?v=20270101180000';
 
 // ─── Data Loading ───
 
@@ -730,9 +730,11 @@ export function renderNurtureEntryModal(dealId) {
 // ─── Reactivate Modal ───
 
 export function renderReactivateModal(nurtureId, dealId) {
+  // In bulk: how many it acts on, because some of them may not be drawn.
+  const n = nurtureId === '__bulk__' ? state.rerunQueue.filter(r => state.satSelected.has(r.id)).length : 1;
   let body = modalHeader('Re-activate Deal', 'closeReactivateModal');
   body += `<div class="modal-body">
-    <p style="font-size:12px;color:var(--text-muted);margin-bottom:14px">Choose which Acquisition stage to return this deal to. <strong>Reactivating</strong> also adds the Day 1–3 reactivation tasks, starting today.</p>
+    <p style="font-size:12px;color:var(--text-muted);margin-bottom:14px">Choose which Acquisition stage to return ${n > 1 ? `these ${n} leads` : 'this deal'} to. <strong>Reactivating</strong> also adds the Day 1–3 reactivation tasks, starting today.</p>
     <div style="margin-bottom:12px">
       <label style="font-size:11px;font-weight:600;display:block;margin-bottom:4px">Stage</label>
       <select id="reactivate-stage" style="width:100%;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)">

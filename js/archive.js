@@ -1,20 +1,20 @@
 // ═══════════════════════════════════════════════════════════
 // ARCHIVE — Admin archive (Deals sheet archive), load/render
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20270101170000';
-import { render } from './render.js?v=20270101170000';
-import { sbGetArchive, sbGetArchiveSnapshots, sbRestoreFromArchive, normalizeRow, supabase, showToast } from './api.js?v=20270101170000';
-import { checked } from './write-safety.js?v=20270101170000';
-import { notSaved } from './not-saved.js?v=20270101170000';
-import { snapshotToCard, restoreClears, deliveredOn } from './archive-core.js?v=20270101170000';
-import { esc, str, fmtDate } from './utils.js?v=20270101170000';
-import { registerActions } from './delegate.js?v=20270101170000';
-import { openDeal } from './deal-modal.js?v=20270101170000';
-import { filterSelect } from './html-helpers.js?v=20270101170000';
-import { loadJourneys, journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20270101170000';
-import { withTimeout } from './sync-control.js?v=20270101170000';
-import { ARCHIVE_PAGE, archivePage, archiveMoreHtml } from './archive-page.js?v=20270101170000';
-import { adoptArchive } from './client-identity.js?v=20270101170000';
+import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20270101180000';
+import { render } from './render.js?v=20270101180000';
+import { sbGetArchive, sbGetArchiveSnapshots, sbRestoreFromArchive, normalizeRow, supabase, showToast } from './api.js?v=20270101180000';
+import { checked } from './write-safety.js?v=20270101180000';
+import { notSaved } from './not-saved.js?v=20270101180000';
+import { snapshotToCard, restoreClears, deliveredOn } from './archive-core.js?v=20270101180000';
+import { esc, str, fmtDate } from './utils.js?v=20270101180000';
+import { registerActions } from './delegate.js?v=20270101180000';
+import { openDeal } from './deal-modal.js?v=20270101180000';
+import { filterSelect } from './html-helpers.js?v=20270101180000';
+import { loadJourneys, journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20270101180000';
+import { withTimeout } from './sync-control.js?v=20270101180000';
+import { ARCHIVE_PAGE, archivePage, archiveMoreHtml } from './archive-page.js?v=20270101180000';
+import { adoptArchive } from './client-identity.js?v=20270101180000';
 
 // One load at a time: the archive screen asks for it on every redraw until it is there.
 // A read that never answers ends after this long, or no later load could ever start.
@@ -235,7 +235,7 @@ export async function restoreFromArchive(id){
   deletedDealIds.delete(String(id));
   localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
   store.removeArchiveItem(id);
-  const { initialSync, showToast } = await import('./api.js?v=20270101170000');
+  const { initialSync, showToast } = await import('./api.js?v=20270101180000');
   showToast(out.already ? 'That deal was already back on the board.' : ('Restored. ' + (out.note || '')).trim(), 'success');
   await initialSync();
 }

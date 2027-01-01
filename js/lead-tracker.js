@@ -1,19 +1,20 @@
 // ═══════════════════════════════════════════════════════════
 // LEAD TRACKER — Editable grid view for lead billing & status
 // ═══════════════════════════════════════════════════════════
-import { adoptRows, clientByName, rowIsClients } from './client-identity.js?v=20270101170000';
-import { state, store, pendingWrites } from './app.js?v=20270101170000';
-import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20270101170000';
-import { isAdmin, isStaff } from './auth.js?v=20270101170000';
-import { esc, jsArg, svgIcon, str } from './utils.js?v=20270101170000';
-import { render } from './render.js?v=20270101170000';
-import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20270101170000';
-import { dealChannel } from './acquisition-channel.js?v=20270101170000';
-import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20270101170000';
-import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20270101170000';
-import { proratedBase } from './sdr-pay.js?v=20270101170000';
-import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20270101170000';
-import { loadPayPlans, payPlansState, planFor, onPayPlansReset } from './pay-plans.js?v=20270101170000';
+import { adoptRows, clientByName, rowIsClients } from './client-identity.js?v=20270101180000';
+import { state, store, pendingWrites } from './app.js?v=20270101180000';
+import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20270101180000';
+import { isAdmin, isStaff } from './auth.js?v=20270101180000';
+import { esc, jsArg, svgIcon, str } from './utils.js?v=20270101180000';
+import { render } from './render.js?v=20270101180000';
+import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20270101180000';
+import { dealChannel } from './acquisition-channel.js?v=20270101180000';
+import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20270101180000';
+import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20270101180000';
+import { proratedBase } from './sdr-pay.js?v=20270101180000';
+import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20270101180000';
+import { ARCHIVE_PAGE, archivePage } from './archive-page.js?v=20270101180000';
+import { loadPayPlans, payPlansState, planFor, onPayPlansReset } from './pay-plans.js?v=20270101180000';
 
 // ─── Column Definitions ───
 // The billing "Month" ('July/26') is deliberately not a column — the sheet shows
@@ -170,6 +171,14 @@ function getFilteredEntries() {
   });
 
   return entries;
+}
+
+// ─── The page that is drawn ───
+// Only the drawing stops at a page: totals, counts, select all, bulk edit and fill down use getFilteredEntries().
+/** Make sure this row is drawn. */
+function drawRow(entries, id) {
+  const at = entries.findIndex(e => e.id === id) + 1;
+  if (at > Math.max(ARCHIVE_PAGE, state.trackerShown)) state.trackerShown = at;
 }
 
 // ─── Save status flash ───
@@ -329,6 +338,8 @@ function editableCellInner(colKey, val, fee) {
 export function renderLeadTracker() {
   const cols = getVisibleColumns();
   const entries = getFilteredEntries();
+  if (state.trackerEditingCell) drawRow(entries, state.trackerEditingCell.id); // new rows may have pushed it down
+  const page = archivePage(entries, '', state.trackerShown);
   const feeMap = isAdmin() ? computeSetupFeeMap() : {};
   const clients = [...new Set(state.trackerEntries.map(e => e.clientName))].sort();
   const f = state.trackerFilters;
@@ -388,8 +399,9 @@ export function renderLeadTracker() {
   // Bulk edit bar (shown when rows are selected)
   if (isAdmin() && selCount > 0) {
     const editableCols = BULK_EDIT_COLUMNS;
+    const undrawn = selCount - page.rows.filter(e => sel.has(e.id)).length;
     html += `<div class="tracker-bulk-bar">
-      <span style="font-weight:600;font-size:12px">${selCount} selected</span>
+      <span style="font-weight:600;font-size:12px">${selCount} selected${undrawn ? ` (${undrawn} not shown below)` : ''}</span>
       <select id="tracker-bulk-field" style="padding:4px 8px;border:1px solid var(--border);border-radius:4px;font-size:12px;font-family:var(--font)" onchange="trackerBulkFieldChange(this.value)">
         <option value="">Set field...</option>
         ${editableCols.map(c => `<option value="${c.key}" ${state.trackerBulkField === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
@@ -428,7 +440,7 @@ export function renderLeadTracker() {
 
   // Body
   html += `<tbody>`;
-  for (const entry of entries) {
+  for (const entry of page.rows) {
     const isCalledBack = str(entry.callbackStatus).toLowerCase() === 'called back';
     const rowClass = isCalledBack ? 'tracker-row-calledback' : '';
     const clientColor = clientColors[str(entry.clientName)] || '';
@@ -505,27 +517,29 @@ export function renderLeadTracker() {
     html += `</tr>`;
   }
 
-  html += `</tbody></table></div></div>`;
+  html += `</tbody></table>${page.more ? `<div style="position:sticky;left:0;padding:10px;text-align:center;font-size:12px;color:var(--text-muted)">Showing ${page.rows.length} of ${page.total}.
+    <button class="btn btn-ghost" onclick="trackerShowMore()" style="font-size:12px;padding:4px 12px;margin-left:4px">Show ${page.more} more</button></div>` : ''}</div></div>`;
   html += renderDisputeModal();
 
   return html;
 }
 
 // ─── Window Handlers ───
-window.trackerFilterClient = (v) => { state.trackerFilters.client = v; render(); };
-window.trackerFilterSetter = (v) => { state.trackerFilters.setter = v; render(); };
-window.trackerFilterSource = (v) => { state.trackerFilters.source = v; render(); };
-window.trackerFilterPaid = (v) => { state.trackerFilters.paidStatus = v; render(); };
-window.trackerFilterQuality = (v) => { state.trackerFilters.leadQuality = v; render(); };
-window.trackerFilterDateFrom = (v) => { state.trackerFilters.dateFrom = isoToMDY(v); render(); };
-window.trackerFilterDateTo = (v) => { state.trackerFilters.dateTo = isoToMDY(v); render(); };
-window.trackerClearDates = () => { state.trackerFilters.dateFrom = ''; state.trackerFilters.dateTo = ''; render(); };
+const firstPage = () => { state.trackerShown = 0; render(); };
+window.trackerFilterClient = (v) => { state.trackerFilters.client = v; firstPage(); };
+window.trackerFilterSetter = (v) => { state.trackerFilters.setter = v; firstPage(); };
+window.trackerFilterSource = (v) => { state.trackerFilters.source = v; firstPage(); };
+window.trackerFilterPaid = (v) => { state.trackerFilters.paidStatus = v; firstPage(); };
+window.trackerFilterQuality = (v) => { state.trackerFilters.leadQuality = v; firstPage(); };
+window.trackerFilterDateFrom = (v) => { state.trackerFilters.dateFrom = isoToMDY(v); firstPage(); };
+window.trackerFilterDateTo = (v) => { state.trackerFilters.dateTo = isoToMDY(v); firstPage(); };
+window.trackerClearDates = () => { state.trackerFilters.dateFrom = ''; state.trackerFilters.dateTo = ''; firstPage(); };
 
 // Which date every count in this tab is measured on. Shared by the Trends
 // tab and the From/To range so the two can never disagree.
 window.trackerSetDateBasis = (v) => {
   state.trackerFilters.dateBasis = v === 'booked' ? 'booked' : 'appt';
-  render();
+  firstPage();
 };
 window.trackerSort = (field) => {
   if (state.trackerSort.field === field) {
@@ -533,8 +547,9 @@ window.trackerSort = (field) => {
   } else {
     state.trackerSort = { field, dir: 'asc' };
   }
-  render();
+  firstPage();
 };
+window.trackerShowMore = () => { state.trackerShown = Math.max(ARCHIVE_PAGE, state.trackerShown) + ARCHIVE_PAGE; render(); };
 window.trackerEditCell = (id, field) => { state.trackerEditingCell = { id, field }; render(); };
 window.trackerSaveCell = (id, field, value) => saveTrackerCell(id, field, value);
 window.trackerMarkPaid = (id) => markPaid(id);
@@ -574,6 +589,7 @@ window.trackerAddRow = async () => {
     const created = await sbCreateTrackerEntry(snakeFields);
     if (created) {
       state.trackerEntries.push(normalizeRow(created));
+      drawRow(getFilteredEntries(), created.id);
       render();
     }
   } catch (e) {
@@ -665,10 +681,11 @@ window.trackerFillDown = async (fromId, field, value) => {
   const fromIdx = entries.findIndex(e => e.id === fromId);
   if (fromIdx < 0) return;
 
-  // Fill from current row down to end of visible list
+  // Fill from current row down to the end of the filtered list, drawn or not
   const toFill = entries.slice(fromIdx);
   if (toFill.length <= 1) return;
-  if (!confirm(`Fill "${value}" down to ${toFill.length} rows for ${field}?`)) return;
+  const undrawn = toFill.length - Math.max(0, archivePage(entries, '', state.trackerShown).rows.length - fromIdx);
+  if (!confirm(`Fill "${value}" down to ${toFill.length} rows for ${field}?${undrawn ? ` ${undrawn} of them are not shown on screen.` : ''}`)) return;
 
   state.trackerEditingCell = null;
   const before = toFill.map(e => e[field]);

@@ -2,43 +2,43 @@
 // RENDER — Main render loop, refreshModal, list view
 // ═══════════════════════════════════════════════════════════
 
-import { state, COLD_CALL_SUBTABS, savedScrollLeft, setSavedScrollLeft } from './app.js?v=20270101170000';
-import { ACQUISITION_STAGES, NURTURE_STAGES, ACTIVITY_ICONS, DEAL_VERTICALS, detectCountry } from './config.js?v=20270101170000';
-import { esc, escAttr, svgIcon, getToday, fmtDate, fmtTime12, str, stripHtml, jsArg } from './utils.js?v=20270101170000';
-import { isAdmin, isStaff, isStaffNonSdr, isEmployee, isSdr, currentUser, renderUserMenu, getOwnerForDeal, getOwnerNameForDeal, loadAssignableUsers } from './auth.js?v=20270101170000';
-import { initialSync as syncFromSheet } from './api.js?v=20270101170000';
-import { getStages, getPipelineDeals, getVisiblePipelinesWithArchive, globalSearch, clearSearch, getActivityBadge } from './search.js?v=20270101170000';
-import { openDeal, openNewDeal, showDeleteZone, hideDeleteZone, doLostDrop, doWonDrop, renderDealModal, renderNewDealModal, renderAddClientModal, toggleBadgeDropdown } from './deal-modal.js?v=20270101170000';
-import { renderOverdueBanner, renderBookedMeetingsBanner, leadAgeBadge } from './activities.js?v=20270101170000';
-import { upcomingClientAppointments } from './deal-appointment.js?v=20270101170000';
-import { renderDashboard } from './dashboard.js?v=20270101170000';
-import { loadFunnel, renderFunnel } from './funnel.js?v=20270101170000';
-import { journeyCell, loadArchive, renderArchiveTab, toggleViewMode, updateArchiveStatus, restoreFromArchive } from './archive.js?v=20270101170000';
-import { archivePage, archiveMoreHtml } from './archive-page.js?v=20270101170000';
-import { journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20270101170000';
-import { toggleBulkMode, bulkMoveStage, bulkSelectAll, bulkArchive, bulkAddActivity, toggleBulkSelect } from './deals.js?v=20270101170000';
-import { openSettings } from './settings.js?v=20270101170000';
-import { serviceAreaResults } from './maps.js?v=20270101170000';
-import { lookupClientInfo, isRetainerClient, deriveTimezone } from './client-info.js?v=20270101170000';
-import { openClientInfoPanel } from './client-panel.js?v=20270101170000';
-import { openCalendlyEmbed, removeAppointment, addManualAppointment } from './calendly.js?v=20270101170000';
-import { stoppedPassoffBadge } from './passoff-core.js?v=20270101170000';
-import { capturePreserve, restorePreserve } from './render-preserve.js?v=20270101170000';
-import { doDragOver, doDragLeave, clearAllDragOver, doDrop } from './deals.js?v=20270101170000';
-import { loadDiscoOutcomes, renderDiscoOutcomeBanner } from './disco-outcome.js?v=20270101170000';
-import { renderDueTodayBanner, renderNurtureDropdown, renderNurtureTab, renderNurtureEntryModal, renderReactivateModal, renderSnoozeModal, loadNurtureData, clearNurtureDraft } from './rerun.js?v=20270101170000';
-import { renderDemoTracker } from './demo-tracker.js?v=20270101170000';
-import { renderColdCallingHeader, renderColdCallingView, coldCallColumnMeta, coldCallCardTag } from './cold-calling-tab.js?v=20270101170000';
-import { renderRenewals } from './renewals.js?v=20270101170000';
-import { renderRenewalPipeline, renderRenewalsSubTabs } from './renewal-pipeline.js?v=20270101170000';
-import { renderHiring, hiringSyncing } from './hiring.js?v=20270101170000';
-import { hiringNavBubbleHtml } from './hiring-unread.js?v=20270101170000';
-import { callingTabHtml } from './calling-nav.js?v=20270101170000';
+import { state, COLD_CALL_SUBTABS, savedScrollLeft, setSavedScrollLeft } from './app.js?v=20270101180000';
+import { ACQUISITION_STAGES, NURTURE_STAGES, ACTIVITY_ICONS, DEAL_VERTICALS, detectCountry } from './config.js?v=20270101180000';
+import { esc, escAttr, svgIcon, getToday, fmtDate, fmtTime12, str, stripHtml, jsArg } from './utils.js?v=20270101180000';
+import { isAdmin, isStaff, isStaffNonSdr, isEmployee, isSdr, currentUser, renderUserMenu, getOwnerForDeal, getOwnerNameForDeal, loadAssignableUsers } from './auth.js?v=20270101180000';
+import { initialSync as syncFromSheet } from './api.js?v=20270101180000';
+import { getStages, getPipelineDeals, getVisiblePipelinesWithArchive, globalSearch, clearSearch, getActivityBadge } from './search.js?v=20270101180000';
+import { openDeal, openNewDeal, showDeleteZone, hideDeleteZone, doLostDrop, doWonDrop, renderDealModal, renderNewDealModal, renderAddClientModal, toggleBadgeDropdown } from './deal-modal.js?v=20270101180000';
+import { renderOverdueBanner, renderBookedMeetingsBanner, leadAgeBadge } from './activities.js?v=20270101180000';
+import { upcomingClientAppointments } from './deal-appointment.js?v=20270101180000';
+import { renderDashboard } from './dashboard.js?v=20270101180000';
+import { loadFunnel, renderFunnel } from './funnel.js?v=20270101180000';
+import { journeyCell, loadArchive, renderArchiveTab, toggleViewMode, updateArchiveStatus, restoreFromArchive } from './archive.js?v=20270101180000';
+import { archivePage, archiveMoreHtml } from './archive-page.js?v=20270101180000';
+import { journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20270101180000';
+import { toggleBulkMode, bulkMoveStage, bulkSelectAll, bulkArchive, bulkAddActivity, toggleBulkSelect } from './deals.js?v=20270101180000';
+import { openSettings } from './settings.js?v=20270101180000';
+import { serviceAreaResults } from './maps.js?v=20270101180000';
+import { lookupClientInfo, isRetainerClient, deriveTimezone } from './client-info.js?v=20270101180000';
+import { openClientInfoPanel } from './client-panel.js?v=20270101180000';
+import { openCalendlyEmbed, removeAppointment, addManualAppointment } from './calendly.js?v=20270101180000';
+import { stoppedPassoffBadge } from './passoff-core.js?v=20270101180000';
+import { capturePreserve, restorePreserve } from './render-preserve.js?v=20270101180000';
+import { doDragOver, doDragLeave, clearAllDragOver, doDrop } from './deals.js?v=20270101180000';
+import { loadDiscoOutcomes, renderDiscoOutcomeBanner } from './disco-outcome.js?v=20270101180000';
+import { renderDueTodayBanner, renderNurtureDropdown, renderNurtureTab, renderNurtureEntryModal, renderReactivateModal, renderSnoozeModal, loadNurtureData, clearNurtureDraft } from './rerun.js?v=20270101180000';
+import { renderDemoTracker } from './demo-tracker.js?v=20270101180000';
+import { renderColdCallingHeader, renderColdCallingView, coldCallColumnMeta, coldCallCardTag, openActs, withRedrawLookups } from './cold-calling-tab.js?v=20270101180000';
+import { renderRenewals } from './renewals.js?v=20270101180000';
+import { renderRenewalPipeline, renderRenewalsSubTabs } from './renewal-pipeline.js?v=20270101180000';
+import { renderHiring, hiringSyncing } from './hiring.js?v=20270101180000';
+import { hiringNavBubbleHtml } from './hiring-unread.js?v=20270101180000';
+import { callingTabHtml } from './calling-nav.js?v=20270101180000';
 
 const CFO_HUB_URL = 'https://theheadlinetheory.github.io/tht-payroll-site/#cfo';
-import { multiFilterDropdown } from './html-helpers.js?v=20270101170000';
-import { isAimfoxDeal } from './aimfox.js?v=20270101170000';
-import { ACQUISITION_CHANNELS, channelCardBadge } from './acquisition-channel.js?v=20270101170000';
+import { multiFilterDropdown } from './html-helpers.js?v=20270101180000';
+import { isAimfoxDeal } from './aimfox.js?v=20270101180000';
+import { ACQUISITION_CHANNELS, channelCardBadge } from './acquisition-channel.js?v=20270101180000';
 
 // ─── Multi-select filter toggle (used by multiFilterDropdown options) ───
 function toggleMultiFilter(key,value){
@@ -183,7 +183,7 @@ function pipelineTabsHtml(){
 // synchronous task so no keystroke can land in the gap and be dropped.
 export function render(){
   const preserved = capturePreserve(document);
-  try { renderInternal(); }
+  try { withRedrawLookups(renderInternal); }
   finally { restorePreserve(document, preserved); }
 }
 
@@ -513,7 +513,7 @@ function renderInternal(){
         html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading analysis...</div>';
         if(!window._analysisLoading){
           window._analysisLoading=true;
-          import('./analysis.js?v=20270101170000').then(m=>{ window._analysisModule=m; render(); }).catch(()=>{ window._analysisLoading=false; });
+          import('./analysis.js?v=20270101180000').then(m=>{ window._analysisModule=m; render(); }).catch(()=>{ window._analysisLoading=false; });
         }
       }
       // The grid is long and wide, and every render replaces the DOM wholesale.
@@ -539,7 +539,7 @@ function renderInternal(){
         html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading check-ins...</div>';
         if(!window._checkinsLoading){
           window._checkinsLoading=true;
-          import('./checkins.js?v=20270101170000').then(m=>{ window._checkinsModule=m; render(); }).catch(()=>{ window._checkinsLoading=false; });
+          import('./checkins.js?v=20270101180000').then(m=>{ window._checkinsModule=m; render(); }).catch(()=>{ window._checkinsLoading=false; });
         }
       }
       if(state.selectedDeal) html+=renderDealModal(state.selectedDeal);
@@ -557,7 +557,7 @@ function renderInternal(){
         html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading weekly updates...</div>';
         if(!window._weeklyLoading){
           window._weeklyLoading=true;
-          import('./weekly-updates.js?v=20270101170000').then(m=>{ window._weeklyModule=m; render(); }).catch(()=>{ window._weeklyLoading=false; });
+          import('./weekly-updates.js?v=20270101180000').then(m=>{ window._weeklyModule=m; render(); }).catch(()=>{ window._weeklyLoading=false; });
         }
       }
       app.innerHTML=html;
@@ -584,11 +584,11 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading trends...</div>';
           if(!window._trendsLoading){
             window._trendsLoading=true;
-            import('./trends.js?v=20270101170000').then(m=>{ window._trendsModule=m; render(); }).catch(()=>{ window._trendsLoading=false; });
+            import('./trends.js?v=20270101180000').then(m=>{ window._trendsModule=m; render(); }).catch(()=>{ window._trendsLoading=false; });
           }
           if(!state.trackerLoaded && !window._trackerLoading){
             window._trackerLoading=true;
-            import('./lead-tracker.js?v=20270101170000').then(m=>{
+            import('./lead-tracker.js?v=20270101180000').then(m=>{
               window._trackerModule=m;
               m.loadTrackerEntries().then(()=>render()).catch(()=>render());
             }).catch(()=>{ window._trackerLoading=false; });
@@ -601,7 +601,7 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading passed-off leads...</div>';
           if(!window._passedOffLoading){
             window._passedOffLoading=true;
-            import('./passed-off.js?v=20270101170000').then(m=>{ window._passedOffModule=m; render(); }).catch(()=>{ window._passedOffLoading=false; });
+            import('./passed-off.js?v=20270101180000').then(m=>{ window._passedOffModule=m; render(); }).catch(()=>{ window._passedOffLoading=false; });
           }
         }
       } else if(state.trackerView==='passoffs'){
@@ -611,7 +611,7 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading retainer leads...</div>';
           if(!window._passOffsLoading){
             window._passOffsLoading=true;
-            import('./pass-offs.js?v=20270101170000').then(m=>{ window._passOffsModule=m; render(); }).catch(()=>{ window._passOffsLoading=false; });
+            import('./pass-offs.js?v=20270101180000').then(m=>{ window._passOffsModule=m; render(); }).catch(()=>{ window._passOffsLoading=false; });
           }
         }
       } else {
@@ -621,14 +621,14 @@ function renderInternal(){
           html+='<div style="text-align:center;padding:40px;color:var(--text-muted)">Loading tracker...</div>';
           if(!window._trackerLoading){
             window._trackerLoading=true;
-            import('./lead-tracker.js?v=20270101170000').then(m=>{
+            import('./lead-tracker.js?v=20270101180000').then(m=>{
               window._trackerModule=m;
               if(!state.trackerLoaded){ m.loadTrackerEntries().then(()=>render()).catch(()=>render()); }
               else render();
             }).catch(()=>{ window._trackerLoading=false; });
             if(!window._invoiceLoading){
               window._invoiceLoading=true;
-              import('./invoice.js?v=20270101170000').then(m=>{ window._invoiceModule=m; }).catch(()=>{ window._invoiceLoading=false; });
+              import('./invoice.js?v=20270101180000').then(m=>{ window._invoiceModule=m; }).catch(()=>{ window._invoiceLoading=false; });
             }
           }
         }
@@ -636,7 +636,7 @@ function renderInternal(){
           html+=window._invoiceModule.renderInvoiceModal();
         } else if(state.invoiceModal && !window._invoiceLoading){
           window._invoiceLoading=true;
-          import('./invoice.js?v=20270101170000').then(m=>{ window._invoiceModule=m; render(); });
+          import('./invoice.js?v=20270101180000').then(m=>{ window._invoiceModule=m; render(); });
         }
       }
       html+=`</div>`; // close the --tracker-top wrapper
@@ -869,7 +869,7 @@ function renderInternal(){
               ${badge?`<span class="status-count" style="color:${badge.color}">${badge.count}</span>`:''}
               ${badge?`<div class="badge-dropdown" id="badge-${deal.id}" style="display:none">
                   <div class="badge-dropdown-title">${badge.label} (${badge.count})</div>
-                  ${state.activities.filter(a=>a.dealId===deal.id&&!a.done&&String(a.done)!=="TRUE").map(a=>`
+                  ${openActs(deal.id).map(a=>`
                     <div class="badge-item">
                       <span>${ACTIVITY_ICONS[a.type]||"\u2713"}</span>
                       <span style="flex:1;color:#374151">${esc(a.subject||a.type)}</span>
@@ -995,6 +995,7 @@ function switchPipeline(id){
   // Always reset sub-tabs to default on any pipeline switch
   state.acquisitionSubTab = 'pipeline';
   state.clientLeadsSubTab = 'pipeline';
+  state.trackerShown = 0;
   state.renewalsSubTab = 'pipeline';
   state.coldCallSubTab = 'queue';
   state.nurtureSubTab = 'manual';
@@ -1007,6 +1008,7 @@ function switchPipeline(id){
 // triggers automatically — comes back to the same sub-tab instead of Pipeline.
 function switchClientLeadsTab(tab){
   state.clientLeadsSubTab = tab;
+  state.trackerShown = 0;
   location.hash = tab === 'pipeline' ? 'client_leads' : 'client_leads/' + tab;
   render();
 }
@@ -1053,9 +1055,10 @@ window.addEventListener('hashchange', () => {
   state.pipeline = p;
   state.acquisitionSubTab = acqSub;
   state.clientLeadsSubTab = clSub;
+  state.trackerShown = 0;
   state.renewalsSubTab = rnSub;
   state.coldCallSubTab = ccSub;
   state.selectedDeal = null;
   render();
 });
-window.switchTrackerView = (view) => { state.trackerView = view; render(); };
+window.switchTrackerView = (view) => { state.trackerView = view; state.trackerShown = 0; render(); };

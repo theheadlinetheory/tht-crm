@@ -1,14 +1,14 @@
 // ═══════════════════════════════════════════════════════════
 // SEARCH — Global search, activity badges, pipeline helpers
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20270101170000';
-import { ACQUISITION_STAGES, NURTURE_STAGES, CLIENT_PALETTE, ALL_PIPELINES } from './config.js?v=20270101170000';
-import { render } from './render.js?v=20270101170000';
-import { getToday } from './utils.js?v=20270101170000';
-import { isEmployee, isAdmin, isSdr, getOwnerNameForDeal } from './auth.js?v=20270101170000';
-import { lookupClientInfo } from './client-info.js?v=20270101170000';
-import { dealChannel } from './acquisition-channel.js?v=20270101170000';
-import { coldCallStages, coldCallDeals } from './cold-calling-tab.js?v=20270101170000';
+import { state } from './app.js?v=20270101180000';
+import { ACQUISITION_STAGES, NURTURE_STAGES, CLIENT_PALETTE, ALL_PIPELINES } from './config.js?v=20270101180000';
+import { render } from './render.js?v=20270101180000';
+import { getToday } from './utils.js?v=20270101180000';
+import { isEmployee, isAdmin, isSdr, getOwnerNameForDeal } from './auth.js?v=20270101180000';
+import { lookupClientInfo } from './client-info.js?v=20270101180000';
+import { dealChannel } from './acquisition-channel.js?v=20270101180000';
+import { coldCallStages, coldCallDeals, openActs } from './cold-calling-tab.js?v=20270101180000';
 
 export function globalSearch(q){
   // Re-entrancy guard. restorePreserve() re-focuses the search input after
@@ -42,7 +42,7 @@ export function globalSearch(q){
 export function clearSearch(){state.searchQuery="";state.searchResults=null;render();}
 
 export function getActivityBadge(dealId){
-  const pending=state.activities.filter(a=>a.dealId===dealId && !a.done && String(a.done)!=="TRUE");
+  const pending=openActs(dealId);
   if(!pending.length) return null;
   const today=getToday();
   const dateOnly=d=>(d||'').slice(0,10);
