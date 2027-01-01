@@ -2,29 +2,30 @@
 // SETTINGS — Settings panel, auto-save, apply settings
 // ═══════════════════════════════════════════════════════════
 import { state, pendingWrites, settingsOpen, setSettingsOpen, settingsTab, setSettingsTab,
-         settingsDraft, setSettingsDraft, clientsSubTab, setClientsSubTab } from './app.js?v=20270101141106';
-import { ACQUISITION_STAGES, NURTURE_STAGES, SOP_DAYS, CLIENT_SOP_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, CLIENT_INFO_SHEET_ID, SEQUENCE_TEMPLATES } from './config.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
-import { sbBatchUpdateClients, sbUpdateClient, sbSaveSettings, camelToSnake, supabase, invokeEdgeFunction, showToast, sbDeleteFile, sbGetSignedUrl } from './api.js?v=20270101141106';
-import { renderRoutingRules } from './routing-rules.js?v=20270101141106';
-import { renderCcSmsSwitches } from './cc-sms-switches.js?v=20270101141106';
-import { esc, jsArg, str, svgIcon } from './utils.js?v=20270101141106';
-import { isAdmin, isStaff, currentUser, loadAllUsers, updateUserRole, updateUserName, updateUserTagColor, updateUserPhoto, deleteUser, getOwnerColor as authGetOwnerColor, TAG_PALETTE } from './auth.js?v=20270101141106';
-import { lookupClientInfo } from './client-info.js?v=20270101141106';
-import { findPolygonForClient, invalidateServiceAreaCache } from './maps.js?v=20270101141106';
-import { renderDocumentsSection, initDocumentHandlers } from './documents.js?v=20270101141106';
-import { DEFAULT_BOOKING_SMS_TEMPLATE } from './booking-sms.js?v=20270101141106';
-import { renderRetainerBilling } from './retainer-billing.js?v=20270101141106';
-import { renderCalendarShareField } from './calendar-share-setting.js?v=20270101141106';
-import { snapshotRows, diffRows, commitRows, snapshotSettings, diffSettings, commitSettings } from './settings-diff.js?v=20270101141106';
-import { stripeCustomerFieldHtml, saveStripeCustomerId } from './stripe-customer.js?v=20270101141106';
-import { renderAutoChargeToggle } from './auto-charge.js?v=20270101141106';
-import { showClientEndPicker, clearClientEnd } from './client-end.js?v=20270101141106';
-import { setupBadge, setupBanner } from './client-setup-status.js?v=20270101141106';
-import { renderExternalAccessSettings, loadExternalAccess } from './external-access.js?v=20270101141106';
-import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20270101141106';
-import { checked } from './write-safety.js?v=20270101141106';
-import { notSaved } from './not-saved.js?v=20270101141106';
+         settingsDraft, setSettingsDraft, clientsSubTab, setClientsSubTab } from './app.js?v=20270101130000';
+import { ACQUISITION_STAGES, NURTURE_STAGES, SOP_DAYS, CLIENT_SOP_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, CLIENT_INFO_SHEET_ID, SEQUENCE_TEMPLATES } from './config.js?v=20270101130000';
+import { render } from './render.js?v=20270101130000';
+import { sbBatchUpdateClients, sbUpdateClient, camelToSnake, supabase, invokeEdgeFunction, showToast, sbDeleteFile, sbGetSignedUrl } from './api.js?v=20270101130000';
+import { renderRoutingRules } from './routing-rules.js?v=20270101130000';
+import { renderCcSmsSwitches } from './cc-sms-switches.js?v=20270101130000';
+import { esc, jsArg, str, svgIcon } from './utils.js?v=20270101130000';
+import { isAdmin, isStaff, currentUser, loadAllUsers, updateUserRole, updateUserName, updateUserTagColor, updateUserPhoto, deleteUser, getOwnerColor as authGetOwnerColor, TAG_PALETTE } from './auth.js?v=20270101130000';
+import { lookupClientInfo } from './client-info.js?v=20270101130000';
+import { findPolygonForClient, invalidateServiceAreaCache } from './maps.js?v=20270101130000';
+import { renderDocumentsSection, initDocumentHandlers } from './documents.js?v=20270101130000';
+import { DEFAULT_BOOKING_SMS_TEMPLATE } from './booking-sms.js?v=20270101130000';
+import { renderRetainerBilling } from './retainer-billing.js?v=20270101130000';
+import { renderCalendarShareField } from './calendar-share-setting.js?v=20270101130000';
+import { snapshotRows, diffRows, commitRows, snapshotSettings, diffSettings, commitSettings } from './settings-diff.js?v=20270101130000';
+import { stripeCustomerFieldHtml, saveStripeCustomerId } from './stripe-customer.js?v=20270101130000';
+import { renderAutoChargeToggle } from './auto-charge.js?v=20270101130000';
+import { showClientEndPicker, clearClientEnd } from './client-end.js?v=20270101130000';
+import { setupBadge, setupBanner } from './client-setup-status.js?v=20270101130000';
+import { renderExternalAccessSettings, loadExternalAccess } from './external-access.js?v=20270101130000';
+import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20270101130000';
+import { replaceSetting, replaceText } from './settings-merge.js?v=20270101130000';
+import { checked } from './write-safety.js?v=20270101130000';
+import { notSaved } from './not-saved.js?v=20270101130000';
 
 export function getDefaultSettings(){
   return {
@@ -55,6 +56,7 @@ export function openSettings(defaultTab){
   // What was loaded — saves send only the differences (settings-diff.js). (Tim, 2026-11-12)
   _clientSnap = snapshotRows(state.clients.filter(c=>c.id).map(buildClientUpdate));
   _settingsSnap = snapshotSettings(draft);
+  _settingsStored = snapshotSettings(Object.fromEntries(Object.keys(draft).map(k=>[k, state.storedSettings?.[k] ?? null])));
   setSettingsOpen(true);
   renderSettingsPanel();
 }
@@ -110,6 +112,7 @@ window.toggleClientAccordion = function(clientId){
 // Snapshots taken when Settings opens; see saveChangedSettings(). (Tim, 2026-11-12)
 let _clientSnap = new Map();
 let _settingsSnap = {};
+let _settingsStored = {}; // what the database held per key at that moment (null = nothing): a save replaces only that
 // A client edited before it was in the snapshot (e.g. it arrived after Settings opened):
 // snapshot it as it is right now, before the edit lands.
 function ensureClientSnap(c){ if(c && c.id) snapshotRows([buildClientUpdate(c)], _clientSnap, false); }
@@ -122,10 +125,30 @@ async function saveChangedSettings(){
   const clientUpdates = diffRows(state.clients.filter(c=>c.id).map(buildClientUpdate), _clientSnap);
   const settingsChanged = diffSettings(settingsDraft, _settingsSnap);
   const writes = [];
-  if(Object.keys(settingsChanged).length) writes.push(sbSaveSettings(settingsChanged).then(()=>commitSettings(settingsChanged, _settingsSnap)));
+  for(const [key, value] of Object.entries(settingsChanged)) writes.push(saveWholeSetting(key, value));
   if(clientUpdates.length) writes.push(sbBatchUpdateClients(clientUpdates.map(({id, ...f}) => ({id, ...camelToSnake(f)}))).then(()=>commitRows(clientUpdates, _clientSnap)));
-  await Promise.all(writes);
+  const done = await Promise.all(writes);
+  if(done.includes(false)) throw new Error('someone else changed a setting in between'); // said on screen already
 }
+
+// A stage list, a call plan or a template is edited as a whole. It is written only while the database still holds what
+// this person opened; otherwise theirs is shown and the change has to be made again on top of it.
+async function saveWholeSetting(key, value){
+  const sent = JSON.parse(JSON.stringify(value));
+  let r = await replaceSetting(supabase, key, sent, _settingsStored[key]);
+  if(!r.saved && r.value === null) r = await replaceSetting(supabase, key, sent, null); // nothing stored: nobody's change to lose
+  _settingsStored[key] = r.value;
+  state.storedSettings = { ...(state.storedSettings||{}), [key]: r.value };
+  if(r.saved){ commitSettings({[key]: sent}, _settingsSnap); return true; }
+  settingsDraft[key] = JSON.parse(JSON.stringify(r.value));
+  commitSettings({[key]: r.value}, _settingsSnap);
+  applyDraft();
+  renderSettingsPanel();
+  showToast(`Someone else changed "${key.replace(/_/g,' ')}" while you had Settings open. It now shows theirs: please make your change again.`, 'error');
+  return false;
+}
+// The draft holds only the keys edited here; the other settings in memory stay as they are.
+const applyDraft = () => applySettings({ ...(state.savedSettings||{}), ...settingsDraft });
 
 function buildClientUpdate(c) {
   const u = {
@@ -197,7 +220,7 @@ export function debouncedAutoSave(){
   if(statusEl) statusEl.textContent = 'Unsaved changes...';
   _autoSaveTimer = setTimeout(async ()=>{
     try{
-      applySettings(settingsDraft);
+      applyDraft();
       await saveChangedSettings();
       const s = document.getElementById('settings-autosave-status');
       if(s) s.textContent = '\u2713 Auto-saved';
@@ -338,7 +361,7 @@ export function refreshSettingsBody(){
   else if(settingsTab==='dialer') {
     if (!window._dialerFieldsLoaded) {
       window._dialerFieldsLoaded = true;
-      import('./number-health.js?v=20270101141106').then(m => m.loadNumberHealth().then(() => refreshSettingsBody())).catch(() => {});
+      import('./number-health.js?v=20270101130000').then(m => m.loadNumberHealth().then(() => refreshSettingsBody())).catch(() => {});
     }
     h=renderDialerSettings();
     h+=renderCcSmsSwitches();
@@ -1449,7 +1472,7 @@ export function updateClientCalendly(name, url){
 
 export async function saveSettingsToSheet(){
   captureClientInputs();
-  applySettings(settingsDraft);
+  applyDraft();
   render();
   const btn=document.querySelector('.settings-footer .btn-primary');
   if(btn){ btn.textContent='Saving...'; btn.disabled=true; }
@@ -1641,9 +1664,11 @@ function renderAISettings(){
   </div>`;
 }
 
+let _aiTemplateReadAt = null; // when the template shown was last saved: a save replaces only that version
 async function loadAISettings(){
   try {
-    const { data } = await supabase.from('crm_settings').select('value').eq('key','passoff_template').single();
+    const { data } = await supabase.from('crm_settings').select('value,updated_at').eq('key','passoff_template').maybeSingle();
+    _aiTemplateReadAt = data ? data.updated_at : null;
     if(data && data.value) _aiPassoffTemplate = data.value;
     else _aiPassoffTemplate = DEFAULT_PASSOFF_TEMPLATE;
     const el = document.getElementById('ai-passoff-template');
@@ -1658,8 +1683,9 @@ async function saveAIPassoffTemplate(){
   const status = document.getElementById('ai-save-status');
   if(status) status.textContent = 'Saving...';
   try {
-    const { error } = await checked(supabase.from('crm_settings').upsert({ key: 'passoff_template', value: val, updated_at: new Date().toISOString() }), 'key');
-    if(error) throw error;
+    const savedAt = await replaceText(supabase, 'passoff_template', val, _aiTemplateReadAt);
+    if(!savedAt) throw new Error('someone else changed it while it was open here. Copy your text, reopen Settings and make the change again');
+    _aiTemplateReadAt = savedAt;
     _aiPassoffTemplate = val;
     window._aiPassoffDirty = false;
     if(status) status.textContent = '✓ Saved';
@@ -1967,7 +1993,7 @@ window.restoreClient = async function(clientId) {
   }
   showToast(`${c.name} restored — rebuilding their Smartlead portal…`, 'success');
   try {
-    const { createSmartleadPortal } = await import('./smartlead-portal.js?v=20270101141106');
+    const { createSmartleadPortal } = await import('./smartlead-portal.js?v=20270101130000');
     const r = await createSmartleadPortal(c);
     render();
     // crm-smartlead-client writes the id onto the clients row itself, with a
@@ -1995,7 +2021,7 @@ window.restoreClient = async function(clientId) {
 window.createClientPortal = async function(clientId) {
   const c = state.clients.find(x => str(x.id) === str(clientId));
   if (!c) return;
-  const { portalEmail, createSmartleadPortal } = await import('./smartlead-portal.js?v=20270101141106');
+  const { portalEmail, createSmartleadPortal } = await import('./smartlead-portal.js?v=20270101130000');
   const email = portalEmail(c);
   if (!email) { showToast('Add a contact email for this client first', 'error'); return; }
   if (!confirm(`Create a Smartlead portal for ${c.name}?\n\nLogin: ${email}\n\nSmartlead has no way to delete a client portal, so this cannot be undone.`)) return;
@@ -2035,7 +2061,7 @@ window.orderColdCallInbox = async function(clientId, btn) {
   if (!confirm(`Buy a contact@ .info cold-calling inbox for ${c.name}?\n\n~$4 domain + $3/month mailbox. It goes live in Zapmail and SmartLead on its own over the next hour or two.`)) return;
   if (btn) { btn.disabled = true; btn.textContent = 'Ordering…'; }
   try {
-    const { createColdCallInbox } = await import('./cold-call-inbox.js?v=20270101141106');
+    const { createColdCallInbox } = await import('./cold-call-inbox.js?v=20270101130000');
     const r = await createColdCallInbox(c);
     render();
     showToast(`${r.existed ? 'Already ordered' : 'Ordered'}: ${r.email} — live in ~1–3h, then warming up`, 'success');

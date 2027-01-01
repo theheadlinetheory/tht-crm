@@ -17,6 +17,7 @@
 // formatting helpers below live here instead, specifically so ci-check.mjs's
 // sibling test script can exercise them.
 // ═══════════════════════════════════════════════════════════
+import { clientNameKey, looseClientName } from './client-identity.js?v=20270101154757';
 
 export function normName(s) {
   return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -47,24 +48,12 @@ export function localDay(ts) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-// Free-typed clientName on a row → the canonical client name it belongs to.
-// Mirrors dashboard.js's resolveClientName: exact, then case-insensitive, then
-// a prefix match in either direction. First match wins, so a row lands under
-// exactly one client and can never be double-counted across two.
+// Free-typed clientName on a row → the canonical client name it belongs to: the whole name in any case; the start of
+// one only where exactly one client fits (looseClientName), so a row never lands under a client by list order.
 export function resolveClientName(rawName, clientNames) {
   if (!rawName) return rawName;
-  const names = clientNames || [];
-  const exact = names.find(n => n === rawName);
-  if (exact) return exact;
-  const lower = String(rawName).toLowerCase();
-  const ci = names.find(n => String(n).toLowerCase() === lower);
-  if (ci) return ci;
-  const partial = names.find(n => {
-    const nl = String(n).toLowerCase();
-    return nl.startsWith(lower) || lower.startsWith(nl);
-  });
-  if (partial) return partial;
-  return rawName;
+  const key = clientNameKey(rawName);
+  return (clientNames || []).find(n => clientNameKey(n) === key) || looseClientName(rawName, clientNames) || rawName;
 }
 
 // One client's CRM-side week. `range` is {start, end} as 'YYYY-MM-DD',

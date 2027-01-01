@@ -12,13 +12,14 @@
 //   CCs are ALSO editable here, on the idle checklist and on review rows.
 //   Lars's signature appended. The Client Info sheet is NOT used.
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20270101141106';
-import { state } from './app.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
-import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=20270101141106';
-import { esc, str, svgIcon, jsArg } from './utils.js?v=20270101141106';
-import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20270101141106';
-import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, applyWeeklyGroupTemplate, mergeWeeklyGroups, weeklyGreeting } from './weekly-template.js?v=20270101141106';
+import { replaceSetting } from './settings-merge.js?v=20270101130000';
+import { supabase } from './supabase-client.js?v=20270101130000';
+import { state } from './app.js?v=20270101130000';
+import { render } from './render.js?v=20270101130000';
+import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=20270101130000';
+import { esc, str, svgIcon, jsArg } from './utils.js?v=20270101130000';
+import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20270101130000';
+import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, applyWeeklyGroupTemplate, mergeWeeklyGroups, weeklyGreeting } from './weekly-template.js?v=20270101130000';
 
 // Both live on the fulfillment-dashboard Supabase project (verify_jwt=false)
 const STATS_PROXY_URL = 'https://zrmobsgcfcloufajemxj.supabase.co/functions/v1/smartlead-proxy';
@@ -479,11 +480,25 @@ export async function weeklyClientCcChange(clientId, value){
 }
 
 // ─── Template editing ───
+// An edit belongs to the template as it was when the edit began (tplBase): a colleague's save in between is noticed.
+window.weeklyEditTemplate = (text) => {
+  const w = getWeekly();
+  if(w.tplDraft===null) w.tplBase = state.storedSettings?.weekly_update_template ?? null;
+  w.tplDraft = text;
+};
 export async function weeklySaveTemplate(){
   const w = getWeekly();
   const v = str(w.tplDraft===null ? currentTemplate() : w.tplDraft);
   try{
-    await sbSaveSettings({ weekly_update_template: v });
+    const r = await replaceSetting(supabase, 'weekly_update_template', v, (w.tplDraft===null ? state.storedSettings?.weekly_update_template : w.tplBase) ?? null);
+    state.storedSettings = { ...(state.storedSettings||{}), weekly_update_template: r.value };
+    if(!r.saved){
+      w.tplBase = r.value;
+      state.savedSettings = { ...(state.savedSettings||{}), weekly_update_template: r.value };
+      showToast('Someone else just changed the template. Yours is still in the box: compare it with theirs, then save again.','error');
+      render();
+      return;
+    }
     state.savedSettings = { ...(state.savedSettings||{}), weekly_update_template: v };
     w.tplDraft=null; w.tplOpen=false;
     showToast('Weekly update template saved','success');
@@ -494,7 +509,7 @@ export async function weeklySaveTemplate(){
 export function weeklyResetTemplate(){
   if(!confirm('Reset the weekly update template to the default?')) return;
   const w = getWeekly();
-  w.tplDraft = DEFAULT_WEEKLY_UPDATE_TEMPLATE;
+  window.weeklyEditTemplate(DEFAULT_WEEKLY_UPDATE_TEMPLATE);
   render();
 }
 
@@ -524,7 +539,7 @@ function renderTemplateEditor(w){
         <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px">Placeholders: ${WEEKLY_TOKENS.map(t=>`<code style="background:#f3f4f6;padding:1px 5px;border-radius:4px">${esc(t)}</code>`).join(' ')} — Lars's signature is appended automatically, don't include it here.</div>
         <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px"><code style="background:#f3f4f6;padding:1px 5px;border-radius:4px">{PPM_NOTE}</code> becomes “${esc(PPM_NOTE)}” for pay-per-meeting clients and nothing for retainer clients. <code style="background:#f3f4f6;padding:1px 5px;border-radius:4px">{CLIENT_FIRST}</code> becomes “Team” when more than one client address is on the email (To or CC).</div>
         <textarea rows="9" style="width:100%;border:1px solid var(--border);border-radius:8px;padding:10px;font-size:13px;font-family:var(--font);resize:vertical;box-sizing:border-box"
-          oninput="state.weekly.tplDraft=this.value">${esc(tplVal)}</textarea>
+          oninput="weeklyEditTemplate(this.value)">${esc(tplVal)}</textarea>
         <div style="display:flex;gap:8px;margin-top:8px">
           <button ${btnP} onclick="weeklySaveTemplate()">Save Template</button>
           <button ${btnG} onclick="weeklyResetTemplate()">Reset to Default</button>

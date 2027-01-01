@@ -1,21 +1,22 @@
 // ═══════════════════════════════════════════════════════════
 // API — API layer (Supabase CRUD)
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20270101141106';
-import { callEdgeFunction } from './edge-auth.js?v=20270101141106';
-import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20270101141106';
-import { selectAllPages } from './paging.js?v=20270101141106';
-import { requireRows, checked, NotSavedError } from './write-safety.js?v=20270101141106';
-import { notSaved } from './not-saved.js?v=20270101141106';
-import { reportError } from './error-report.js?v=20270101141106';
-import { createBackoff, singleFlight, withTimeout } from './sync-control.js?v=20270101141106';
-import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20270101141106';
-import { readStoppedPassoffs } from './passoff-core.js?v=20270101141106';
-import { dealsVersion } from './state.js?v=20270101141106';
-import { ghlSetUp } from './ghl-config.js?v=20270101141106';
+import { supabase } from './supabase-client.js?v=20270101130000';
+import { callEdgeFunction } from './edge-auth.js?v=20270101130000';
+import { applyRealtimeUpdate, createRealtimeQueue } from './realtime-merge.js?v=20270101130000';
+import { selectAllPages } from './paging.js?v=20270101130000';
+import { requireRows, checked, NotSavedError } from './write-safety.js?v=20270101130000';
+import { notSaved } from './not-saved.js?v=20270101130000';
+import { reportError } from './error-report.js?v=20270101130000';
+import { createBackoff, singleFlight, withTimeout } from './sync-control.js?v=20270101130000';
+import { legacyArchiveArgs, requireArchived, requireRestored, bulkArchiveOutcome, archiveWithVersion } from './archive-core.js?v=20270101130000';
+import { readStoppedPassoffs } from './passoff-core.js?v=20270101130000';
+import { dealsVersion } from './state.js?v=20270101130000';
+import { ghlSetUp } from './ghl-config.js?v=20270101130000';
+import { adoptAll, adoptDeals, adoptRows, attachLinks, clientById, clientNameKey } from './client-identity.js?v=20270101130000';
 export { supabase };
-import { state, store, pendingWrites, pendingDealFields, deletedDealIds, deletedActivityIds, completedActivityIds, deletedClientIds, inFlightActivityIds } from './app.js?v=20270101141106';
-import { render, refreshModal } from './render.js?v=20270101141106';
+import { state, store, pendingWrites, pendingDealFields, deletedDealIds, deletedActivityIds, completedActivityIds, deletedClientIds, inFlightActivityIds } from './app.js?v=20270101130000';
+import { render, refreshModal } from './render.js?v=20270101130000';
 
 // Cached auth check — populated lazily on first initialSync to avoid circular import
 let _cachedIsAdmin = null;
@@ -167,6 +168,7 @@ const FIELD_MAP = {
   ghl_conversation_id: 'ghlConversationId',
   passoff_instructions: 'passoffInstructions',
   passoff_lead_message: 'passoffLeadMessage',
+  client_id: 'clientId',
   cold_call_client: 'coldCallClient',
   sdr_email: 'sdrEmail',
   cold_calling: 'coldCalling',
@@ -312,8 +314,8 @@ async function runSync(isStartup) {
   try {
     state.syncing = true;
     if (isStartup || !selfManagedTabActive()) render(); // background sync must not rebuild the weekly tab
-    const [deals, activities, clients, appointments, trackerEntries, demoEntries, passOffs, savedSettings, stoppedPassoffs] = await withTimeout(Promise.all([
-      sbGetDeals(), sbGetActivities(), sbGetClients({ light: !isStartup }), sbGetAppointments(), sbGetTrackerEntries(), sbGetDemoEntries(), sbGetPassOffs(), sbLoadSettings(), sbGetStoppedPassoffs()
+    const [deals, activities, clients, appointments, trackerEntries, demoEntries, passOffs, savedSettings, stoppedPassoffs, clientLinks] = await withTimeout(Promise.all([
+      sbGetDeals(), sbGetActivities(), sbGetClients({ light: !isStartup }), sbGetAppointments(), sbGetTrackerEntries(), sbGetDemoEntries(), sbGetPassOffs(), sbLoadSettings(), sbGetStoppedPassoffs(), sbGetClientLinks(state.clients)
     ]), isStartup ? STARTUP_TIMEOUT_MS : SYNC_TIMEOUT_MS);
     // Guard: if background sync returns drastically fewer deals, keep old data
     if (!isStartup && state.deals.length > 10 && (!deals || deals.length < state.deals.length * 0.5)) {
@@ -324,7 +326,8 @@ async function runSync(isStartup) {
     }
     // Apply settings from Supabase if available
     if (savedSettings && Object.keys(savedSettings).length > 0) {
-      const { applySettings } = await import('./settings.js?v=20270101141106');
+      const { applySettings } = await import('./settings.js?v=20270101130000');
+      state.storedSettings = { ...savedSettings };
       applySettings(savedSettings);
     }
     state.deals = (deals || []).map(normalizeRow);
@@ -338,11 +341,11 @@ async function runSync(isStartup) {
       return false;
     });
     state.activities = [...freshActivities, ...preserved];
-    state.clients = keepPolygons(clients.map(normalizeRow), state.clients);
+    state.clients = attachLinks(keepPolygons(clients.map(normalizeRow), state.clients), clientLinks);
     _lastSyncAt = Date.now();
     // Cache isAdmin for use in synchronous realtime handler
     if (!_cachedIsAdmin) {
-      const { isAdmin: _isAdmin } = await import('./auth.js?v=20270101141106');
+      const { isAdmin: _isAdmin } = await import('./auth.js?v=20270101130000');
       _cachedIsAdmin = _isAdmin;
     }
     // Strip sensitive GHL credentials for non-admin users but preserve a flag
@@ -369,6 +372,9 @@ async function runSync(isStartup) {
       const pending = pendingDealFields[String(d.id)];
       if (pending) Object.assign(d, pending);
     }
+
+    // From here on every row carries its client's name as it is now, looked up by the client's id (client-identity.js).
+    adoptAll(state);
 
     // Clean up deletedDealIds for deals that were restored (exist in DB again)
     if (deletedDealIds.size) {
@@ -408,7 +414,7 @@ async function runSync(isStartup) {
 
     // Replay any pending activities from write-ahead log
     if (isStartup) {
-      import('./activities.js?v=20270101141106').then(m => m.replayPendingActivities && m.replayPendingActivities()).catch(() => {});
+      import('./activities.js?v=20270101130000').then(m => m.replayPendingActivities && m.replayPendingActivities()).catch(() => {});
     }
 
     // Realtime events received before these reads started are already in this snapshot.
@@ -421,7 +427,7 @@ async function runSync(isStartup) {
     if (isStartup || !selfManagedTabActive()) render();
 
     // Run service area checks in background, re-render when done
-    const { runServiceAreaChecks } = await import('./maps.js?v=20270101141106');
+    const { runServiceAreaChecks } = await import('./maps.js?v=20270101130000');
     runServiceAreaChecks().then(() => { if (isStartup || !selfManagedTabActive()) render(); }).catch(e => console.warn('Service area checks failed:', e));
   } catch (e) {
     console.error('Initial sync failed:', e);
@@ -539,16 +545,28 @@ export async function subscribeRealtime() {
   watch('demo-tracker-changes', 'demo_tracker');
 
   // Hiring tab's unread bubble (admin-only; its own table, no deal/activity counts).
-  import('./hiring-unread.js?v=20270101141106').then(m => m.watchHiringUnread(rid, onStatus)).catch(e => console.warn('Hiring unread watch failed:', e));
+  import('./hiring-unread.js?v=20270101130000').then(m => m.watchHiringUnread(rid, onStatus)).catch(e => console.warn('Hiring unread watch failed:', e));
 
   watch('pass-offs-changes', 'pass_offs');
 
   // Cold Calling tab's who's-dialing dot (managers only; polls today's calls, not realtime).
-  import('./calling-nav.js?v=20270101141106').then(m => m.watchCallingTab()).catch(e => console.warn('Calling tab watch failed:', e));
+  import('./calling-nav.js?v=20270101130000').then(m => m.watchCallingTab()).catch(e => console.warn('Calling tab watch failed:', e));
 }
 
 // Heavy fields to strip from realtime payloads to save memory
 const HEAVY_FIELDS = ['email_body', 'call_transcript'];
+
+// A colleague (or this tab) renamed a client: its rows are shown under the new name at once.
+function renamedClient(row) {
+  const c = clientById(state.clients, row.id);
+  if (!c || !row.name) return;
+  const was = c.knownName ?? c.name;
+  c.knownName = row.name;
+  if (was === row.name) return;
+  c.formerNames = [...(c.formerNames || []), clientNameKey(was)];
+  c.name = row.name;
+  adoptAll(state);
+}
 
 function applyRealtimeEvent(table, payload) {
   const { eventType } = payload;
@@ -571,6 +589,9 @@ function applyRealtimeEvent(table, payload) {
   }
 
   if (table === 'deals') dealsVersion.value++;
+  if (newRow && table === 'deals') adoptDeals([newRow], state.clients);
+  else if (newRow && newRow.clientId) adoptRows([newRow], state.clients);
+  if (table === 'clients' && eventType === 'UPDATE' && newRow) renamedClient(newRow);
 
   if (eventType === 'INSERT' && newRow) {
     // Skip non-active deals (soft-deleted)
@@ -581,7 +602,7 @@ function applyRealtimeEvent(table, payload) {
       // from tracker_visible() so an admin's new row has its lead cost before anyone invoices it.
       if (table === 'lead_tracker') {
         sbGetTrackerEntry(newRow.id)
-          .then(full => { if (full) Object.assign(newRow, normalizeRow(full)); })
+          .then(full => { if (full) Object.assign(newRow, adoptRows([normalizeRow(full)], state.clients)[0]); })
           .catch(e => console.warn('Tracker row refresh failed:', e));
       }
     }
@@ -619,7 +640,7 @@ function applyRealtimeEvent(table, payload) {
 
 // Deals — exclude heavy fields (email_body, call_transcript) to reduce bandwidth
 // These are loaded on-demand when opening a deal modal
-const DEALS_LIGHT_COLS = 'id,company,contact,email,phone,value,stage,pipeline,flag,notes,sl_lead_id,sl_campaign_id,campaign_name,lead_category,created_at,updated_at,website,location,smartlead_url,forwarded_at,mobile_phone,pushed_to_tracker,pushed_to_client_sheet,pushed_to_ghl,address,client_stage,booked_date,booked_time,booked_for,booked_timezone,cal_name,cal_email,cal_notes,has_new_reply,has_new_text,owner_override,job_title,linkedin_url,passoff_instructions,passoff_lead_message,cold_call_client,passoff_sent_at,suggested_updates,contact2,contact3,phone2,phone3,title2,title3,email2,email3,email4,reply_snippet,retarget_campaign,retarget_date,retarget_status,retarget_count,auto_followup_started_at,booking_sms_sent_at,vertical,lead_source,aimfox_lead_id,aimfox_url,ghl_contact_id,ghl_conversation_id,sdr_email,phone_line_type,mobile_phone_line_type,pushed_to_demo_tracker,invoice_id,invoice_amount,invoice_currency,invoice_url,invoiced_at,invoice_status,invoice_number,invoice_pdf_url';
+const DEALS_LIGHT_COLS = 'id,client_id,company,contact,email,phone,value,stage,pipeline,flag,notes,sl_lead_id,sl_campaign_id,campaign_name,lead_category,created_at,updated_at,website,location,smartlead_url,forwarded_at,mobile_phone,pushed_to_tracker,pushed_to_client_sheet,pushed_to_ghl,address,client_stage,booked_date,booked_time,booked_for,booked_timezone,cal_name,cal_email,cal_notes,has_new_reply,has_new_text,owner_override,job_title,linkedin_url,passoff_instructions,passoff_lead_message,cold_call_client,passoff_sent_at,suggested_updates,contact2,contact3,phone2,phone3,title2,title3,email2,email3,email4,reply_snippet,retarget_campaign,retarget_date,retarget_status,retarget_count,auto_followup_started_at,booking_sms_sent_at,vertical,lead_source,aimfox_lead_id,aimfox_url,ghl_contact_id,ghl_conversation_id,sdr_email,phone_line_type,mobile_phone_line_type,pushed_to_demo_tracker,invoice_id,invoice_amount,invoice_currency,invoice_url,invoiced_at,invoice_status,invoice_number,invoice_pdf_url';
 
 // Every column of public.deals, as of 2026-11-12 — what an archive restore may write back.
 const DEALS_ALL_COLS = ['id','company','contact','email','phone','value','stage','pipeline','flag','notes','sl_lead_id','sl_campaign_id','campaign_name','lead_category','website','location','smartlead_url','forwarded_at','email_body','mobile_phone','pushed_to_tracker','address','client_stage','booked_date','booked_time','cal_name','cal_email','cal_notes','created_at','updated_at','owner_override','lead_hero_id','has_new_reply','reply_msg_count','email2','email3','email4','booked_for','prefill_name','prefill_email','prefill_notes','booked_timezone','job_title','linkedin_url','passoff_instructions','call_transcript','passoff_sent_at','suggested_updates','contact2','contact3','phone2','phone3','title2','title3','pushed_to_ghl','reply_snippet','lead_status','meeting_status','enriched_at','enrichment_source','pushed_to_demo_tracker','retarget_campaign','retarget_date','retarget_status','retarget_count','ghl_contact_id','ghl_opportunity_id','auto_followup_started_at','has_new_text','vertical','invoice_id','invoice_amount','invoice_currency','invoice_url','invoiced_at','booking_sms_sent_at','invoice_status','invoice_number','invoice_pdf_url','lead_source','aimfox_lead_id','aimfox_url','ghl_conversation_id','pushed_to_client_sheet','cold_call_client','passoff_lead_message','call_points','sdr_email','phone_line_type','mobile_phone_line_type'];
@@ -733,7 +754,7 @@ async function clientsWithCachedMaps() {
   if (!_lightCols) return null;
   try {
     const rows = await selectAllPages(() => supabase.rpc('clients_visible').select(_lightCols).order('id'));
-    const { attachMaps } = await import('./map-cache.js?v=20270101141106');
+    const { attachMaps } = await import('./map-cache.js?v=20270101130000');
     return await attachMaps(rows, async (ids) => {
       const { data, error } = await supabase.rpc('clients_visible')
         .select('id,service_area_version,service_area_polygons,service_area_variants').in('id', ids);
@@ -774,6 +795,24 @@ export const sbGetClients = (opts = {}) => sbCall(async () => {
     return selectAllPages(() => supabase.from('clients').select('*').order('id'));
   }
 }, { label: 'Load clients' });
+
+// Former names and linked Smartlead campaigns (client-identity.js). Their own read, and never a reason for a load to
+// fail: without them rows with an id are still right. SDRs are not allowed to read them and get none.
+export async function sbGetClientLinks(have) {
+  try {
+    const [aliases, campaigns] = await Promise.all([
+      selectAllPages(() => supabase.from('client_aliases').select('alias,client_id').not('client_id', 'is', null).order('alias')),
+      selectAllPages(() => supabase.from('client_campaigns').select('sl_campaign_id,client_id').order('sl_campaign_id')),
+    ]);
+    return { aliases, campaigns };
+  } catch (e) {
+    console.warn('Client links not read:', e?.message || e);
+    return { // what the last sync knew
+      aliases: (have || []).flatMap(c => (c.formerNames || []).map(alias => ({ alias, client_id: c.id }))),
+      campaigns: (have || []).flatMap(c => (c.campaignIds || []).map(sl_campaign_id => ({ sl_campaign_id, client_id: c.id }))),
+    };
+  }
+}
 
 export const sbCreateClient = (fields) => sbCall(async () => {
   const { data, error } = await supabase.from('clients').insert(fields).select('id').single(); // callers use only .id; money columns aren't selectable (A2#12)
@@ -987,7 +1026,7 @@ export const sbDeleteDemoEntry = (id) => sbCall(async (attempt) => {
 // ─── Pass-Offs CRUD ───
 // Admin and employee only: the board badge is theirs.
 async function sbGetStoppedPassoffs() {
-  const { isAdmin, isEmployee, isSdr } = await import('./auth.js?v=20270101141106');
+  const { isAdmin, isEmployee, isSdr } = await import('./auth.js?v=20270101130000');
   if (!(isAdmin() || (isEmployee() && !isSdr()))) return new Set();
   return readStoppedPassoffs(supabase, state.stoppedPassoffs);
 }

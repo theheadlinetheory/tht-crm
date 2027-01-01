@@ -5,8 +5,8 @@
 // Rows:  public.deal_recordings (staff only, never an SDR — RLS).
 // Migration: tht-crm-backend/supabase/migrations/20261218190000_deal_recordings.sql
 
-import { supabase, sbCall } from './api.js?v=20270101141106';
-import { NotSavedError } from './write-safety.js?v=20270101141106';
+import { supabase, sbCall } from './api.js?v=20270101130000';
+import { NotSavedError } from './write-safety.js?v=20270101130000';
 
 const BUCKET = 'deal-recordings';
 const TABLE = 'deal_recordings';

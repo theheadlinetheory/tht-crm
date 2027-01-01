@@ -4,8 +4,8 @@
 // All mutations go through store.* methods to prevent direct
 // state tampering and ensure consistent re-renders.
 
-import { ExpiringSet } from './write-safety.js?v=20270101141106';
-import { render, refreshModal } from './render.js?v=20270101141106';
+import { ExpiringSet } from './write-safety.js?v=20270101130000';
+import { render, refreshModal } from './render.js?v=20270101130000';
 
 // ─── Raw State (private — modules should use store.*) ───
 /** Cold Calling sub-tabs a #cold_calling/<id> link can open ('queue' is the bare #cold_calling). */
@@ -31,6 +31,7 @@ export const state = {
   searchQuery: "",
   searchResults: null,
   savedSettings: null,
+  storedSettings: null, // crm_settings as last read from or written to the database, without defaults or unsaved edits
   dashboardTab: 'client_leads',
   dashboardMonth: new Date().toISOString().slice(0,7),
   dashboardWeek: null, // Monday of the selected week, 'YYYY-MM-DD' (null = current week)

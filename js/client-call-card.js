@@ -11,13 +11,13 @@
 // client-panel.js owns the overlay and the editable blocks; this module only lays them out in tabs and owns the
 // Appointments tab. The panel is never re-rendered while open, so switching tabs only flips which pane shows.
 
-import { state } from './app.js?v=20270101141106';
-import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20270101141106';
-import { supabase } from './supabase-client.js?v=20270101141106';
-import { registerActions } from './delegate.js?v=20270101141106';
-import { lookupClientInfo } from './client-info.js?v=20270101141106';
-import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20270101141106';
-import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20270101141106';
+import { state } from './app.js?v=20270101130000';
+import { esc, str, svgIcon, getToday, availabilitySummary } from './utils.js?v=20270101130000';
+import { supabase } from './supabase-client.js?v=20270101130000';
+import { registerActions } from './delegate.js?v=20270101130000';
+import { lookupClientInfo } from './client-info.js?v=20270101130000';
+import { clientIanaTz, setCalendlyBookingDealId } from './calendly.js?v=20270101130000';
+import { splitCalendarRows, sharedSuffix, isMissingRpc } from './shared-calendar.js?v=20270101130000';
 
 // ─── Call sheet fields (clients.call_*: no FIELD_MAP entry, so snake_case on the client object) ───
 const lineList = v => {
@@ -328,7 +328,7 @@ const BOOKING_DAY_NOTES = [
 ];
 function bookingDayNote(cl) {
   const today = getToday();
-  return BOOKING_DAY_NOTES.filter(n => n.re.test(str(cl.name)) && !(n.until && today >= n.until)).map(n => `<div style="display:flex;align-items:center;gap:12px;color:#fff;background:#dc2626;border:2px solid #991b1b;border-radius:10px;padding:12px 16px;margin:-4px 0 12px;box-shadow:0 2px 8px rgba(220,38,38,.35)">
+  return BOOKING_DAY_NOTES.filter(n => [cl.name, ...(cl.formerNames || [])].some(name => n.re.test(str(name))) && !(n.until && today >= n.until)).map(n => `<div style="display:flex;align-items:center;gap:12px;color:#fff;background:#dc2626;border:2px solid #991b1b;border-radius:10px;padding:12px 16px;margin:-4px 0 12px;box-shadow:0 2px 8px rgba(220,38,38,.35)">
     <span style="font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;background:#fff;color:#b91c1c;padding:3px 8px;border-radius:6px;white-space:nowrap">${esc(n.tag)}</span>
     <span style="font-size:16px;font-weight:800">${esc(n.head)}</span>
     ${n.rest ? `<span style="font-size:13px;font-weight:600;opacity:.95">${esc(n.rest)}</span>` : ''}
@@ -424,6 +424,6 @@ registerActions({
   cpOpenDeal(el) {
     const id = el.dataset.id;
     if (window.closeClientInfoPanel) window.closeClientInfoPanel();
-    import('./deal-modal.js?v=20270101141106').then(m => m.openDeal(id));
+    import('./deal-modal.js?v=20270101130000').then(m => m.openDeal(id));
   },
 });

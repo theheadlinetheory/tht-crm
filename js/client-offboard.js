@@ -11,11 +11,12 @@
 // What this does NOT do, by decision: pause campaigns, detach inboxes (Tim and
 // Lars finish those), touch Stripe (the retainer cron already skips inactive
 // clients), or delete Smartlead tags (they cannot be deleted).
-import { state, pendingWrites } from './app.js?v=20270101141106';
-import { esc, str, getToday } from './utils.js?v=20270101141106';
-import { supabase, showToast, archiveDealsNow, sbUpdateClient, invokeEdgeFunction } from './api.js?v=20270101141106';
-import { SUPABASE_ANON_KEY } from './config.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
+import { clientByName, rowIsClients } from './client-identity.js?v=20270101130000';
+import { state, pendingWrites } from './app.js?v=20270101130000';
+import { esc, str, getToday } from './utils.js?v=20270101130000';
+import { supabase, showToast, archiveDealsNow, sbUpdateClient, invokeEdgeFunction } from './api.js?v=20270101130000';
+import { SUPABASE_ANON_KEY } from './config.js?v=20270101130000';
+import { render } from './render.js?v=20270101130000';
 
 const FULFILLMENT_FN = 'https://zrmobsgcfcloufajemxj.supabase.co/functions/v1/crm-client-offboard-record';
 
@@ -34,10 +35,9 @@ let _o = null; // { client, reason, notes, endedOn, tasks, captured, recorded, c
 // ── Capture (read-only) ───────────────────────────────────────────────
 // Everything the CRM knows, gathered before a single thing is taken apart.
 export function captureSnapshot(client) {
-  const name = str(client.name);
   const leads = (state.deals || []).filter(
-    d => str(d.pipeline) === 'Client' && str(d.stage) === name && str(d.leadStatus || 'active') === 'active');
-  const tracker = (state.trackerEntries || []).filter(e => str(e.clientName) === name);
+    d => str(d.pipeline) === 'Client' && str(clientByName(state.clients, d.stage)?.id) === str(client.id) && str(d.leadStatus || 'active') === 'active');
+  const tracker = (state.trackerEntries || []).filter(e => rowIsClients(e, client, 'offboard'));
   return {
     capturedAt: new Date().toISOString(),
     client: { ...client },

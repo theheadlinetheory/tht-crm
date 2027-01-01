@@ -6,10 +6,11 @@
 // including ones later called back. Rendered under the Weekly Intake chart on
 // the Client Fulfillment dashboard; channel = All / Cold email / Cold call.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
-import { esc } from './utils.js?v=20270101141106';
-import { registerActions } from './delegate.js?v=20270101141106';
+import { sameClientName } from './client-identity.js?v=20270101130000';
+import { state } from './app.js?v=20270101130000';
+import { render } from './render.js?v=20270101130000';
+import { esc } from './utils.js?v=20270101130000';
+import { registerActions } from './delegate.js?v=20270101130000';
 
 // Ioannis's first payroll month
 const SETTER_START = '2026-03-01';
@@ -47,7 +48,7 @@ function channelOf(entry) { return entry.leadSource === 'cold_call' ? 'cold_call
 
 function bookingDates(channel) {
   return state.trackerEntries
-    .filter((e) => !EXCLUDED_CLIENTS.includes(String(e.clientName || '').trim().toLowerCase()))
+    .filter((e) => !EXCLUDED_CLIENTS.some((n) => sameClientName(state.clients, e.clientName, n)))
     .filter((e) => channel === 'all' || channelOf(e) === channel)
     .map((e) => bookedIso(e.dateAdded))
     .filter((iso) => iso && iso >= SETTER_START)

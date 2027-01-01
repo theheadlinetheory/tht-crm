@@ -7,13 +7,13 @@
 // moved to a separate data file (e.g., service_area_data.js).
 // This module provides the functions that operate on that data.
 
-import { state, pendingWrites } from './app.js?v=20270101141106';
-import { CA_PROVINCES, CA_POSTAL, CA_CITIES, detectCountry, isInternationalAddress } from './config.js?v=20270101141106';
-import { render, refreshModal } from './render.js?v=20270101141106';
-import { invokeEdgeFunction, showToast } from './api.js?v=20270101141106';
-import { str, esc } from './utils.js?v=20270101141106';
-import { findClientForDeal, lookupClientInfo } from './client-info.js?v=20270101141106';
-import { attachCountyHover } from './county-hover.js?v=20270101141106';
+import { state, pendingWrites } from './app.js?v=20270101130000';
+import { CA_PROVINCES, CA_POSTAL, CA_CITIES, detectCountry, isInternationalAddress } from './config.js?v=20270101130000';
+import { render, refreshModal } from './render.js?v=20270101130000';
+import { invokeEdgeFunction, showToast } from './api.js?v=20270101130000';
+import { str, esc } from './utils.js?v=20270101130000';
+import { findClientForDeal, lookupClientInfo } from './client-info.js?v=20270101130000';
+import { attachCountyHover } from './county-hover.js?v=20270101130000';
 
 let SERVICE_AREA_POLYGONS = {};
 let POLYGON_ALIASES = {};
@@ -348,7 +348,7 @@ function drawPolygonLayers(map, polygon){
 function enrichAddress(deal){
   let addr=normalizeAddressForGeocode(deal.address||deal.location||'');
   if(!addr) return '';
-  const client=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
+  const client=findClientForDeal(deal);
   if(client){
     const hasGeoContext = /\b[A-Z]{2}\b/.test(addr) || /\b\d{5}\b/.test(addr);
     if(!hasGeoContext){
@@ -511,7 +511,7 @@ export async function runServiceAreaChecks(){
     if(!addr) continue;
     const cached=geocodeCache[addr];
     if(!cached) continue;
-    const client=findClientForDeal(d)||state.clients.find(c=>c.name===d.stage);
+    const client=findClientForDeal(d);
     const clientName=client?client.name:'';
     const pm=client?findPolygonForClient(clientName):null;
     const inArea=pm?checkPointInServiceArea(cached.lat, cached.lng, pm.polygon):undefined;
@@ -690,7 +690,7 @@ export async function geocodeAndCheckDeal(dealId){
   if(!deal) return;
   const addr=enrichAddress(deal);
   if(!addr) return;
-  const client=findClientForDeal(deal)||state.clients.find(c=>c.name===deal.stage);
+  const client=findClientForDeal(deal);
   const clientName=client?client.name:'';
 
   await batchGeocode([addr]);
