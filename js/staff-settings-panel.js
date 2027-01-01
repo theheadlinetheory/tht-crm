@@ -6,9 +6,9 @@
 import { state, settingsTab } from './app.js?v=20270101210601';
 import { supabase } from './supabase-client.js?v=20270101210601';
 import { showToast } from './api.js?v=20270101210601';
-import { isAdmin } from './auth.js?v=20270101210601';
+import { isAdmin, currentUser } from './auth.js?v=20270101210601';
 import { esc, jsArg } from './utils.js?v=20270101210601';
-import { STAFF_KINDS, staffSaveProblem, staffText, staffFromText } from './staff.js?v=20270101210601';
+import { STAFF_KINDS, staffSaveProblem, staffText, staffFromText, readStaff } from './staff.js?v=20270101210601';
 
 let rows = null;     // key -> the stored text, as read
 let log = null;      // newest first; null = could not be read
@@ -26,6 +26,11 @@ export function editStaffSetting(key, text) {
 window.editStaffSetting = editStaffSetting;
 
 const parse = raw => { try { return JSON.parse(raw); } catch { return null; } };
+
+// The list of founders is changed by those on it; the database holds the same rule.
+const FOUNDERS = 'staff_call_review_readers';
+const LOCKED = 'Only a founder can change this.';
+const locked = key => key === FOUNDERS && !readStaff({ [key]: parse(rows?.[key]) }, key).includes(String(currentUser?.email || '').toLowerCase());
 
 export async function loadStaffPanel(redraw) {
   const [settings, history] = await Promise.all([
@@ -50,13 +55,14 @@ export function renderStaffSettings() {
   if (!Object.keys(rows).length) return h + '<div style="color:var(--text-muted);font-size:12px">The staff settings are not in the database yet.</div></div>';
   for (const [key, [kind, label]] of Object.entries(STAFF_KINDS)) {
     if (!(key in rows)) continue;
-    const text = drafts[key]?.text ?? staffText(key, parse(rows[key]));
+    const readOnly = locked(key);
+    const text = (readOnly ? null : drafts[key]?.text) ?? staffText(key, parse(rows[key]));
     h += `<div style="margin-bottom:10px">
       <label style="font-size:12px;font-weight:600">${esc(label)}</label>
-      <div style="font-size:10px;color:var(--text-muted)">${hint[kind]}</div>
+      <div style="font-size:10px;color:var(--text-muted)">${readOnly ? LOCKED : hint[kind]}</div>
       <div style="display:flex;gap:6px;align-items:flex-start">
-        <textarea id="staff-field-${key}" oninput="editStaffSetting(${jsArg(key)},this.value)" rows="${Math.max(1, text.split('\n').length)}" style="flex:1;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)">${esc(text)}</textarea>
-        <button class="btn btn-primary" style="font-size:12px" onclick="saveStaffSetting(${jsArg(key)})">Save</button>
+        <textarea id="staff-field-${key}" ${readOnly ? 'readonly' : `oninput="editStaffSetting(${jsArg(key)},this.value)"`} rows="${Math.max(1, text.split('\n').length)}" style="flex:1;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)">${esc(text)}</textarea>
+        ${readOnly ? '' : `<button class="btn btn-primary" style="font-size:12px" onclick="saveStaffSetting(${jsArg(key)})">Save</button>`}
       </div></div>`;
   }
   h += `</div><div class="settings-section"><h4>Changes</h4>`;
@@ -94,6 +100,12 @@ function confirmChange(label, from, to) {
 export async function saveStaffSetting(key) {
   const text = document.getElementById('staff-field-' + key)?.value ?? drafts[key]?.text;
   if (!rows) { showToast('Not saved: the settings could not be read.', 'error'); return false; }
+  if (locked(key)) { // never sent; what was typed while it could still be edited is dropped and reported
+    delete drafts[key];
+    showToast('Not saved: ' + LOCKED, 'error');
+    redraw();
+    return false;
+  }
   const base = drafts[key]?.base ?? rows[key];
   const value = staffFromText(key, text);
   const next = JSON.stringify(value);
