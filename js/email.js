@@ -288,7 +288,7 @@ export async function openPassOffPreview(dealId, clientName){
 
   const forwarded=deal.forwardedAt && str(deal.forwardedAt).trim()!=='';
   const ghlPushed=deal.pushedToGhl && str(deal.pushedToGhl).trim()!=='';
-  const ghlConfigured=client.ghlConfigured||(str(client.ghlLocationId).trim()&&str(client.ghlApiKey).trim());
+  const ghlConfigured=client.ghlConfigured||(str(client.ghlLocationId).trim()&&client.ghlKeyOnFile);
 
   const fwdStatus=forwarded?`<span style="color:#059669">Already forwarded ${new Date(deal.forwardedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})}</span>`:'Forward lead email to '+esc(client.name);
   const ghlStatus=!ghlConfigured?'<span style="color:#9ca3af">GHL not configured — skip</span>':ghlPushed?'<span style="color:#059669">Already pushed to GHL — will update</span>':'Push contact + opportunity to GHL';

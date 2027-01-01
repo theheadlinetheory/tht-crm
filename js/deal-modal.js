@@ -28,7 +28,7 @@ import { HELD, NO_SHOW, OUTCOME_PREFIX, DEMO_OUTCOME_PREFIX, markDisco, markDemo
 import { thirdCallSlotToMark, thirdCallOutcomeSelect, markThirdCall } from './third-call.js?v=20270101130000';
 import { renderDealInvoiceButton } from './deal-invoice.js?v=20270101130000';
 import { isAdmin, isStaff, isStaffNonSdr, isSdr, loadAssignableUsers, currentUser, hasCompanyGoogle } from './auth.js?v=20270101130000';
-import { createDeal, moveDeal, deleteDeal as deleteDealFn, purgeDeal } from './deals.js?v=20270101130000';
+import { createDeal, moveDeal, moveCardStage, deleteDeal as deleteDealFn, purgeDeal } from './deals.js?v=20270101130000';
 import { showAcquisitionRemovalPicker } from './removal-reason.js?v=20270101130000';
 import { renderNotALeadButton, isClientLead, openNotALead } from './not-a-lead.js?v=20270101130000';
 import { addActivity, assignSequence, getSopDays, renderUpcomingMeetings, generateAppointmentSequence, reschedulePreCallSequence, assignNoShowSequence } from './activities.js?v=20270101130000';
@@ -570,15 +570,31 @@ function archivedReadOnly(){
   if(d && d._archived){ showToast('This deal is archived — record the outcome from its row on the Funnel tab','error'); return true; }
   return false;
 }
+// The card moves only if it is still on the board and in the stage shown here. A refused move says so and the list
+// goes back to where the card really is; a stage somebody else chose is never overwritten.
+async function changeStage(deal, from, to){
+  if(from===to) return;
+  const id=String(deal.id);
+  noteBase(id,'stage',from);
+  deal.stage=to;
+  const moved=await moveCardStage(deal.id, from, to);
+  const held=state.deals.find(d=>String(d.id)===id);
+  const now=held?held.stage:(moved?to:from);
+  for(const d of dealObjs(id)) d.stage=now;
+  if(held && held.lastUpdated && moved) sawVersion(id, held.lastUpdated);
+  settleBase(id,{stage:now});
+  if(now!==to && state.selectedDeal && String(state.selectedDeal.id)===id) refreshModal(true);
+}
 export function updateDealField(key,val){
   if(archivedReadOnly()) return;
   if(!state.selectedDeal) return;
   const prevVal=state.selectedDeal[key];
+  if(key==='stage'){ changeStage(state.selectedDeal, prevVal, val); return; }
   noteBase(state.selectedDeal.id, key, prevVal);
   state.selectedDeal[key]=val;
-  // Stage, pipeline, and booking fields save immediately — not debounced.
+  // Pipeline and booking fields save immediately — not debounced.
   // The debounced save is killed when the modal closes, so these were lost.
-  if(key==='stage'||key==='pipeline'||key==='bookedDate'||key==='bookedTime'||key==='leadSource'||key==='sdrEmail'){
+  if(key==='pipeline'||key==='bookedDate'||key==='bookedTime'||key==='leadSource'||key==='sdrEmail'){
     const dealId=state.selectedDeal.id;
     if(!pendingDealFields[String(dealId)]) pendingDealFields[String(dealId)]={};
     pendingDealFields[String(dealId)][key]=val;
@@ -1957,7 +1973,7 @@ export function renderDealModal(deal){
       }
 
       // Push to GHL button (only for clients with GHL configured)
-      const ghlConfigured = matchedClient.ghlConfigured || (str(matchedClient.ghlLocationId).trim() && str(matchedClient.ghlApiKey).trim());
+      const ghlConfigured = matchedClient.ghlConfigured || (str(matchedClient.ghlLocationId).trim() && matchedClient.ghlKeyOnFile);
       {
         if (ghlConfigured) {
           const ghlPushed = deal.pushedToGhl;

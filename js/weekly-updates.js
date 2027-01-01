@@ -20,6 +20,9 @@ import { showToast, sbSaveSettings, sbUpdateClient } from './api.js?v=2027010113
 import { esc, str, svgIcon, jsArg } from './utils.js?v=20270101130000';
 import { crmWeekContext, ctxCheckinLines, ctxDay, ctxSummary, ctxSection } from './weekly-context.js?v=20270101130000';
 import { DEFAULT_WEEKLY_UPDATE_TEMPLATE, WEEKLY_TOKENS, PPM_NOTE, applyWeeklyTemplate, applyWeeklyGroupTemplate, mergeWeeklyGroups, weeklyGreeting } from './weekly-template.js?v=20270101130000';
+import { clientKeywords, tallyStats, refreshRows } from './weekly-stats.js?v=20270101130000';
+import { agoLabel } from './analysis.js?v=20270101130000';
+import { readKept, writeKept, dropKept, keptDates } from './kept-data.js?v=20270101130000';
 
 // Both live on the fulfillment-dashboard Supabase project (verify_jwt=false)
 const STATS_PROXY_URL = 'https://zrmobsgcfcloufajemxj.supabase.co/functions/v1/smartlead-proxy';
@@ -141,10 +144,69 @@ function weekRange(){
   return { start: iso(start), end: iso(end), label: `${label(start)} – ${label(end)}` };
 }
 
-function clientKeywords(c){
-  return str(c.campaignKeywords||'').split(',')
-    .concat(str(c.campaignName||'').split(','))
-    .map(k=>k.trim().toLowerCase()).filter(Boolean);
+// One pull from the stats service. Smartlead's shared rate cap (800/min, self-capped at 780 in the fulfillment
+// dashboard) gets bursty around the :00/:30 cache-sync crons — one automatic retry after the window clears.
+// Null when the run was abandoned meanwhile.
+async function pullStats(range, runClients, { stale, progress }){
+  const once = async () => {
+    const resp = await fetch(STATS_PROXY_URL,{ method:'POST', headers:{ 'Content-Type':'application/json' },
+      // client_keywords scopes the proxy's pull to the ticked clients' campaigns
+      // (+ every ACTIVE campaign + anything touched this week, so the unmatched
+      // warning below still works) instead of every campaign in the account.
+      body: JSON.stringify({ action:'weekly_client_stats', start_date: range.start, end_date: range.end,
+        client_keywords: [...new Set(runClients.flatMap(clientKeywords))] }) });
+    const payload = await resp.json().catch(()=>({ error:'Stats proxy returned a non-JSON response ('+resp.status+')' }));
+    if(!resp.ok || payload.error) throw new Error(payload.error || ('Stats fetch failed ('+resp.status+')'));
+    return payload;
+  };
+  try{ return await once(); }
+  catch(e){
+    if(stale()) return null;
+    progress('Smartlead rate-limit collision — retrying in 20s...');
+    await new Promise(r=>setTimeout(r,20000));
+    if(stale()) return null;
+    progress('Retrying stats pull...');
+    return await once();
+  }
+}
+const activeClients = () => (state.clients||[]).filter(c=>c.status!=='inactive');
+
+function buildBody(row, rangeLabel){
+  const tctx = { ...row, name: row.title || row.name, first: row.greetName, rangeLabel };
+  return row.parts ? applyWeeklyGroupTemplate(currentTemplate(), tctx, row.parts) : applyWeeklyTemplate(currentTemplate(), tctx);
+}
+
+// Ask the stats service again for the week on screen, without losing what was typed (weekly-stats.js decides).
+export async function weeklyRefreshStats(){
+  const w = getWeekly();
+  if(w.statsRefreshing || w.step!=='review') return;
+  const names = new Set(w.rows.flatMap(r=>r.members||[r.name]));
+  const runClients = (state.clients||[]).filter(c=>names.has(c.name));
+  const run = w.runId;
+  const stale = () => state.weekly!==w || w.runId!==run || w.step!=='review';
+  w.statsRefreshing = true; render();
+  try{
+    const payload = await pullStats(w.range, runClients, { stale, progress: ()=>{} });
+    if(!payload || stale()) return;
+    if(!(payload.data||[]).length) throw new Error('the stats service answered without any campaign');
+    const t = tallyStats(payload.data, runClients, activeClients());
+    const r = refreshRows(w.rows, t.byClient, row=>buildBody(row, w.rangeLabel));
+    w.statErrors = t.errors; w.unmatched = t.unmatched; w.statsAt = new Date().toISOString();
+    saveDraftNow();
+    showToast((r.changed ? `Stats refreshed: ${r.changed} client${r.changed===1?'':'s'} changed` : 'Stats refreshed: no change')
+      + (r.edited ? `, ${r.edited} with your own text: check the numbers in it` : '')
+      + (r.kept ? `. ${r.kept} kept the earlier numbers (some of their campaigns did not load)` : ''), r.edited||r.kept?'error':'success');
+  }catch(e){ if(!stale()) showToast('Stats not refreshed, the earlier numbers stay: '+e.message,'error'); }
+  finally{ w.statsRefreshing = false; render(); }
+}
+
+const STATS_OLD_MS = 24*3600000;
+const statsOld = w => !w.statsAt || Date.now()-Date.parse(w.statsAt) > STATS_OLD_MS;
+function statsAgeHtml(w){
+  const at = w.statsAt ? new Date(w.statsAt) : null;
+  const label = at ? `Stats fetched ${agoLabel(w.statsAt)} (${at.toLocaleString('en-US',{ weekday:'short', hour:'numeric', minute:'2-digit' })})` : 'Stats fetched at an unknown time';
+  return `<div style="font-size:12px;margin-top:4px;color:${statsOld(w)?'#b45309':'var(--text-muted)'}" title="When the CRM asked for them. The stats service may answer from its own copy, and does not say how old that is.">${esc(label)}
+    ${w.step==='review'?`<button ${btnG} ${w.statsRefreshing?'disabled':''} onclick="weeklyRefreshStats()">${w.statsRefreshing?'Refreshing…':'Refresh stats'}</button>`:''}</div>`;
 }
 
 // ─── Prepare: pull stats, match campaigns → clients, resolve recipients ───
@@ -161,52 +223,11 @@ export async function weeklyPrepare(){
   render();
   const stale = () => state.weekly!==w || w.runId!==runId || w.step!=='preparing';
   try{
-    const pullStats = async () => {
-      const resp = await fetch(STATS_PROXY_URL,{ method:'POST', headers:{ 'Content-Type':'application/json' },
-        // client_keywords scopes the proxy's pull to the ticked clients' campaigns
-        // (+ every ACTIVE campaign + anything touched this week, so the unmatched
-        // warning below still works) instead of every campaign in the account.
-        body: JSON.stringify({ action:'weekly_client_stats', start_date: range.start, end_date: range.end,
-          client_keywords: [...new Set(runClients.flatMap(clientKeywords))] }) });
-      const payload = await resp.json().catch(()=>({ error:'Stats proxy returned a non-JSON response ('+resp.status+')' }));
-      if(!resp.ok || payload.error) throw new Error(payload.error || ('Stats fetch failed ('+resp.status+')'));
-      return payload;
-    };
-    let payload;
-    try{
-      payload = await pullStats();
-    }catch(e){
-      // Smartlead's shared rate cap (800/min, self-capped at 780 in the
-      // fulfillment dashboard) gets bursty around the :00/:30 cache-sync
-      // crons — one automatic retry after the window clears.
-      if(stale()) return;
-      w.progress='Smartlead rate-limit collision — retrying in 20s...'; render();
-      await new Promise(r=>setTimeout(r,20000));
-      if(stale()) return;
-      w.progress='Retrying stats pull...'; render();
-      payload = await pullStats();
-    }
-    if(stale()) return;
-    const campaigns = payload.data || [];
-    w.statErrors = campaigns.filter(c=>c.error).map(c=>c.name+': '+c.error);
-
-    const activeClients = (state.clients||[]).filter(c=>c.status!=='inactive');
-    const byClient = {};
-    for(const c of runClients) byClient[c.name] = { client:c, sent:0, replies:0, positives:0, campaigns:[] };
-    for(const camp of campaigns){
-      if(camp.error) continue;
-      const n = str(camp.name).toLowerCase();
-      const owner = runClients.find(c=>clientKeywords(c).some(k=>n.includes(k)));
-      if(owner){
-        const b = byClient[owner.name];
-        b.sent += camp.sent||0; b.replies += camp.replies||0; b.positives += camp.positives||0;
-        if(camp.sent>0) b.campaigns.push(camp.name);
-      } else if((camp.sent||0) > 0 && !activeClients.some(c=>clientKeywords(c).some(k=>n.includes(k)))){
-        // Only campaigns NO active client claims are a problem. A campaign of
-        // an active client that simply is not ticked for this run is not.
-        w.unmatched.push(`${camp.name} (${camp.sent} sent)`);
-      }
-    }
+    const payload = await pullStats(range, runClients, { stale, progress: p=>{ w.progress=p; render(); } });
+    if(!payload || stale()) return;
+    w.statsAt = new Date().toISOString();
+    const { byClient, unmatched, errors } = tallyStats(payload.data || [], runClients, activeClients());
+    w.statErrors = errors; w.unmatched = unmatched;
 
     w.progress='Resolving recipients and pulling the week\'s context...'; render();
     const names = Object.keys(byClient);
@@ -220,7 +241,6 @@ export async function weeklyPrepare(){
     if(stale()) return;
     w.recapError = recap.failed || '';
 
-    const tpl = currentTemplate();
     const perClient = names.map((name)=>{
       const b = byClient[name]; const p = (preview.clients||{})[name] || {};
       const first = str(p.first) || str(b.client.contactFirstName).trim().split(' ')[0] || 'there';
@@ -270,8 +290,7 @@ export async function weeklyPrepare(){
     // customer — Timesavers Tampa + Orlando) collapse into ONE email whose
     // stats are broken out per location. Rules live in weekly-template.js.
     w.rows = mergeWeeklyGroups(perClient).map(row=>{
-      const tctx = { ...row, name: row.title || row.name, first: row.greetName, rangeLabel: range.label };
-      row.body = row.parts ? applyWeeklyGroupTemplate(tpl, tctx, row.parts) : applyWeeklyTemplate(tpl, tctx);
+      row.body = row.autoBody = buildBody(row, range.label);
       row.include = row.sent>0 && !!row.to;
       return row;
     }).sort((a,b)=>b.sent-a.sent || a.name.localeCompare(b.name));
@@ -292,8 +311,9 @@ export async function weeklySendAll(){
   const targets = w.rows.filter(r=>r.include && r.sendStatus!=='sent');
   if(!targets.length){ alert('No clients selected to send.'); return; }
   const preview = targets.map(r=>`• ${r.title||r.name} → ${r.to}`).join('\n');
-  if(!confirm(`Send ${targets.length} weekly update email${targets.length===1?'':'s'} now?\n\n${preview}\n\nSent from lars@theheadlinetheory.com on each client's "weekly update" thread (CC aidan@ + client stakeholders). Your signature is appended automatically.`)) return;
-  w.step='sending';
+  const old = statsOld(w) ? '\n\nThe stats in these emails were fetched '+(w.statsAt?agoLabel(w.statsAt):'at an unknown time')+'. Cancel and use "Refresh stats" for newer ones.' : '';
+  if(!confirm(`Send ${targets.length} weekly update email${targets.length===1?'':'s'} now?\n\n${preview}\n\nSent from lars@theheadlinetheory.com on each client's "weekly update" thread (CC aidan@ + client stakeholders). Your signature is appended automatically.${old}`)) return;
+  w.step='sending'; w.statsRefreshing=false;
   let sent=0, failed=0;
   for(const row of targets){
     row.sendStatus='sending'; render();
@@ -356,14 +376,12 @@ export function weeklyToggleCtx(i){
 // edits. We mirror the whole review state to localStorage (debounced on every
 // edit) so it survives until you send. Restored from the idle screen.
 const DRAFT_KEY = 'tht_weekly_draft';
-const DRAFT_AT_KEY = 'tht_weekly_draft_at';
 let _autosaveTimer = null;
 function saveDraftNow(){
   try{
     const w = state.weekly;
     if(w && Array.isArray(w.rows) && w.rows.length){
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(w));
-      localStorage.setItem(DRAFT_AT_KEY, new Date().toISOString());
+      writeKept(DRAFT_KEY, JSON.stringify(w));
     }
   }catch(e){ /* quota/serialize — non-fatal, the tab still has the live copy */ }
 }
@@ -373,15 +391,16 @@ export function weeklyAutosave(){
 }
 function loadDraftMeta(){
   try{
-    const raw = localStorage.getItem(DRAFT_KEY);
+    const raw = readKept(DRAFT_KEY);
     if(!raw) return null;
     const w = JSON.parse(raw);
     if(!w || !Array.isArray(w.rows) || !w.rows.length) return null;
-    return { w, at: localStorage.getItem(DRAFT_AT_KEY) || '' };
+    return { w, ...keptDates(DRAFT_KEY) };
   }catch(e){ return null; }
 }
 function clearDraft(){
-  try{ localStorage.removeItem(DRAFT_KEY); localStorage.removeItem(DRAFT_AT_KEY); }catch(e){}
+  clearTimeout(_autosaveTimer);
+  dropKept(DRAFT_KEY);
 }
 export function weeklyRestoreDraft(){
   const meta = loadDraftMeta();
@@ -389,7 +408,7 @@ export function weeklyRestoreDraft(){
   const w = meta.w;
   // Coerce transient states so we land cleanly on the review screen.
   if(w.step==='preparing' || w.step==='idle' || w.step==='sending') w.step='review';
-  w.runId = w.runId || 0;
+  w.runId = w.runId || 0; w.statsRefreshing = false;
   for(const r of w.rows){
     if(r.sendStatus==='sending') r.sendStatus=null;
     if(r.testStatus==='sending') r.testStatus=null;
@@ -625,6 +644,7 @@ function renderRow(r,i,w){
       </div>
     </div>
     ${r.campaigns.length?`<div style="font-size:10.5px;color:var(--text-muted);margin:6px 0 0 26px">Campaigns: ${esc(r.campaigns.join(', '))}</div>`:''}
+    ${r.statsNote?`<div style="margin:8px 0 0 26px;font-size:11.5px;color:#b45309">⚠ The stats changed. ${esc(r.statsNote)} Check the numbers in the text.</div>`:''}
     ${renderCtxPanel(r,i,w)}
     <textarea rows="11" data-weekly-edit="1" ${w.step==='sending'?'disabled':''} style="width:100%;margin-top:10px;${r.h?`height:${esc(r.h)};`:''}border:1px solid var(--border);border-radius:8px;padding:10px;font-size:13px;font-family:var(--font);resize:vertical;box-sizing:border-box"
       oninput="state.weekly.rows[${i}].body=this.value;weeklyAutosave()"
@@ -736,7 +756,7 @@ export function renderWeeklyUpdates(){
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
             <div>
               <div style="font-size:13.5px;font-weight:800;color:var(--purple)">💾 Saved draft found — ${n} client${n===1?'':'s'}</div>
-              <div style="font-size:12px;color:var(--text-muted);margin-top:3px">Your edited copy from ${esc(when)}. Restore it instead of re-prepping — Prepare rebuilds every email from the template and discards edits.</div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:3px">Your edited copy from ${esc(when)}. Restore it instead of re-prepping — Prepare rebuilds every email from the template and discards edits. Only you see it in this browser, until ${esc(new Date(draft.until).toLocaleDateString('en-US',{ month:'short', day:'numeric' }))}.</div>
             </div>
             <div style="display:flex;gap:8px">
               <button ${btnP} onclick="weeklyRestoreDraft()">Restore saved drafts</button>
@@ -761,6 +781,7 @@ export function renderWeeklyUpdates(){
           <div style="font-size:12px;color:var(--text-muted);margin-top:2px">
             ${w.step==='done'?`Done: ${sentCount} sent${failedCount?`, ${failedCount} failed`:''}.`:`${included} selected to send.`}
           </div>
+          ${statsAgeHtml(w)}
         </div>
         <div style="display:flex;gap:8px">
           <button ${btnG} ${w.step==='sending'?'disabled':''} onclick="state.weekly.step='idle';render()">← Back</button>
@@ -786,6 +807,7 @@ export function renderWeeklyUpdates(){
 // Inline-onclick handlers (app-wide convention)
 window.weeklyPrepare = weeklyPrepare;
 window.weeklySendAll = weeklySendAll;
+window.weeklyRefreshStats = weeklyRefreshStats;
 window.weeklyTestSend = weeklyTestSend;
 window.weeklyToggleCtx = weeklyToggleCtx;
 window.weeklyAutosave = weeklyAutosave;
