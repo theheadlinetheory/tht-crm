@@ -31,13 +31,14 @@
 //
 // Admin-only, like the Renewals tab it replaced (the Schedule shows retainer amounts).
 // ═══════════════════════════════════════════════════════════
-import { state, store } from './app.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
-import { supabase } from './supabase-client.js?v=20270101141106';
-import { sbCreateDeal, camelToSnake, showToast } from './api.js?v=20270101141106';
-import { RENEWAL_STAGES, JOURNEY_STAGES, UPSELL_STAGES } from './config.js?v=20270101141106';
-import { esc, str, uid, getToday, jsArg } from './utils.js?v=20270101141106';
-import { moveDeal, clearAllDragOver } from './deals.js?v=20270101141106';
+import { clientById, clientByName, sameClientName } from './client-identity.js?v=20270101150000';
+import { state, store } from './app.js?v=20270101150000';
+import { render } from './render.js?v=20270101150000';
+import { supabase } from './supabase-client.js?v=20270101150000';
+import { sbCreateDeal, camelToSnake, showToast } from './api.js?v=20270101150000';
+import { RENEWAL_STAGES, JOURNEY_STAGES, UPSELL_STAGES } from './config.js?v=20270101150000';
+import { esc, str, uid, getToday, jsArg } from './utils.js?v=20270101150000';
+import { moveDeal, clearAllDragOver } from './deals.js?v=20270101150000';
 
 export const RENEWAL_PIPELINE = 'Renewal';
 const FIRST_STAGE = JOURNEY_STAGES[0].id;
@@ -52,16 +53,17 @@ const STAGE_DATE_COL = {
   'Renewal Closed': 'renewal_closed_at',
 };
 
-const sameName = (a, b) => str(a).trim().toLowerCase() === str(b).trim().toLowerCase();
 export const renewalDeals = () => state.deals.filter(d => d.pipeline === RENEWAL_PIPELINE);
 const journeyDeals = () => renewalDeals().filter(d => !isUpsellCard(d));
-const cardFor = (clientName) => journeyDeals().find(d => sameName(d.company, clientName));
-const clientFor = (name) => (state.clients || []).find(c => sameName(c.name, name));
+// A Renewal card names its client in the company field: the client called that now, or before a rename.
+const clientFor = (name) => clientByName(state.clients, name);
+const clientOfCard = (d) => clientById(state.clients, d.clientId) || clientFor(d.company);
+const cardFor = (clientName) => { const c = clientFor(clientName); return journeyDeals().find(d => (c ? clientOfCard(d) === c : sameClientName(state.clients, d.company, clientName))); };
 // Pay-per-meeting unless the client record says retainer (client-info.js defaults the same way).
 const modelOf = (name) => str(clientFor(name)?.billingModel) === 'retainer' ? 'retainer' : 'per_lead';
 const stageFits = (stage, name) => !stage || stage.models === 'all' || !clientFor(name) || stage.models === modelOf(name);
 // Churn sync: the client record decides. Unknown names stay visible so a typo can't hide a client.
-const isChurned = (d) => clientFor(d.company)?.status === 'inactive';
+const isChurned = (d) => clientOfCard(d)?.status === 'inactive';
 
 // ─── Hand-off from Acquisition ───
 /** Start a won client on the Renewal board at Onboarded. One card per client:
@@ -145,9 +147,9 @@ function cardHtml(deal, stageKey) {
 }
 
 function addClientPicker() {
-  const onBoard = new Set(journeyDeals().map(d => str(d.company).trim().toLowerCase()));
+  const onBoard = new Set(journeyDeals().map(clientOfCard));
   const missing = (state.clients || [])
-    .filter(c => c.status !== 'inactive' && !onBoard.has(str(c.name).trim().toLowerCase()))
+    .filter(c => c.status !== 'inactive' && !onBoard.has(c))
     .map(c => str(c.name)).sort((a, b) => a.localeCompare(b));
   if (!missing.length) return '';
   return `<select id="renewal-add-client" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)">
@@ -250,7 +252,7 @@ async function renewalDrop(stageKey) {
 async function renewalAddClient() {
   const name = document.getElementById('renewal-add-client')?.value;
   if (!name) return;
-  const c = state.clients.find(x => x.name === name) || {};
+  const c = clientFor(name) || {};
   await createRenewalCard({
     contact: [str(c.contactFirstName), str(c.contactLastName)].filter(Boolean).join(' '),
     email: str(c.notifyEmail), phone: str(c.clientPhone),

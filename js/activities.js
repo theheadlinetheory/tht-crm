@@ -1,15 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // ACTIVITIES — Activity CRUD, SOP sequences, overdue tracking
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites, completedActivityIds, deletedActivityIds, inFlightActivityIds } from './app.js?v=20270101141106';
-import { SOP_DAYS, CLIENT_SOP_DAYS, PRE_CALL_SEQUENCE, NO_SHOW_SEQUENCE, REACTIVATION_DAYS } from './config.js?v=20270101141106';
-import { render, refreshModal } from './render.js?v=20270101141106';
-import { sbCreateActivity, sbUpdateActivity, sbDeleteActivity, camelToSnake } from './api.js?v=20270101141106';
-import { notSaved } from './not-saved.js?v=20270101141106';
-import { uid, getToday, isValidDate, fmtTime12, esc, jsArg } from './utils.js?v=20270101141106';
-import { findClientForDeal } from './client-info.js?v=20270101141106';
-import { isDay1EmailTask, askEmailTemplate } from './email-template-pick.js?v=20270101141106';
-import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20270101141106';
+import { state, store, pendingWrites, completedActivityIds, deletedActivityIds, inFlightActivityIds } from './app.js?v=20270101150000';
+import { SOP_DAYS, CLIENT_SOP_DAYS, PRE_CALL_SEQUENCE, NO_SHOW_SEQUENCE, REACTIVATION_DAYS } from './config.js?v=20270101150000';
+import { render, refreshModal } from './render.js?v=20270101150000';
+import { sbCreateActivity, sbUpdateActivity, sbDeleteActivity, camelToSnake } from './api.js?v=20270101150000';
+import { notSaved } from './not-saved.js?v=20270101150000';
+import { uid, getToday, isValidDate, fmtTime12, esc, jsArg } from './utils.js?v=20270101150000';
+import { findClientForDeal } from './client-info.js?v=20270101150000';
+import { isDay1EmailTask, askEmailTemplate } from './email-template-pick.js?v=20270101150000';
+import { calendarAppointments, sharedSuffix } from './shared-calendar.js?v=20270101150000';
+import { readKept, writeKept } from './kept-data.js?v=20270101150000';
 
 // One retry loop, inside sbCall: it raises the "Not saved" notice only after the last try.
 const ACTIVITY_RETRIES = { retries: 3 };
@@ -26,20 +27,20 @@ async function writeActivity(fn, label, undo){
 const WAL_KEY='tht_pendingActivities';
 function savePendingActivity(a){
   try{
-    const pending=JSON.parse(localStorage.getItem(WAL_KEY)||'[]');
+    const pending=JSON.parse(readKept(WAL_KEY)||'[]');
     if(!pending.find(p=>p.id===a.id)) pending.push(a);
-    localStorage.setItem(WAL_KEY,JSON.stringify(pending));
+    writeKept(WAL_KEY,JSON.stringify(pending));
   }catch(e){}
 }
 function removePendingActivity(id){
   try{
-    const pending=JSON.parse(localStorage.getItem(WAL_KEY)||'[]');
-    localStorage.setItem(WAL_KEY,JSON.stringify(pending.filter(p=>p.id!==id)));
+    const pending=JSON.parse(readKept(WAL_KEY)||'[]');
+    writeKept(WAL_KEY,JSON.stringify(pending.filter(p=>p.id!==id)));
   }catch(e){}
 }
 export function replayPendingActivities(){
   try{
-    const pending=JSON.parse(localStorage.getItem(WAL_KEY)||'[]');
+    const pending=JSON.parse(readKept(WAL_KEY)||'[]');
     if(!pending.length) return;
     console.log(`Replaying ${pending.length} pending activities from WAL`);
     for(const a of pending){

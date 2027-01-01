@@ -1,18 +1,19 @@
 // ═══════════════════════════════════════════════════════════
 // LEAD TRACKER — Editable grid view for lead billing & status
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20270101141106';
-import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20270101141106';
-import { isAdmin, isStaff } from './auth.js?v=20270101141106';
-import { esc, jsArg, svgIcon, str } from './utils.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
-import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20270101141106';
-import { dealChannel } from './acquisition-channel.js?v=20270101141106';
-import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20270101141106';
-import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20270101141106';
-import { proratedBase } from './sdr-pay.js?v=20270101141106';
-import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20270101141106';
-import { loadPayPlans, payPlansState, planFor, onPayPlansReset } from './pay-plans.js?v=20270101141106';
+import { adoptRows, clientByName, rowIsClients } from './client-identity.js?v=20270101150000';
+import { state, store, pendingWrites } from './app.js?v=20270101150000';
+import { sbGetTrackerEntries, sbUpdateTrackerEntry, sbCreateTrackerEntry, sbDeleteTrackerEntry, invokeEdgeFunction, camelToSnake, normalizeRow, showToast } from './api.js?v=20270101150000';
+import { isAdmin, isStaff } from './auth.js?v=20270101150000';
+import { esc, jsArg, svgIcon, str } from './utils.js?v=20270101150000';
+import { render } from './render.js?v=20270101150000';
+import { leadCardId, leadCardIcon, matchLeadCards } from './lead-card.js?v=20270101150000';
+import { dealChannel } from './acquisition-channel.js?v=20270101150000';
+import { renderDisputeButton, renderDisputeModal, isOpenDispute } from './lead-dispute.js?v=20270101150000';
+import { setterRates, isColdCallLead, leadPayout } from './lead-payout.js?v=20270101150000';
+import { proratedBase } from './sdr-pay.js?v=20270101150000';
+import { setterOf, setterInfo, setterCellHtml, setterFilterHtml, setterPickerHtml } from './lead-setter.js?v=20270101150000';
+import { loadPayPlans, payPlansState, planFor, onPayPlansReset } from './pay-plans.js?v=20270101150000';
 
 // ─── Column Definitions ───
 // The billing "Month" ('July/26') is deliberately not a column — the sheet shows
@@ -70,7 +71,7 @@ export async function loadTrackerEntries() {
   _trackerLoading = true;
   try {
     const data = await sbGetTrackerEntries();
-    state.trackerEntries = data.map(normalizeRow);
+    state.trackerEntries = adoptRows(data.map(normalizeRow), state.clients);
     state.trackerLoaded = true;
   } catch (e) {
     console.error('Failed to load tracker entries:', e);
@@ -189,7 +190,9 @@ async function saveTrackerCell(entryId, field, value) {
   const oldValue = entry[field];
   if (oldValue === value) { state.trackerEditingCell = null; render(); return; }
 
+  const oldId = entry.clientId;
   entry[field] = value;
+  if (field === 'clientName') entry.clientId = clientByName(state.clients, value)?.id || null; // the database does the same
   state.trackerEditingCell = null;
   render();
 
@@ -201,6 +204,7 @@ async function saveTrackerCell(entryId, field, value) {
     invokeEdgeFunction('sync-lead-tracker', { action: 'sync-row', entryId }).catch(e => console.warn('Sheet sync failed:', e));
   } catch (e) {
     entry[field] = oldValue;
+    if (field === 'clientName') entry.clientId = oldId;
     render();
     flashSaveStatus(false);
     console.error('Tracker update failed:', e);
@@ -288,9 +292,8 @@ export function computeSetupFeeMap() {
     if (!(total > 0) || !(spread > 0)) continue;
     const perLead = Math.round((total - deposit) / spread * 100); // cents — matches invoice.js
     if (perLead <= 0) continue;
-    const name = str(c.name);
     const clientEntries = state.trackerEntries
-      .filter(e => str(e.clientName) === name && str(e.callbackStatus).toLowerCase() !== 'called back')
+      .filter(e => rowIsClients(e, c, 'lead-tracker') && str(e.callbackStatus).toLowerCase() !== 'called back')
       .sort((a, b) => parseDateMDY(str(a.dateAdded)) - parseDateMDY(str(b.dateAdded)));
     for (let i = 0; i < clientEntries.length && i < spread; i++) {
       map[clientEntries[i].id] = { surcharge: perLead, index: i + 1, spread };
@@ -608,7 +611,10 @@ window.trackerBulkApply = async () => {
   const before = new Map(); // what each row held, to put back the ones that do not save
   for (const id of ids) {
     const entry = state.trackerEntries.find(e => e.id === id);
-    if (entry) { before.set(id, entry[field]); entry[field] = value; }
+    if (!entry) continue;
+    before.set(id, { [field]: entry[field], ...(field === 'clientName' ? { clientId: entry.clientId } : {}) });
+    entry[field] = value;
+    if (field === 'clientName') entry.clientId = clientByName(state.clients, value)?.id || null; // the database does the same
   }
   state.trackerSelected.clear();
   state.trackerBulkField = '';
@@ -623,7 +629,7 @@ window.trackerBulkApply = async () => {
     results.forEach((r, i) => {
       if (r.status !== 'rejected') return;
       const entry = state.trackerEntries.find(e => e.id === ids[i]);
-      if (entry && before.has(ids[i]) && entry[field] === value) entry[field] = before.get(ids[i]);
+      if (entry && before.has(ids[i]) && entry[field] === value) Object.assign(entry, before.get(ids[i]));
     });
     const ok = results.every(r => r.status === 'fulfilled');
     if (!ok) render();

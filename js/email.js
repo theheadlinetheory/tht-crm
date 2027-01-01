@@ -1,16 +1,17 @@
 // ═══════════════════════════════════════════════════════════
 // EMAIL — Forward to client, lead tracker push, send to thread
 // ═══════════════════════════════════════════════════════════
-import { isSdr } from './auth.js?v=20270101141106';
-import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20270101141106';
-import { render, refreshModal } from './render.js?v=20270101141106';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api.js?v=20270101141106';
-import { esc, str, svgIcon, stripHtml, applyTemplate, jsArg } from './utils.js?v=20270101141106';
-import { DEFAULT_DELIVERY_TEMPLATE } from './settings.js?v=20270101141106';
-import { findClientForDeal, lookupClientInfo, getClientThreadId } from './client-info.js?v=20270101141106';
-import { forwardWithRetry, createPassoffRunner, passoffRunning } from './passoff-core.js?v=20270101141106';
-import { notePassoffStatus } from './passoff.js?v=20270101141106';
-import { CRM_BASE_URL } from './config.js?v=20270101141106';
+import { adoptRows } from './client-identity.js?v=20270101150000';
+import { isSdr } from './auth.js?v=20270101150000';
+import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20270101150000';
+import { render, refreshModal } from './render.js?v=20270101150000';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, showToast } from './api.js?v=20270101150000';
+import { esc, str, svgIcon, stripHtml, applyTemplate, jsArg } from './utils.js?v=20270101150000';
+import { DEFAULT_DELIVERY_TEMPLATE } from './settings.js?v=20270101150000';
+import { findClientForDeal, lookupClientInfo, getClientThreadId, clientNamed } from './client-info.js?v=20270101150000';
+import { forwardWithRetry, createPassoffRunner, passoffRunning } from './passoff-core.js?v=20270101150000';
+import { notePassoffStatus } from './passoff.js?v=20270101150000';
+import { CRM_BASE_URL } from './config.js?v=20270101150000';
 
 function formatEmailBody(html){
   if(!html) return '';
@@ -40,7 +41,7 @@ function formatEmailBody(html){
 export async function forwardDealToClient(dealId){
   const deal=state.deals.find(d=>d.id===dealId);
   if(!deal) return;
-  const client=findClientForDeal(deal) || state.clients.find(c=>c.name===deal.stage);
+  const client=findClientForDeal(deal);
   if(!client){alert('No client matched for this campaign. Add campaign keywords in Settings \u2192 Clients.');return;}
   // A second send is the server's decision now (it refuses SDRs and anything within 30 minutes of the last
   // send), and it wants to be told this is deliberate, with a reason it keeps next to the send.
@@ -159,7 +160,7 @@ export async function confirmForward(dealId){
 
   try{
     const deal=state.deals.find(d=>d.id===dealId);
-    const client=deal ? (findClientForDeal(deal) || state.clients.find(c=>c.name===deal.stage)) : null;
+    const client=deal ? findClientForDeal(deal) : null;
     const body={action:'forward_to_client', dealId:dealId, clientId: client ? client.id : ''};
     if(_forwardResend && _forwardResend.dealId===dealId){ body.resend=true; body.resendReason=_forwardResend.reason; }
     // The server claims the send before it emails, so a refusal is an answer, not a crash (passoff-core.js).
@@ -204,7 +205,7 @@ async function resolveCountyPrice(address, countyPricing) {
 }
 
 export async function autoPushToTracker(deal){
-  const client=findClientForDeal(deal) || state.clients.find(c=>c.name===deal.stage);
+  const client=findClientForDeal(deal);
   const clientName = deal.pipeline==='Acquisition' ? (deal.company||deal.contact||'Unknown') : (client?client.name:deal.stage);
   if(!clientName){console.warn('No client name for tracker push');return;}
   const leadName=deal.company||deal.contact||'Unknown';
@@ -233,10 +234,11 @@ export async function autoPushToTracker(deal){
   }
 
   // Insert into lead_tracker table
-  const { sbCreateTrackerEntry, normalizeRow } = await import('./api.js?v=20270101141106');
+  const { sbCreateTrackerEntry, normalizeRow } = await import('./api.js?v=20270101150000');
   const entry = await sbCreateTrackerEntry({
     deal_id: deal.id,
     client_name: clientName,
+    ...(client ? { client_id: client.id } : {}), // whose row it is; the name is only shown
     lead_name: leadName,
     lead_email: leadEmail,
     date_added: dateAdded,
@@ -253,7 +255,7 @@ export async function autoPushToTracker(deal){
 
   // Add to local state if tracker is loaded
   if(state.trackerLoaded && entry){
-    state.trackerEntries.unshift(normalizeRow(entry));
+    state.trackerEntries.unshift(adoptRows([normalizeRow(entry)],state.clients)[0]);
   }
 
   // Sheet sync is awaited (Tim, 2026-11-13): the caller archives right after, and the row must be on the
@@ -265,7 +267,7 @@ export async function autoPushToTracker(deal){
 }
 
 export function buildLeadMessage(deal, clientName){
-  const client=state.clients.find(c=>c.name===deal.stage)||state.clients.find(c=>c.name===clientName);
+  const client=findClientForDeal(deal)||clientNamed(clientName);
   const clientFirst=client&&str(client.contactFirstName).trim()?str(client.contactFirstName).trim():'there';
   const template = state.savedSettings?.delivery_template || DEFAULT_DELIVERY_TEMPLATE;
   return applyTemplate(template, deal, clientName, clientFirst);
@@ -274,7 +276,7 @@ export function buildLeadMessage(deal, clientName){
 export async function openPassOffPreview(dealId, clientName){
   const deal=state.deals.find(d=>d.id===dealId);
   if(!deal) return;
-  const client=findClientForDeal(deal)||state.clients.find(c=>c.name===clientName);
+  const client=findClientForDeal(deal)||clientNamed(clientName);
   if(!client){alert('No client matched.');return;}
 
   const info=lookupClientInfo(client.name)||{};
@@ -286,7 +288,7 @@ export async function openPassOffPreview(dealId, clientName){
 
   const forwarded=deal.forwardedAt && str(deal.forwardedAt).trim()!=='';
   const ghlPushed=deal.pushedToGhl && str(deal.pushedToGhl).trim()!=='';
-  const ghlConfigured=client.ghlConfigured||(str(client.ghlLocationId).trim()&&str(client.ghlApiKey).trim());
+  const ghlConfigured=client.ghlConfigured||(str(client.ghlLocationId).trim()&&client.ghlKeyOnFile);
 
   const fwdStatus=forwarded?`<span style="color:#059669">Already forwarded ${new Date(deal.forwardedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})}</span>`:'Forward lead email to '+esc(client.name);
   const ghlStatus=!ghlConfigured?'<span style="color:#9ca3af">GHL not configured — skip</span>':ghlPushed?'<span style="color:#059669">Already pushed to GHL — will update</span>':'Push contact + opportunity to GHL';

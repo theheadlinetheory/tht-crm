@@ -1,15 +1,16 @@
 // ═══════════════════════════════════════════════════════════
 // AUTH — Supabase Auth (Google OAuth), roles, campaign assignments
 // ═══════════════════════════════════════════════════════════
-import { supabase } from './supabase-client.js?v=20270101141106';
-import { state } from './app.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
-import { getVisiblePipelinesWithArchive } from './search.js?v=20270101141106';
-import { esc, svgIcon } from './utils.js?v=20270101141106';
-import { resolveRoutingOwner } from './routing-rules.js?v=20270101141106';
-import { mergeSetting } from './settings-merge.js?v=20270101141106';
-import { checked } from './write-safety.js?v=20270101141106';
-import { resetPayPlans } from './pay-plans.js?v=20270101141106';
+import { supabase } from './supabase-client.js?v=20270101150000';
+import { state } from './app.js?v=20270101150000';
+import { render } from './render.js?v=20270101150000';
+import { getVisiblePipelinesWithArchive } from './search.js?v=20270101150000';
+import { esc, svgIcon } from './utils.js?v=20270101150000';
+import { resolveRoutingOwner } from './routing-rules.js?v=20270101150000';
+import { mergeSetting } from './settings-merge.js?v=20270101150000';
+import { checked } from './write-safety.js?v=20270101150000';
+import { resetPayPlans } from './pay-plans.js?v=20270101150000';
+import { openKept, closeKept } from './kept-data.js?v=20270101150000';
 
 export let currentUser = null;
 
@@ -123,6 +124,7 @@ export function setupAuthListener(onLogin){
         return;
       }
       currentUser = toUser(user, profile);
+      if(openKept(user.id)) forgetKeptState(); // somebody else was signed in on this page
 
       document.getElementById('login-screen').style.display='none';
       showTransitionScreen('Loading your CRM...');
@@ -222,7 +224,7 @@ async function persistAssignment(campaignName, userName){
     if(current) state.campaignAssignments = current;
   } catch(e){
     console.warn('Failed to save campaign assignment:', e);
-    import('./api.js?v=20270101141106').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
+    import('./api.js?v=20270101150000').then(m => m.showToast(`Campaign assignment not saved: ${e.message || e}`, 'error')).catch(() => {});
     await loadCampaignAssignments(); // undo the optimistic change on screen
     render();
   }
@@ -294,6 +296,8 @@ export function getOwnerNameForDeal(deal){
   return state.campaignAssignments[deal.campaignName] || resolveRoutingOwner(deal.campaignName) || '';
 }
 
+function forgetKeptState(){ state.weekly = null; state.analysis = null; state.analysisMonthly = null; }
+
 export function resetAppState(){
   currentUser = null;
   state.pipeline = 'client_leads';
@@ -315,7 +319,8 @@ export function resetAppState(){
   state.viewMode = 'board';
   location.hash = '';
   resetPayPlans(); // also forgets the My Pay rows
-  localStorage.removeItem('tht_settings');
+  forgetKeptState();
+  closeKept();
 }
 
 export function showTransitionScreen(msg){

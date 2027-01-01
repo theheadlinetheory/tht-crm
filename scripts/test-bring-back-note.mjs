@@ -11,9 +11,9 @@ const body = src.slice(from, src.indexOf('\n}\n', from) + 3).replace(/^export /,
 let answer;
 const shown = [];
 const api = { sbRestoreFromArchive: async () => restoreOutcome(answer), sbCreateActivity: async () => {}, sbCreateInteraction: async () => {}, initialSync: async () => {} };
-const bringBack = new Function('getToday', 'prompt', 'alert', 'currentUser', 'appModule', 'apiModule', 'localStorage', 'state', 'CALLBACK_STAGE', 'str',
+const bringBack = new Function('getToday', 'prompt', 'alert', 'currentUser', 'appModule', 'apiModule', 'localStorage', 'state', 'CALLBACK_STAGE', 'str', 'clientById', 'clientByName',
   `${body}\nreturn bringBackDeal;`)(() => '2026-12-28', () => '2026-12-29', (m) => shown.push(m), null,
-  { deletedDealIds: new Set() }, api, { setItem() {} }, { clients: [] }, 'Cold Call Callback', String);
+  { deletedDealIds: new Set() }, api, { setItem() {} }, { clients: [] }, 'Cold Call Callback', String, () => null, () => null);
 
 answer = { ok: true, result: 'restored', appointments: { restored: 0, not_restored: [{ id: 'a' }] } };
 assert.equal(await bringBack({ id: 'd', coldCall: true, client: 'C' }), true);

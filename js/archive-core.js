@@ -1,11 +1,13 @@
 // ═══════════════════════════════════════════════════════════
-// ARCHIVE CORE — the decisions behind archive / restore, with no DOM and no imports,
+// ARCHIVE CORE — the decisions behind archive / restore, with no DOM,
 // so node can test them (scripts/test-archive-core.mjs).
 // ═══════════════════════════════════════════════════════════
 // An archive row keeps a copy of the lead in archive.original_data. Two shapes are stored:
 //   • legacy: a JSON *string* holding this app's camelCase copy of the card
 //   • current: a real JSON object, the deals row with its column names (snake_case)
 // Every reader goes through parseSnapshot / snapshotToCard so both keep working.
+
+import { ONE_CALL_CARD } from './write-safety.js?v=20270101150000';
 
 /** archive.original_data → a plain object, or null when it holds nothing usable. Never throws. */
 export function parseSnapshot(raw) {
@@ -176,6 +178,7 @@ export function restoreOutcome(res) {
     return { ok: true, already: result === 'already_live', result, message: '', note: notes.join(' ') };
   }
   if (result === 'conflict') {
+    if (res.constraint === 'deals_live_cold_call_phone_uniq') return { ok: false, already: false, result, note: '', message: ONE_CALL_CARD + '. The archived copy was left as it is' };
     return { ok: false, already: false, result, note: '',
       message: 'another live card already holds this lead (same email)' + (filled(res.existing_deal_id) ? ` — card ${res.existing_deal_id}` : '') + '. The archived copy was left as it is' };
   }

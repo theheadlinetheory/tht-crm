@@ -14,23 +14,24 @@
 // days) and the same CRM delivery data (trailingWeeklyDelivery: Lead Tracker
 // cold-email meetings for PPM, pass-offs for retainer).
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
-import { esc, escAttr, jsArg, str } from './utils.js?v=20270101141106';
-import { showToast } from './api.js?v=20270101141106';
+import { state } from './app.js?v=20270101150000';
+import { render } from './render.js?v=20270101150000';
+import { esc, escAttr, jsArg, str } from './utils.js?v=20270101150000';
+import { showToast } from './api.js?v=20270101150000';
 import {
   getPpmClients, getRetainerClients, trailingWeeklyDelivery, onboardedOnDate,
   currentWeekKey, shiftWeeks, weekLabel, weekLabelShort,
   PPM_TRAILING_TARGET, RETAINER_TRAILING_TARGET,
-} from './dashboard.js?v=20270101141106';
+} from './dashboard.js?v=20270101150000';
 import {
   proxyCall, pullBreakdowns, ownedCampaigns, parseCampaignName,
   renderPeriodToggle, renderCopyModal, categoryChips, dayStrip, agoLabel,
   SMARTLEAD_CAMPAIGN_URL,
-} from './analysis.js?v=20270101141106';
+} from './analysis.js?v=20270101150000';
 import {
   rangeLabel, fourWeekWindows, trendOf, WINDOW_WEEKS,
-} from './analysis-month-window.js?v=20270101141106';
+} from './analysis-month-window.js?v=20270101150000';
+import { readKept, writeKept } from './kept-data.js?v=20270101150000';
 
 // Monthly bars = the weekly bars sustained over 4 weeks, the same numbers the
 // 4-week trailing check uses: 4 booked meetings (PPM), 20 positive replies
@@ -56,7 +57,7 @@ const MAX_CACHED_RUNS = 4;
 const runKey = (win, scope) => `${win.cur.start}|${win.cur.end}|${scope}`;
 
 function readRuns() {
-  try { return JSON.parse(localStorage.getItem(RUNS_KEY) || '{}') || {}; }
+  try { return JSON.parse(readKept(RUNS_KEY) || '{}') || {}; }
   catch { return {}; }
 }
 
@@ -89,7 +90,7 @@ function saveRun(key, rows, errors) {
     const keys = Object.keys(runs).sort((a, b) => new Date(runs[b].at) - new Date(runs[a].at));
     const trimmed = {};
     for (const k of keys.slice(0, MAX_CACHED_RUNS)) trimmed[k] = runs[k];
-    localStorage.setItem(RUNS_KEY, JSON.stringify(trimmed));
+    writeKept(RUNS_KEY, JSON.stringify(trimmed));
   } catch (e) {
     console.warn('Could not cache the monthly analysis run:', e);
   }

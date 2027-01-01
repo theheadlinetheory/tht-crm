@@ -1,16 +1,18 @@
 // ═══════════════════════════════════════════════════════════
 // DASHBOARD — Dashboard rendering (client fulfillment + acquisition)
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20270101141106';
-import { dealsVersion } from './state.js?v=20270101141106';
-import { ACQUISITION_STAGES, NURTURE_STAGES, RENEWAL_STAGES, DEFAULT_CLIENT_STAGES, ALL_PIPELINES } from './config.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
-import { esc, fmt$ } from './utils.js?v=20270101141106';
-import { isAdmin } from './auth.js?v=20270101141106';
-import { getOverdueActivities } from './activities.js?v=20270101141106';
-import { renderSetterStats } from './setter-stats.js?v=20270101141106';
-import { renderSdrScorecard } from './sdr-scorecard.js?v=20270101141106';
-import { retentionLevel } from './dashboard-funnel.js?v=20270101141106';
+import { clientRules } from './client-rules.js?v=20270101150000';
+import { clientByName, looseClientName } from './client-identity.js?v=20270101150000';
+import { state } from './app.js?v=20270101150000';
+import { dealsVersion } from './state.js?v=20270101150000';
+import { ACQUISITION_STAGES, NURTURE_STAGES, RENEWAL_STAGES, DEFAULT_CLIENT_STAGES, ALL_PIPELINES } from './config.js?v=20270101150000';
+import { render } from './render.js?v=20270101150000';
+import { esc, fmt$ } from './utils.js?v=20270101150000';
+import { isAdmin } from './auth.js?v=20270101150000';
+import { getOverdueActivities } from './activities.js?v=20270101150000';
+import { renderSetterStats } from './setter-stats.js?v=20270101150000';
+import { renderSdrScorecard } from './sdr-scorecard.js?v=20270101150000';
+import { retentionLevel } from './dashboard-funnel.js?v=20270101150000';
 
 function dateAddedToDate(dateAdded) {
   if (!dateAdded) return null;
@@ -91,28 +93,22 @@ export function getStagesForPipeline(pip){
 
 export function resolveClientName(rawName) {
   if (!rawName) return rawName;
-  const exact = state.clients.find(c => c.name === rawName);
-  if (exact) return exact.name;
-  const lower = rawName.toLowerCase();
-  const ci = state.clients.find(c => c.name.toLowerCase() === lower);
-  if (ci) return ci.name;
-  const partial = state.clients.find(c => c.name.toLowerCase().startsWith(lower) || lower.startsWith(c.name.toLowerCase()));
-  if (partial) return partial.name;
-  return rawName;
+  const client = clientByName(state.clients, rawName);
+  return client ? client.name : looseClientName(rawName, state.clients) || rawName;
 }
 
 function getClientForDeal(deal) {
   // Priority: bookedFor → clientName (archive) → stage
   if (deal.bookedFor) {
-    const client = state.clients.find(c => c.name === deal.bookedFor);
+    const client = clientByName(state.clients, deal.bookedFor);
     if (client) return client.name;
   }
   if (deal.clientName) {
-    const client = state.clients.find(c => c.name === deal.clientName);
+    const client = clientByName(state.clients, deal.clientName);
     if (client) return client.name;
   }
   if (deal.stage && deal.stage !== 'Client Not Distributed') {
-    const client = state.clients.find(c => c.name === deal.stage);
+    const client = clientByName(state.clients, deal.stage);
     if (client) return client.name;
   }
   return null;
@@ -144,43 +140,15 @@ function isPplDeal(deal) {
 // CLIENT TENURE — how long each client has been with us
 //
 // Source of truth is Google Drive: the date the first document was created
-// in the client's Drive folder, which is their "<Client> - Onboarding Data"
-// doc in almost every case. We keep it here rather than in the database
-// because `clients.created_at` is not a reliable onboarding date — five of
-// the older clients share a single 2026-04-11 bulk-import timestamp — and
-// `launch_date` means billing start, which is a different thing.
-//
-// Verified against Drive on 2026-08-18. When you onboard a new client, add
-// a line here; until you do, the column falls back to activated_date /
-// launch_date and finally shows "—" rather than a wrong number.
+// in the client's Drive folder. It is kept by client id in the setting
+// cold_call_client_rules (client-rules.js) because `clients.created_at` is not a
+// reliable onboarding date (the older clients were imported in one go) and
+// `launch_date` means billing start, which is a different thing. Without an entry
+// the column falls back to activated_date / launch_date and finally shows "—"
+// rather than a wrong number.
 // ═══════════════════════════════════════════════════════════
-const ONBOARDED_ON = {
-  'timesavers tampa': '2025-12-09',
-  // Same company (Timesavers Landscaping); Orlando area added by Amendment No. 1, signed 2026-11-25.
-  'timesavers orlando': '2026-11-25',
-  'lightning lawn care': '2026-01-22',
-  'dallas land care': '2026-02-21',
-  'gm landscaping & design': '2026-04-01',
-  'denair hvac, inc.': '2026-04-23',
-  'mighty oak landscaping': '2026-05-18',
-  'clear heating & air, inc.': '2026-05-19',
-  'quantum heating & air conditioning inc.': '2026-05-28',
-  'ecological improvements': '2026-06-04',
-  'hammer excavations': '2026-06-04',
-  'peak services colorado, inc.': '2026-06-05',
-  'vandenberg landscapes': '2026-06-30',
-  'northstar hvac & refrigeration inc.': '2026-07-02',
-  'airlast': '2026-07-09',
-  'galaxy plumbing inc.': '2026-07-16',
-  'landy rose media': '2026-07-16',
-  "woody's landcare llc": '2026-07-17',
-  "landry's landscape": '2026-08-10',
-  'mcfarlane douglass': '2026-08-11',
-};
-
 export function onboardedOnDate(client, name) {
-  const mapped = ONBOARDED_ON[String(name || '').trim().toLowerCase()];
-  const raw = mapped || client?.activatedDate || client?.launchDate;
+  const raw = clientRules(client || clientByName(state.clients, name)).onboarded_on || client?.activatedDate || client?.launchDate;
   if (!raw) return null;
   const d = parseYmd(String(raw).slice(0, 10));
   return d && !isNaN(d.getTime()) ? d : null;
@@ -744,7 +712,7 @@ function renderClientTable(selWeek, wkLabel, clientDeals) {
     const since = onboardedOnDate(client, name);
     const sinceTitle = since
       ? `Onboarded ${since.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
-      : 'Onboarding date unknown — add this client to ONBOARDED_ON in dashboard.js';
+      : 'Onboarding date unknown — set a launch date in Settings';
 
     h += `<tr style="border-top:1px solid #f3f4f6;${hit ? '' : 'background:#fffbfb'}">
       <td style="padding:8px 12px;font-size:12px;font-weight:600">${dot}${esc(name)}</td>

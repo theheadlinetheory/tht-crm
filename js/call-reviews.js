@@ -7,13 +7,14 @@
 // Lars and Aidan only: the toggle is drawn for founders and RLS on cold_call_reviews returns no rows to anyone else.
 // Math: call-review-trends.js (tested by scripts/test-call-review-trends.mjs).
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
-import { supabase } from './supabase-client.js?v=20270101141106';
-import { esc } from './utils.js?v=20270101141106';
-import { registerActions } from './delegate.js?v=20270101141106';
-import { trendsFor, byRep, bestWorst, workWeek, OUTCOME_TITLES } from './call-review-trends.js?v=20270101141106';
-import { section } from './cold-calling-tab.js?v=20270101141106';
+import { adoptRows } from './client-identity.js?v=20270101150000';
+import { state } from './app.js?v=20270101150000';
+import { render } from './render.js?v=20270101150000';
+import { supabase } from './supabase-client.js?v=20270101150000';
+import { esc } from './utils.js?v=20270101150000';
+import { registerActions } from './delegate.js?v=20270101150000';
+import { trendsFor, byRep, bestWorst, workWeek, OUTCOME_TITLES } from './call-review-trends.js?v=20270101150000';
+import { section } from './cold-calling-tab.js?v=20270101150000';
 
 const rv = { key: '', loading: false, error: '', rows: [], leftOut: 0, week: 0, day: 'all', rep: 'all', openTrends: new Set(), openText: new Set() };
 
@@ -31,9 +32,9 @@ async function load() {
     const ids = (reviews || []).map(r => r.call_id);
     const calls = [];
     for (let i = 0; i < ids.length; i += 100) {
-      const { data, error: e2 } = await supabase.from('cold_calls').select('call_id,called_at,duration_sec,client_name,company,contact_name,notes,recording_url,transcript').in('call_id', ids.slice(i, i + 100));
+      const { data, error: e2 } = await supabase.from('cold_calls').select('call_id,called_at,duration_sec,client_id,client_name,company,contact_name,notes,recording_url,transcript').in('call_id', ids.slice(i, i + 100));
       if (e2) throw e2;
-      calls.push(...(data || []));
+      calls.push(...adoptRows(data || [], state.clients));
     }
     const { data: profiles } = await supabase.from('profiles').select('email,name');
     const names = new Map((profiles || []).map(p => [String(p.email || '').toLowerCase(), p.name || p.email]));

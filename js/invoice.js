@@ -1,13 +1,15 @@
 // ═══════════════════════════════════════════════════════════
 // INVOICE — Stripe invoice generation from Lead Tracker
 // ═══════════════════════════════════════════════════════════
-import { state, pendingWrites } from './app.js?v=20270101141106';
-import { invokeEdgeFunction } from './api.js?v=20270101141106';
-import { esc, str, jsArg } from './utils.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
-import { disputeNote } from './lead-dispute.js?v=20270101141106';
-import { renderTimeline } from './invoice-timeline.js?v=20270101141106';
-import { noPriceReason, unbillableIds, PRICE_LABEL } from './invoice-lines.js?v=20270101141106';
+import { clientRules } from './client-rules.js?v=20270101150000';
+import { clientByName, clientOf, rowIsClients } from './client-identity.js?v=20270101150000';
+import { state, pendingWrites } from './app.js?v=20270101150000';
+import { invokeEdgeFunction } from './api.js?v=20270101150000';
+import { esc, str, jsArg } from './utils.js?v=20270101150000';
+import { render } from './render.js?v=20270101150000';
+import { disputeNote } from './lead-dispute.js?v=20270101150000';
+import { renderTimeline } from './invoice-timeline.js?v=20270101150000';
+import { noPriceReason, unbillableIds, PRICE_LABEL } from './invoice-lines.js?v=20270101150000';
 
 // ─── Month helpers ───
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -67,10 +69,20 @@ function billingMonth(entry) {
   return str(entry.month).trim();
 }
 
+// The client behind a name on this screen (also one renamed while the window is open).
+const clientNamed = (name) => clientByName(state.clients, name);
+
+// Whose row it is, is decided by the client's id on the row (client-identity.js); the name only for a row without one.
+function isRowOf(name) {
+  const client = clientNamed(name);
+  return client ? (e) => rowIsClients(e, client, 'invoice') : (e) => str(e.clientName) === name;
+}
+
 // ─── Get billable entries for a client/month ───
 function getBillableEntries(client, month) {
+  const theirs = isRowOf(client);
   return state.trackerEntries.filter(e =>
-    str(e.clientName) === client &&
+    theirs(e) &&
     billingMonth(e) === month &&
     str(e.callbackStatus).toLowerCase() !== 'called back' &&
     !str(e.stripeInvoiceId)
@@ -79,8 +91,9 @@ function getBillableEntries(client, month) {
 
 function getExistingInvoices(client, month) {
   const byInvoice = {};
+  const theirs = isRowOf(client);
   for (const e of state.trackerEntries) {
-    if (str(e.clientName) !== client || billingMonth(e) !== month || !str(e.stripeInvoiceId)) continue;
+    if (!theirs(e) || billingMonth(e) !== month || !str(e.stripeInvoiceId)) continue;
     const invId = str(e.stripeInvoiceId);
     if (!byInvoice[invId]) byInvoice[invId] = { invoiceId: invId, entries: [], paidStatus: '' };
     byInvoice[invId].entries.push(e);
@@ -132,13 +145,12 @@ async function sendInvoiceRequest(payload) {
 }
 
 function isRetainerClient(clientName) {
-  const client = state.clients.find(c => str(c.name) === clientName);
-  return str(client?.billingModel) === 'retainer';
+  return billingModelOf(clientName) === 'retainer';
 }
 
 // Rows without a price start unticked and cannot be ticked: the server refuses them (invoice-lines.js).
 function billingModelOf(clientName) {
-  return str(state.clients.find(c => str(c.name) === clientName)?.billingModel);
+  return str(clientNamed(clientName)?.billingModel);
 }
 
 function unbillable(clientName, entries) {
@@ -151,10 +163,10 @@ function priceCell(entry, clientName, cost, currency) {
   return `<span style="font-size:11px;color:${why === 'free' ? 'var(--text-muted)' : '#dc2626'}">${PRICE_LABEL[why]}</span>`;
 }
 
-const invoiceClientId = (clientName) => state.clients.find(c => str(c.name) === clientName)?.id || '';
+const invoiceClientId = (clientName) => clientNamed(clientName)?.id || '';
 
 function getClientCurrency(clientName) {
-  const client = state.clients.find(c => str(c.name) === clientName);
+  const client = clientNamed(clientName);
   return str(client?.retainerCurrency).toLowerCase() || 'usd';
 }
 
@@ -179,7 +191,7 @@ function formatTotals(items) {
 }
 
 function getClientPaymentTerms(clientName) {
-  const client = state.clients.find(c => str(c.name) === clientName);
+  const client = clientNamed(clientName);
   return str(client?.paymentTerms) || 'Net 7';
 }
 
@@ -315,7 +327,7 @@ function renderExistingInvoiceCard(inv) {
 }
 
 function getSetupFeeInfo(clientName) {
-  const c = state.clients.find(cl => str(cl.name) === clientName);
+  const c = clientNamed(clientName);
   if (!c) return null;
   const total = Number(c.setupFeeTotal || 0);
   const deposit = Number(c.setupFeeDeposit || 0);
@@ -338,11 +350,11 @@ function getEffectiveCost(entry, surchargeInfo, surchargeIndex) {
 function getAllBillableClients(month) {
   const clientMap = {};
   for (const e of state.trackerEntries) {
-    const name = str(e.clientName);
-    if (!name || billingMonth(e) !== month) continue;
+    if (billingMonth(e) !== month) continue;
     if (str(e.callbackStatus).toLowerCase() === 'called back') continue;
     if (str(e.stripeInvoiceId)) continue;
-    const client = state.clients.find(c => str(c.name) === name);
+    const client = clientOf(state.clients, e, 'invoice');
+    const name = str(client?.name);
     if (!client || !client.leadCost || str(client.billingModel) === 'retainer') continue;
     if (!clientMap[name]) clientMap[name] = [];
     clientMap[name].push(e);
@@ -454,7 +466,7 @@ function renderLoadingStep(title, subtitle) {
 }
 
 function getClientInfo(clientName) {
-  const client = state.clients.find(c => str(c.name).toLowerCase() === clientName.toLowerCase());
+  const client = clientNamed(clientName);
   return {
     firstName: str(client?.invoiceContactFirstName).trim() || str(client?.contactFirstName) || clientName,
     email: str(client?.notifyEmail) || '',
@@ -496,8 +508,7 @@ function renderDoneStep(m) {
 }
 
 function hasMultipleContacts(clientName) {
-  const extras = ['Dallas Land Care', 'Canopy Land Solutions'];
-  return extras.some(e => e.toLowerCase() === clientName.toLowerCase());
+  return !!clientRules(clientNamed(clientName)).second_invoice_contact;
 }
 
 function renderEmailPreviewStep(m) {
@@ -1065,6 +1076,7 @@ window.invoiceSendEmail = async () => {
   try {
     const payload = {
       action: 'send_invoice_email',
+      clientId: invoiceClientId(m.client),
       clientName: m.client,
       month: m.month,
       emailBody,
@@ -1386,6 +1398,7 @@ window.invoiceBulkSendEmail = async () => {
   try {
     const payload = {
       action: 'send_invoice_email',
+      clientId: invoiceClientId(r.clientName),
       clientName: r.clientName,
       month: m.month,
       emailBody: m.emailBody,

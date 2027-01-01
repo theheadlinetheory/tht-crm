@@ -185,7 +185,7 @@ const REQUIRED_FEATURES = [
   { file: 'deals.js',            needle: 'm.createRenewalCard(deal',              feature: 'Renewal pipeline: Closed Won hands the client to the Renewal board' },
   { file: 'render.js',           needle: 'renderRenewalPipeline()',               feature: 'Client Journey: board rendered under Acquisition' },
   // Client Journey (Aidan, 2026-11-18): churned clients drop off, pay-per-meeting clients never get renewal stages.
-  { file: 'renewal-pipeline.js', needle: "const isChurned = (d) => clientFor(d.company)?.status === 'inactive'", feature: 'Client Journey: churned clients hidden via the client record' },
+  { file: 'renewal-pipeline.js', needle: "const isChurned = (d) => clientOfCard(d)?.status === 'inactive'", feature: 'Client Journey: churned clients hidden via the client record' },
   { file: 'renewal-pipeline.js', needle: 'if (!stageFits(stage, deal.company))',  feature: 'Client Journey: renewal stages are retainer-only' },
   { file: 'term-extensions.js',  needle: 'export async function saveTermExtension', feature: 'Renewals: save a term extension' },
   // Acquisition booking — one list per call type, shared by the deal modal and

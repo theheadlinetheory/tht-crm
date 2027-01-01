@@ -1,16 +1,17 @@
 // ═══════════════════════════════════════════════════════════
 // DEALS — CRUD operations, bulk actions, drag-drop
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites, pendingDealFields, deletedDealIds } from './app.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
-import { sbCreateDeal, sbUpdateDeal, sbPurgeDeal, archiveDealNow, archiveDealsNow, sbRestoreFromArchive, sbCreateActivity, camelToSnake, invokeEdgeFunction, showToast } from './api.js?v=20270101141106';
-import { restoreClears, archiveCard, knownVersion } from './archive-core.js?v=20270101141106';
-import { showAcquisitionRemovalPicker, recordWonOnTimeline } from './removal-reason.js?v=20270101141106';
-import { uid, getToday, str } from './utils.js?v=20270101141106';
-import { requestTrackerRemoval } from './tracker-removal.js?v=20270101141106';
-import { supabase } from './supabase-client.js?v=20270101141106';
-import { optimistic, moveCard, createKeyedQueue } from './write-safety.js?v=20270101141106';
-import { notSaved } from './not-saved.js?v=20270101141106';
+import { state, store, pendingWrites, pendingDealFields, deletedDealIds } from './app.js?v=20270101150000';
+import { render } from './render.js?v=20270101150000';
+import { sbCreateDeal, sbUpdateDeal, sbPurgeDeal, archiveDealNow, archiveDealsNow, sbRestoreFromArchive, sbCreateActivity, camelToSnake, invokeEdgeFunction, showToast } from './api.js?v=20270101150000';
+import { restoreClears, archiveCard, knownVersion } from './archive-core.js?v=20270101150000';
+import { showAcquisitionRemovalPicker, recordWonOnTimeline } from './removal-reason.js?v=20270101150000';
+import { uid, getToday, str } from './utils.js?v=20270101150000';
+import { requestTrackerRemoval } from './tracker-removal.js?v=20270101150000';
+import { supabase } from './supabase-client.js?v=20270101150000';
+import { optimistic, moveCard, createKeyedQueue } from './write-safety.js?v=20270101150000';
+import { notSaved } from './not-saved.js?v=20270101150000';
+import { clientIdAt, stageNow, storedStages } from './client-identity.js?v=20270101150000';
 
 const TODAY = getToday;
 
@@ -82,7 +83,7 @@ export async function deleteDeal(id, archiveStatus, clientName, opts){
         // … and the won client moves on to the Renewal board. The archive row records the win (every won
         // metric reads it); the Renewal card is a new deal (renewal-pipeline.js). Both skip what already exists.
         if(wonAcq){
-          import('./renewal-pipeline.js?v=20270101141106').then(m=>m.createRenewalCard(deal, clientName||deal.company))
+          import('./renewal-pipeline.js?v=20270101150000').then(m=>m.createRenewalCard(deal, clientName||deal.company))
             .catch(e=>console.error('[deleteDeal] renewal card not created:', e));
         }
         requestTrackerRemoval(invokeEdgeFunction, id, status); // never for a delivered lead (A1#1, 2026-11-13)
@@ -108,19 +109,20 @@ export async function purgeDeal(id){
 const MOVE_TIMEOUT_MS = 15000; // a request that never answers counts as a lost answer
 async function moveRow(id, from, to){
   let q = supabase.from('deals').update({ stage: to }).eq('id', id).eq('lead_status', 'active');
-  q = from == null ? q.is('stage', null) : q.eq('stage', from);
+  const names = storedStages(id, from); // two when the card still stands under its client's former name
+  q = from == null ? q.is('stage', null) : names.length > 1 ? q.in('stage', names) : q.eq('stage', from);
   const { data, error } = await q.select('updated_at').abortSignal(AbortSignal.timeout(MOVE_TIMEOUT_MS));
   if(error) throw error;
   return data && data.length ? data[0].updated_at : null;
 }
 async function readRow(id){
-  const { data, error } = await supabase.from('deals').select('stage,updated_at,lead_status').eq('id', id).abortSignal(AbortSignal.timeout(MOVE_TIMEOUT_MS)).maybeSingle();
+  const { data, error } = await supabase.from('deals').select('stage,client_id,updated_at,lead_status').eq('id', id).abortSignal(AbortSignal.timeout(MOVE_TIMEOUT_MS)).maybeSingle();
   if(error) throw error;
-  return data ? { stage: data.stage, updatedAt: data.updated_at, live: data.lead_status === 'active' } : null;
+  return data ? { stage: stageNow(state.clients, data.stage, data.client_id), updatedAt: data.updated_at, live: data.lead_status === 'active' } : null;
 }
 const clearPendingStage = (id, stage) => {
   const pending = pendingDealFields[String(id)];
-  if(pending && pending.stage === stage) delete pending.stage;
+  if(pending && pending.stage === stage){ delete pending.stage; delete pending.clientId; }
   if(pending && Object.keys(pending).length === 0) delete pendingDealFields[String(id)];
 };
 // Show the move at once, save it only if the card is still in the column it was dragged from, and put the card
@@ -137,10 +139,15 @@ function saveMove(id, from, to){
   const newest = () => latestMove.get(key) === mine;
   let done = null;
   latestMove.set(key, mine);
-  // On screen now, whatever is still saving.
-  const shown = card(); if(shown) shown.stage = to;
+  // On screen now, whatever is still saving. The column's client comes with it, as in the database: a card's id
+  // decides where it stands (client-identity.js), so the old one would pull it back at the next sync.
+  const stand = (d, stage, id = clientIdAt(state.clients, d, stage)) => { d.stage = stage; d.clientId = id; };
+  const shown = card(), fromId = shown ? shown.clientId ?? null : null;
+  if(shown) stand(shown, to);
   // So a sync landing during the save doesn't show the old column.
-  (pendingDealFields[key] ||= {}).stage = to;
+  const pending = (pendingDealFields[key] ||= {});
+  pending.stage = to;
+  if(shown) pending.clientId = shown.clientId;
   render();
   return moveQueue(key, () => optimistic({
     apply(){},
@@ -157,7 +164,7 @@ function saveMove(id, from, to){
         serverStage.set(key, to);
         if(newest()){
           clearPendingStage(key, to);
-          const d = card(); if(d && d.stage !== to){ d.stage = to; render(); }
+          const d = card(); if(d && d.stage !== to){ stand(d, to); render(); }
         }
       } catch(e) {
         const before = serverStage.has(key) ? serverStage.get(key) : from;
@@ -169,7 +176,8 @@ function saveMove(id, from, to){
       if(!newest()) return;
       clearPendingStage(key, to);
       const d = card();
-      if(d && d.stage === to) d.stage = serverStage.get(key) ?? from;
+      const back = serverStage.get(key) ?? from;
+      if(d && d.stage === to){ if(back === from) stand(d, from, fromId); else stand(d, back); }
       render();
     },
     onFail(e){
@@ -177,6 +185,13 @@ function saveMove(id, from, to){
       notSaved('Move card', e, { deal: key }, 'Move ' + ((d && (d.company || d.contact)) || 'card') + ' to ' + to);
     },
   })).then(() => done);
+}
+
+/** The stage list on an open card: the same move as a drag (only from the column shown, put back when refused). */
+export async function moveCardStage(id, from, to){
+  pendingWrites.value++;
+  try { return await saveMove(id, from, to); }
+  finally { pendingWrites.value--; }
 }
 
 export async function moveDeal(dealId,newStage){
@@ -190,11 +205,11 @@ export async function moveDeal(dealId,newStage){
   if(!moved) return;
   const fromStage=moved.from;
   if(d && (newStage==='Discovery Scheduled' || newStage==='Demo Scheduled') && d.bookedDate && /^\d{4}-\d{2}-\d{2}$/.test(d.bookedDate)){
-    const { generateAppointmentSequence } = await import('./activities.js?v=20270101141106');
+    const { generateAppointmentSequence } = await import('./activities.js?v=20270101150000');
     generateAppointmentSequence({ ...d, stage: newStage }); // skips steps the card already has
   }
   if(d && newStage==='No Show'){
-    const { assignNoShowSequence } = await import('./activities.js?v=20270101141106');
+    const { assignNoShowSequence } = await import('./activities.js?v=20270101150000');
     assignNoShowSequence(d); // skips steps the card already has for the same day
     if(moved.elsewhere) return; // whoever made the move wrote the mark
     // The stage is overwritten the moment the card moves on; the Timeline is not. Write the no-show as the mark
@@ -202,7 +217,7 @@ export async function moveDeal(dealId,newStage){
     // rebooks (Cole McRae, 2026-10-09: no-show on 10-05, rebooked, card moved to Under Review — the no-show vanished
     // and the ledger read the missed slot as the held demo).
     try {
-      const { markDemo, markDisco } = await import('./disco-outcome.js?v=20270101141106');
+      const { markDemo, markDisco } = await import('./disco-outcome.js?v=20270101150000');
       const asOf = /^\d{4}-\d{2}-\d{2}$/.test(String(d.bookedDate||'')) ? d.bookedDate : undefined;
       const opts = asOf ? { asOf } : undefined;
       if (['Demo Scheduled','Under Review','Waiting for Payment/Contract'].includes(fromStage)) await markDemo(dealId, 'No-Show', opts);
@@ -261,7 +276,7 @@ export async function bulkAddActivity(){
   if(!dueDate||!dueDate.match(/^\d{4}-\d{2}-\d{2}$/)) return;
   const ids=[...state.bulkSelected];
   if(!confirm('Add "'+subject+'" activity to '+ids.length+' deal'+(ids.length!==1?'s':'')+'?')) return;
-  const { addActivity } = await import('./activities.js?v=20270101141106');
+  const { addActivity } = await import('./activities.js?v=20270101150000');
   for(const dealId of ids){
     addActivity(dealId,{type,subject,dueDate,dayLabel:''});
   }
@@ -349,7 +364,7 @@ window.doBulkMoveToNurture = () => {
 
 export async function bulkRestoreFromArchive(){
   const ids=[...state.bulkSelected];
-  const { confirmRestore } = await import('./archive.js?v=20270101141106');
+  const { confirmRestore } = await import('./archive.js?v=20270101150000');
   if(!await confirmRestore(ids)) return;
   state.bulkSelected=new Set();
   state.bulkMode=false;
@@ -371,7 +386,7 @@ export async function bulkRestoreFromArchive(){
   // A card that moved column, or came back without its appointment, is worth a word.
   else if(notes.length) showToast(`${notes.length} of ${ids.length} restored: ${notes[0]}${notes.length>1?' (and others like it)':''}`, 'success');
   // After the counter is back down: initialSync does nothing while a write is in flight.
-  const { initialSync } = await import('./api.js?v=20270101141106');
+  const { initialSync } = await import('./api.js?v=20270101150000');
   await initialSync();
 }
 

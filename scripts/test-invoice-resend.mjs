@@ -2,6 +2,7 @@
 // "already sent" is never shown as a new send. Runs the real js/invoice.js with its imports replaced by stubs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { clientByName, clientOf, rowIsClients } from '../js/client-identity.js';
 
 const calls = [], alerts = [];
 let reply = () => ({ ok: true });
@@ -11,6 +12,7 @@ globalThis.window = globalThis;
 globalThis.alert = (m) => alerts.push(m);
 globalThis.document = { getElementById: () => null };
 globalThis.__stubs = {
+  clientByName, clientOf, rowIsClients,
   state, pendingWrites: { value: 0 }, render: () => {}, esc: (s) => String(s ?? ''), str: (s) => String(s ?? ''),
   jsArg: (s) => JSON.stringify(s), disputeNote: () => '', renderTimeline: () => '',
   invokeEdgeFunction: async (fn, body) => { calls.push([fn, body]); return reply(); },

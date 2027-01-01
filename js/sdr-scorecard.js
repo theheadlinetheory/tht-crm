@@ -8,21 +8,22 @@
 // their daily dial minimum (150; no hours target). Bookings come from the Lead Tracker
 // (cold-call rows, by setter; blank setter = Ioannis). Math: sdr-metrics.js.
 // ═══════════════════════════════════════════════════════════
-import { state } from './app.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
-import { esc } from './utils.js?v=20270101141106';
-import { registerActions } from './delegate.js?v=20270101141106';
-import { supabase } from './supabase-client.js?v=20270101141106';
-import { selectAllPages } from './paging.js?v=20270101141106';
-import { scorecard, etDay, GAP_MIN, sessionsOf } from './sdr-metrics.js?v=20270101141106';
-import { timeForDay, timeTotals } from './sdr-time.js?v=20270101141106';
-import { renderTimeline } from './sdr-timeline.js?v=20270101141106';
-import { renderTeamView, teamOf } from './sdr-team-view.js?v=20270101141106';
-import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, mondayOf, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20270101141106';
+import { clientOf } from './client-identity.js?v=20270101150000';
+import { clientRules } from './client-rules.js?v=20270101150000';
+import { state } from './app.js?v=20270101150000';
+import { render } from './render.js?v=20270101150000';
+import { esc } from './utils.js?v=20270101150000';
+import { registerActions } from './delegate.js?v=20270101150000';
+import { supabase } from './supabase-client.js?v=20270101150000';
+import { selectAllPages } from './paging.js?v=20270101150000';
+import { scorecard, etDay, GAP_MIN, sessionsOf } from './sdr-metrics.js?v=20270101150000';
+import { timeForDay, timeTotals } from './sdr-time.js?v=20270101150000';
+import { renderTimeline } from './sdr-timeline.js?v=20270101150000';
+import { renderTeamView, teamOf } from './sdr-team-view.js?v=20270101150000';
+import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, mondayOf, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20270101150000';
 
 const PERIODS = [{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }];
 const DEFAULT_SETTER = 'Ioannis';
-const EXCLUDED_CLIENTS = ['landy rose media'];
 const SDR_COLORS = ['#4f46e5', '#f59e0b', '#10b981', '#ef4444'];
 const CARD = 'background:#fff;border-radius:10px;padding:16px;border:1px solid var(--border)';
 const RED = '#dc2626';
@@ -87,7 +88,7 @@ function bookedIso(dateAdded) {
 function coldCallBookings() {
   return (state.trackerEntries || [])
     .filter((e) => e.leadSource === 'cold_call')
-    .filter((e) => !EXCLUDED_CLIENTS.includes(String(e.clientName || '').trim().toLowerCase()))
+    .filter((e) => !clientRules(clientOf(state.clients, e)).not_in_setter_stats)
     .map((e) => ({ setter: String(e.setter || '').trim() || DEFAULT_SETTER, day: bookedIso(e.dateAdded) }))
     .filter((b) => b.day);
 }

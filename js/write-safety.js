@@ -14,6 +14,16 @@ export class NotSavedError extends Error {
   }
 }
 
+/** The database allows one live cold-call card per client and number; what to tell the person it refused. */
+export const ONE_CALL_CARD = 'this client already has a live cold-call card with this number, and there can be only one. Work on that card, or archive it first';
+
+/** Why a save was refused, in plain words where the database only names its rule; else the error's own words. */
+export function refusalWords(err) {
+  const said = [err?.message, err?.details].join(' ');
+  if (said.includes('deals_live_cold_call_phone_uniq')) return ONE_CALL_CARD[0].toUpperCase() + ONE_CALL_CARD.slice(1) + '.';
+  return (err && err.message) || String(err || 'unknown error');
+}
+
 /** For a supabase write that ended in .select(): throws on an error or when fewer than `min` rows came back. */
 export function requireRows(result, min = 1) {
   if (result.error) throw result.error;

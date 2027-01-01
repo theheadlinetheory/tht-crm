@@ -1,17 +1,18 @@
 // ═══════════════════════════════════════════════════════════
 // ARCHIVE — Admin archive (Deals sheet archive), load/render
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
-import { sbGetArchive, sbGetArchiveSnapshots, sbRestoreFromArchive, normalizeRow, supabase } from './api.js?v=20270101141106';
-import { checked } from './write-safety.js?v=20270101141106';
-import { notSaved } from './not-saved.js?v=20270101141106';
-import { snapshotToCard, restoreClears, deliveredOn } from './archive-core.js?v=20270101141106';
-import { esc, str, fmtDate } from './utils.js?v=20270101141106';
-import { registerActions } from './delegate.js?v=20270101141106';
-import { openDeal } from './deal-modal.js?v=20270101141106';
-import { filterSelect } from './html-helpers.js?v=20270101141106';
-import { loadJourneys, journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20270101141106';
+import { state, store, pendingWrites, deletedDealIds } from './app.js?v=20270101150000';
+import { render } from './render.js?v=20270101150000';
+import { sbGetArchive, sbGetArchiveSnapshots, sbRestoreFromArchive, normalizeRow, supabase } from './api.js?v=20270101150000';
+import { checked } from './write-safety.js?v=20270101150000';
+import { notSaved } from './not-saved.js?v=20270101150000';
+import { snapshotToCard, restoreClears, deliveredOn } from './archive-core.js?v=20270101150000';
+import { esc, str, fmtDate } from './utils.js?v=20270101150000';
+import { registerActions } from './delegate.js?v=20270101150000';
+import { openDeal } from './deal-modal.js?v=20270101150000';
+import { filterSelect } from './html-helpers.js?v=20270101150000';
+import { loadJourneys, journeyFor, LEFT_AT_OPTIONS, WHY_OPTIONS } from './archive-journey.js?v=20270101150000';
+import { adoptArchive } from './client-identity.js?v=20270101150000';
 
 export async function loadArchive(silent){
   if(!silent){
@@ -33,11 +34,12 @@ export async function loadArchive(silent){
           stage: row.stage || '',
           clientName: row.client_name || row.stage || '',
           location: row.location || '',
+          clientId: row.client_id || null,
         };
         if(deal.archiveStatus && deal.archiveStatus.startsWith('Passed Off')) deal.archiveStatus='Passed Off';
         return deal;
       });
-      store.setArchiveData(parsed, {silent: true});
+      store.setArchiveData(adoptArchive(parsed, state.clients), {silent: true});
     }
     await loadJourneys(); // where each lead left the funnel, and why — for the two filters on both archive screens
   } catch(e){ console.warn('Failed to load archive:', e); }
@@ -215,7 +217,7 @@ export async function restoreFromArchive(id){
   deletedDealIds.delete(String(id));
   localStorage.setItem('tht_deletedDeals',JSON.stringify([...deletedDealIds]));
   store.removeArchiveItem(id);
-  const { initialSync, showToast } = await import('./api.js?v=20270101141106');
+  const { initialSync, showToast } = await import('./api.js?v=20270101150000');
   showToast(out.already ? 'That deal was already back on the board.' : ('Restored. ' + (out.note || '')).trim(), 'success');
   await initialSync();
 }

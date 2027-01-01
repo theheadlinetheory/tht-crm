@@ -13,7 +13,7 @@
 // "Call back" rings from the line they called (lines are shared between clients, so the line is never used to guess
 // the client — only so they see a number they know).
 // "Rep" filters the tab to the callers one rep dialled last (Aidan 2026-12-14); it does not change the sub-tab badge.
-// The rep is the LOGIN that made the dial (cold_calls.agent_email), never inbound_calls.last_dial_agent: that is the
+// The rep is the LOGIN that made the dial (callback_dialers), never inbound_calls.last_dial_agent: that is the
 // JustCall display name, which changes over time and is shared between seats ("Marcell C" / "Marcell .C" /
 // "Ivan Kolesnikov" are one login, "Aidan Hutchinson" is two). The dropdown lists the same reps as Manager → "View the queue as".
 // An SDR sees only the callers they dialled last themselves (Lars, 2026-12-18: a rep must never get callbacks from
@@ -25,22 +25,25 @@
 // An unmatched caller's voicemail is transcribed by callback-sync (Aidan 2026-12-22) and shown under the row; a company,
 // full name or number they said can become a suggestion the same way ("in their voicemail they said …").
 
-import { state } from './app.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
-import { supabase } from './supabase-client.js?v=20270101141106';
-import { esc, str } from './utils.js?v=20270101141106';
-import { currentUser, isSdr } from './auth.js?v=20270101141106';
-import { registerActions } from './delegate.js?v=20270101141106';
-import { callNumberInJustCall } from './dialer.js?v=20270101141106';
-import { selectAllPages } from './paging.js?v=20270101141106';
-import { applyCallEvent, liveClaim } from './callback-state.js?v=20270101141106';
-import { reportError } from './error-report.js?v=20270101141106';
+import { state } from './app.js?v=20270101150000';
+import { render } from './render.js?v=20270101150000';
+import { supabase } from './supabase-client.js?v=20270101150000';
+import { esc, str } from './utils.js?v=20270101150000';
+import { currentUser, isSdr } from './auth.js?v=20270101150000';
+import { registerActions } from './delegate.js?v=20270101150000';
+import { callNumberInJustCall } from './dialer.js?v=20270101150000';
+import { selectAllPages } from './paging.js?v=20270101150000';
+import { adoptRows, clientOfCard, keepNames } from './client-identity.js?v=20270101150000';
+import { applyCallEvent, liveClaim } from './callback-state.js?v=20270101150000';
+import { reportError } from './error-report.js?v=20270101150000';
 
 const LOOKBACK_DAYS = 30;
 const RECENT_DAYS = 14;     // open callbacks older than this fold away under "Older"
 const DONE_SHOW_DAYS = 7;
 
-const cb = { rows: null, loading: false, error: '', attaching: null, showOlder: false, showDone: false, channel: null, pending: [], dropped: false, rep: '', side: 'all', dialer: new Map(), nameEmail: new Map() };
+const cb = { rows: null, loading: false, error: '', attaching: null, showOlder: false, showDone: false, channel: null, pending: [], dropped: false, rep: '', side: 'all', dialer: new Map() };
+
+keepNames(() => { if (cb.rows) adoptRows(cb.rows, state.clients); });
 
 const SOURCE = {
   deal: ['CRM card', '#dcfce7', '#15803d'],
@@ -85,44 +88,22 @@ async function loadCallbacks() {
   } catch (e) { error = e; reportError('callbacks_load', e); }
   for (const p of cb.pending) rows = applyCallEvent(rows, p, sinceIso());
   cb.pending = [];
-  await loadDialers(rows).catch(() => null);
-  cb.rows = rows;
+  await loadDialers().catch(e => reportError('callbacks_dialers', e));
+  cb.rows = adoptRows(rows, state.clients);
   cb.error = error ? error.message : '';
   cb.loading = false;
   render();
 }
 
-/** Which login made each caller's last dial. Fills cb.dialer (inbound call_id → email) and cb.nameEmail (a JustCall
- *  display name → email, only for names that belong to one login) as the fallback when the dial row is not found. */
-async function loadDialers(rows, keep = false) {
-  const phones = [...new Set(rows.filter(r => r.last_dial_at && r.phone10).map(r => r.phone10))];
-  const dials = [];
-  for (let i = 0; i < phones.length; i += 150) {
-    const part = phones.slice(i, i + 150);
-    dials.push(...await selectAllPages(() => supabase.from('cold_calls').select('call_id,phone10,agent_email,agent_name,called_at')
-      .in('phone10', part).order('called_at', { ascending: false }).order('call_id', { ascending: false })));
-  }
-  const byPhone = new Map(), names = new Map();
-  for (const d of dials) {
-    const e = str(d.agent_email).toLowerCase();
-    if (!e) continue;
-    if (!byPhone.has(d.phone10)) byPhone.set(d.phone10, []);
-    byPhone.get(d.phone10).push({ e, t: Date.parse(d.called_at) });
-    if (d.agent_name) names.set(d.agent_name, names.has(d.agent_name) && names.get(d.agent_name) !== e ? '' : e);
-  }
-  const dialer = new Map();
-  for (const r of rows) {
-    if (!r.last_dial_at) continue;
-    const t = Date.parse(r.last_dial_at), list = byPhone.get(r.phone10) || [];
-    const hit = list.find(d => Math.abs(d.t - t) < 60000) || list.find(d => d.t <= t);
-    if (hit) dialer.set(r.call_id, hit.e);
-  }
-  const known = new Map([...names].filter(([, e]) => e));
-  cb.dialer = keep ? new Map([...cb.dialer, ...dialer]) : dialer;
-  cb.nameEmail = keep ? new Map([...cb.nameEmail, ...known]) : known;
+/** Which login made each caller's last dial, answered by the database (callback_dialers): a rep gets only their own
+ *  callers, a manager everyone's. Fills cb.dialer (inbound call_id → email). No argument: the whole list again;
+ *  since: also the calls from then on. On an error the answers we had stay. */
+async function loadDialers(since) {
+  const found = await selectAllPages(() => supabase.rpc('callback_dialers', { p_since: since || sinceIso() }).order('call_id', { ascending: false }));
+  cb.dialer = new Map([...(since ? cb.dialer : []), ...found.map(d => [d.call_id, str(d.agent_email).toLowerCase()])]);
 }
 /** The login that dialled this caller last, or '' when there is no dial (or it can't be tied to a login). */
-const dialerOf = r => cb.dialer.get(r.call_id) || cb.nameEmail.get(r.last_dial_agent) || '';
+const dialerOf = r => cb.dialer.get(r.call_id) || '';
 
 const typing = () => document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
 const repaint = () => { if (state.pipeline === 'cold_calling' && !typing()) render(); };
@@ -134,10 +115,10 @@ function watch() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'inbound_calls' }, async (p) => {
       if (cb.loading) { cb.pending.push(p); return; }
       if (!cb.rows) return;
-      cb.rows = applyCallEvent(cb.rows, p, sinceIso());
+      cb.rows = adoptRows(applyCallEvent(cb.rows, p, sinceIso()), state.clients);
       const row = p.new;
       if (row && row.last_dial_at && !cb.dialer.has(row.call_id)) {
-        await loadDialers([row], true).catch(() => null);
+        await loadDialers(row.called_at).catch(e => reportError('callbacks_dialers', e));
       }
       repaint();
     })
@@ -322,8 +303,8 @@ export function renderCallbacks(section, canSee, reps = []) {
     + (done.length ? section(`Dealt with, last ${DONE_SHOW_DAYS} days (${done.length})`, toggle('cbToggleDone', cb.showDone, done.length, 'them') + (cb.showDone ? '<div style="margin-top:8px">' + list(done) + '</div>' : '')) : '');
 }
 
-/** The client a card belongs to, the same way callback-sync reads it. */
-const dealClient = d => str(d.coldCallClient) || (str(d.pipeline) === 'Client' ? str(d.stage) : '') || null;
+/** The client a card belongs to: by its id; without one from the card's text, the way callback-sync reads it. */
+const dealClient = d => clientOfCard(state.clients, { pipeline: d.pipeline || '?', stage: d.stage, clientId: d.clientId })?.name || str(d.coldCallClient) || (str(d.pipeline) === 'Client' ? str(d.stage) : '') || null;
 /** The card's side, by callback-sync's rule (lib.ts candidateSide): keep the two in step. */
 const dealSide = d => (dealClient(d) ? 'client' : ['Acquisition', 'Nurture', 'Renewal'].includes(str(d.pipeline)) ? 'acquisition' : 'unknown');
 

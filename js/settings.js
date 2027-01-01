@@ -2,29 +2,33 @@
 // SETTINGS — Settings panel, auto-save, apply settings
 // ═══════════════════════════════════════════════════════════
 import { state, pendingWrites, settingsOpen, setSettingsOpen, settingsTab, setSettingsTab,
-         settingsDraft, setSettingsDraft, clientsSubTab, setClientsSubTab } from './app.js?v=20270101141106';
-import { ACQUISITION_STAGES, NURTURE_STAGES, SOP_DAYS, CLIENT_SOP_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, CLIENT_INFO_SHEET_ID, SEQUENCE_TEMPLATES } from './config.js?v=20270101141106';
-import { render } from './render.js?v=20270101141106';
-import { sbBatchUpdateClients, sbUpdateClient, sbSaveSettings, camelToSnake, supabase, invokeEdgeFunction, showToast, sbDeleteFile, sbGetSignedUrl } from './api.js?v=20270101141106';
-import { renderRoutingRules } from './routing-rules.js?v=20270101141106';
-import { renderCcSmsSwitches } from './cc-sms-switches.js?v=20270101141106';
-import { esc, jsArg, str, svgIcon } from './utils.js?v=20270101141106';
-import { isAdmin, isStaff, currentUser, loadAllUsers, updateUserRole, updateUserName, updateUserTagColor, updateUserPhoto, deleteUser, getOwnerColor as authGetOwnerColor, TAG_PALETTE } from './auth.js?v=20270101141106';
-import { lookupClientInfo } from './client-info.js?v=20270101141106';
-import { findPolygonForClient, invalidateServiceAreaCache } from './maps.js?v=20270101141106';
-import { renderDocumentsSection, initDocumentHandlers } from './documents.js?v=20270101141106';
-import { DEFAULT_BOOKING_SMS_TEMPLATE } from './booking-sms.js?v=20270101141106';
-import { renderRetainerBilling } from './retainer-billing.js?v=20270101141106';
-import { renderCalendarShareField } from './calendar-share-setting.js?v=20270101141106';
-import { snapshotRows, diffRows, commitRows, snapshotSettings, diffSettings, commitSettings } from './settings-diff.js?v=20270101141106';
-import { stripeCustomerFieldHtml, saveStripeCustomerId } from './stripe-customer.js?v=20270101141106';
-import { renderAutoChargeToggle } from './auto-charge.js?v=20270101141106';
-import { showClientEndPicker, clearClientEnd } from './client-end.js?v=20270101141106';
-import { setupBadge, setupBanner } from './client-setup-status.js?v=20270101141106';
-import { renderExternalAccessSettings, loadExternalAccess } from './external-access.js?v=20270101141106';
-import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20270101141106';
-import { checked } from './write-safety.js?v=20270101141106';
-import { notSaved } from './not-saved.js?v=20270101141106';
+         settingsDraft, setSettingsDraft, clientsSubTab, setClientsSubTab } from './app.js?v=20270101150000';
+import { ACQUISITION_STAGES, NURTURE_STAGES, SOP_DAYS, CLIENT_SOP_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, CLIENT_INFO_SHEET_ID, SEQUENCE_TEMPLATES } from './config.js?v=20270101150000';
+import { render } from './render.js?v=20270101150000';
+import { sbBatchUpdateClients, sbUpdateClient, camelToSnake, supabase, invokeEdgeFunction, showToast, sbDeleteFile, renamedClient } from './api.js?v=20270101150000';
+import { renderRoutingRules } from './routing-rules.js?v=20270101150000';
+import { renderCcSmsSwitches } from './cc-sms-switches.js?v=20270101150000';
+import { esc, jsArg, str, svgIcon } from './utils.js?v=20270101150000';
+import { isAdmin, isStaff, currentUser, loadAllUsers, updateUserRole, updateUserName, updateUserTagColor, updateUserPhoto, deleteUser, getOwnerColor as authGetOwnerColor, TAG_PALETTE } from './auth.js?v=20270101150000';
+import { lookupClientInfo } from './client-info.js?v=20270101150000';
+import { findPolygonForClient, invalidateServiceAreaCache } from './maps.js?v=20270101150000';
+import { renderDocumentsSection, initDocumentHandlers } from './documents.js?v=20270101150000';
+import { DEFAULT_BOOKING_SMS_TEMPLATE } from './booking-sms.js?v=20270101150000';
+import { renderRetainerBilling } from './retainer-billing.js?v=20270101150000';
+import { renderCalendarShareField } from './calendar-share-setting.js?v=20270101150000';
+import { renderGhlKeyField } from './ghl-key-setting.js?v=20270101150000';
+import { snapshotRows, diffRows, commitRows, snapshotSettings, diffSettings, commitSettings } from './settings-diff.js?v=20270101150000';
+import { renameFieldHtml, renameClientTo, campaignsHtml, moveCampaignTo, releaseName } from './client-rename.js?v=20270101150000';
+import { stripeCustomerFieldHtml, saveStripeCustomerId } from './stripe-customer.js?v=20270101150000';
+import { renderAutoChargeToggle } from './auto-charge.js?v=20270101150000';
+import { showClientEndPicker, clearClientEnd } from './client-end.js?v=20270101150000';
+import { setupBadge, setupBanner } from './client-setup-status.js?v=20270101150000';
+import { renderExternalAccessSettings, loadExternalAccess } from './external-access.js?v=20270101150000';
+import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20270101150000';
+import { replaceSetting, replaceText } from './settings-merge.js?v=20270101150000';
+import { checked } from './write-safety.js?v=20270101150000';
+import { notSaved } from './not-saved.js?v=20270101150000';
+import { writeKept } from './kept-data.js?v=20270101150000';
 
 export function getDefaultSettings(){
   return {
@@ -55,6 +59,7 @@ export function openSettings(defaultTab){
   // What was loaded — saves send only the differences (settings-diff.js). (Tim, 2026-11-12)
   _clientSnap = snapshotRows(state.clients.filter(c=>c.id).map(buildClientUpdate));
   _settingsSnap = snapshotSettings(draft);
+  _settingsStored = snapshotSettings(Object.fromEntries(Object.keys(draft).map(k=>[k, state.storedSettings?.[k] ?? null])));
   setSettingsOpen(true);
   renderSettingsPanel();
 }
@@ -110,6 +115,7 @@ window.toggleClientAccordion = function(clientId){
 // Snapshots taken when Settings opens; see saveChangedSettings(). (Tim, 2026-11-12)
 let _clientSnap = new Map();
 let _settingsSnap = {};
+let _settingsStored = {}; // what the database held per key at that moment (null = nothing): a save replaces only that
 // A client edited before it was in the snapshot (e.g. it arrived after Settings opened):
 // snapshot it as it is right now, before the edit lands.
 function ensureClientSnap(c){ if(c && c.id) snapshotRows([buildClientUpdate(c)], _clientSnap, false); }
@@ -122,10 +128,30 @@ async function saveChangedSettings(){
   const clientUpdates = diffRows(state.clients.filter(c=>c.id).map(buildClientUpdate), _clientSnap);
   const settingsChanged = diffSettings(settingsDraft, _settingsSnap);
   const writes = [];
-  if(Object.keys(settingsChanged).length) writes.push(sbSaveSettings(settingsChanged).then(()=>commitSettings(settingsChanged, _settingsSnap)));
+  for(const [key, value] of Object.entries(settingsChanged)) writes.push(saveWholeSetting(key, value));
   if(clientUpdates.length) writes.push(sbBatchUpdateClients(clientUpdates.map(({id, ...f}) => ({id, ...camelToSnake(f)}))).then(()=>commitRows(clientUpdates, _clientSnap)));
-  await Promise.all(writes);
+  const done = await Promise.all(writes);
+  if(done.includes(false)) throw new Error('someone else changed a setting in between'); // said on screen already
 }
+
+// A stage list, a call plan or a template is edited as a whole. It is written only while the database still holds what
+// this person opened; otherwise theirs is shown and the change has to be made again on top of it.
+async function saveWholeSetting(key, value){
+  const sent = JSON.parse(JSON.stringify(value));
+  let r = await replaceSetting(supabase, key, sent, _settingsStored[key]);
+  if(!r.saved && r.value === null) r = await replaceSetting(supabase, key, sent, null); // nothing stored: nobody's change to lose
+  _settingsStored[key] = r.value;
+  state.storedSettings = { ...(state.storedSettings||{}), [key]: r.value };
+  if(r.saved){ commitSettings({[key]: sent}, _settingsSnap); return true; }
+  settingsDraft[key] = JSON.parse(JSON.stringify(r.value));
+  commitSettings({[key]: r.value}, _settingsSnap);
+  applyDraft();
+  renderSettingsPanel();
+  showToast(`Someone else changed "${key.replace(/_/g,' ')}" while you had Settings open. It now shows theirs: please make your change again.`, 'error');
+  return false;
+}
+// The draft holds only the keys edited here; the other settings in memory stay as they are.
+const applyDraft = () => applySettings({ ...(state.savedSettings||{}), ...settingsDraft });
 
 function buildClientUpdate(c) {
   const u = {
@@ -183,7 +209,6 @@ function buildClientUpdate(c) {
     ...('calendarGroup' in c ? { calendarGroup: str(c.calendarGroup).trim() } : {})
   };
   if(c.ghlLocationId) u.ghlLocationId = c.ghlLocationId;
-  if(c.ghlApiKey) u.ghlApiKey = c.ghlApiKey;
   if(c.ghlPipelineId) u.ghlPipelineId = c.ghlPipelineId;
   if(c.ghlStageId) u.ghlStageId = c.ghlStageId;
   return u;
@@ -197,7 +222,7 @@ export function debouncedAutoSave(){
   if(statusEl) statusEl.textContent = 'Unsaved changes...';
   _autoSaveTimer = setTimeout(async ()=>{
     try{
-      applySettings(settingsDraft);
+      applyDraft();
       await saveChangedSettings();
       const s = document.getElementById('settings-autosave-status');
       if(s) s.textContent = '\u2713 Auto-saved';
@@ -212,7 +237,7 @@ export function debouncedAutoSave(){
 export function applySettings(s, skipCache){
   if(!s) return;
   state.savedSettings = s;
-  if(!skipCache) try{ localStorage.setItem('tht_settings',JSON.stringify(s)); }catch(e){}
+  if(!skipCache) writeKept('tht_settings',JSON.stringify(s));
   if(s.acquisition_stages){
     ACQUISITION_STAGES.length=0;
     s.acquisition_stages.forEach(st=>ACQUISITION_STAGES.push({id:st.id||st.label,label:st.label,color:st.color}));
@@ -338,7 +363,7 @@ export function refreshSettingsBody(){
   else if(settingsTab==='dialer') {
     if (!window._dialerFieldsLoaded) {
       window._dialerFieldsLoaded = true;
-      import('./number-health.js?v=20270101141106').then(m => m.loadNumberHealth().then(() => refreshSettingsBody())).catch(() => {});
+      import('./number-health.js?v=20270101150000').then(m => m.loadNumberHealth().then(() => refreshSettingsBody())).catch(() => {});
     }
     h=renderDialerSettings();
     h+=renderCcSmsSwitches();
@@ -507,6 +532,46 @@ window.saveStripeCustomer = async (clientId, btn) => {
   } finally { btn.disabled = false; }
 };
 
+const rpcCall = (fn, args) => supabase.rpc(fn, args);
+const clientRow = (id) => state.clients.find(x => str(x.id) === str(id));
+// One button at a time; the screen shows the result in every open list.
+async function withButton(btn, work){
+  btn.disabled = true;
+  pendingWrites.value++; // a full sync waits, so it can not bring the old name back half way
+  try { if(await work()){ if(settingsOpen) renderSettingsPanel(); render(); } }
+  finally { pendingWrites.value--; btn.disabled = false; }
+}
+window.renameClient = (clientId, btn) => withButton(btn, async () => {
+  const client = clientRow(clientId), input = document.getElementById(`client-rename-${clientId}`);
+  return !!client && !!input && renameClientTo({ client, value: input.value, rpc: rpcCall, confirm: (q) => window.confirm(q), toast: showToast,
+    renamed: (id, name) => renamedClient({ id, name }) });
+});
+window.releaseFormerName = (clientId, name, btn) => withButton(btn, async () => {
+  const client = clientRow(clientId);
+  if(!client || !await releaseName({ client, name, rpc: rpcCall, confirm: (q) => window.confirm(q), toast: showToast })) return false;
+  client.formerNames = client.formerNames.filter(n => n !== name);
+  return true;
+});
+window.showLinkedCampaigns = async (clientId) => {
+  const host = document.getElementById(`client-campaigns-${clientId}`), client = clientRow(clientId);
+  if(!host || !client) return;
+  const { data, error } = await supabase.from('client_campaigns').select('sl_campaign_id,campaign_name').eq('client_id', client.id).order('campaign_name').limit(1000);
+  if(error){ host.textContent = 'Could not load the campaigns: ' + error.message; return; }
+  const others = state.clients.filter(c => c !== client && c.status !== 'inactive').sort((a,b) => str(a.name).localeCompare(str(b.name)));
+  host.innerHTML = campaignsHtml(data || [], client, others, { esc, jsArg });
+};
+window.moveCampaign = async (campaignId, fromId, select) => {
+  const from = clientRow(fromId), to = clientRow(select.value);
+  select.disabled = true;
+  try {
+    if(from && to && await moveCampaignTo({ campaignId, from, to, rpc: rpcCall, confirm: (q) => window.confirm(q), toast: showToast })){
+      from.campaignIds = (from.campaignIds || []).filter(x => x !== campaignId);
+      to.campaignIds = [...(to.campaignIds || []), campaignId];
+      window.showLinkedCampaigns(fromId);
+    }
+  } finally { select.disabled = false; select.value = ''; }
+};
+
 function renderClientsSettings(){
   let h=`<div style="padding:16px 0">
     <h4 style="font-size:13px;font-weight:700;color:var(--text);margin:0 0 4px">Client Configuration</h4>
@@ -556,6 +621,7 @@ function renderClientsSettings(){
       <div class="client-body" style="display:${isExpanded?'block':'none'};padding:0 14px 14px">
 
       ${setupBanner(c)}
+      ${isAdmin()?renameFieldHtml(c,{esc,jsArg}):''}
 
       <div style="margin-bottom:10px">
         <label style="font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px">Campaign Keywords</label>
@@ -852,14 +918,7 @@ function renderClientsSettings(){
             oninput="updateClientField(${jsArg(c.id)},'ghlLocationId',this.value);debouncedAutoSave()"
             style="width:100%;box-sizing:border-box;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font);background:var(--card);color:var(--text);margin-top:3px">
         </div>
-        <div style="margin-bottom:6px;position:relative">
-          <label style="font-size:10px;font-weight:600;color:var(--text-muted)">GHL API Key</label>
-          <input type="password" id="ghl-key-${esc(c.id)}" placeholder="pit-..." value="${esc(str(c.ghlApiKey))}"
-            oninput="updateClientField(${jsArg(c.id)},'ghlApiKey',this.value);debouncedAutoSave()"
-            style="width:100%;box-sizing:border-box;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font);background:var(--card);color:var(--text);margin-top:3px">
-          <button onclick="const i=document.getElementById('ghl-key-${esc(c.id)}');i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'Show':'Hide'"
-            style="position:absolute;right:6px;top:20px;border:none;background:none;color:var(--text-muted);cursor:pointer;font-size:10px;font-family:var(--font)">Show</button>
-        </div>
+        ${renderGhlKeyField(c)}
         <div style="display:flex;gap:6px;margin-bottom:2px">
           <div style="flex:1">
             <label style="font-size:10px;font-weight:600;color:var(--text-muted)">Pipeline ID</label>
@@ -934,7 +993,7 @@ function renderClientsSettings(){
         ${_inactiveClients.map(c=>`<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px;border-top:1px solid var(--border)">
           <span style="font-size:13px;font-weight:500;color:var(--text-muted)">${esc(c.name)}</span>
           <button class="btn btn-ghost" style="font-size:11px;padding:3px 10px;background:#f0fdf4;color:#059669;border:1px solid #a7f3d0" onclick="restoreClient(${jsArg(c.id)})">Restore</button>
-        </div>${isAdmin()?`<div style="padding:0 14px">${stripeCustomerFieldHtml(c,{esc,jsArg})}</div>`:''}`).join('')}
+        </div>${isAdmin()?`<div style="padding:0 14px">${renameFieldHtml(c,{esc,jsArg})}${stripeCustomerFieldHtml(c,{esc,jsArg})}</div>`:''}`).join('')}
       </div>
     </div>`;
   }
@@ -1380,10 +1439,17 @@ export function uploadKml(clientId){
 export async function downloadKml(clientId){
   const c=state.clients.find(x=>str(x.id)===str(clientId));
   if(!c) return;
-  const slug=c.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-+$/,'');
-  const storagePath='service-areas/'+slug+'.kml';
+  const slugOf=(name)=>name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-+$/,'');
+  const slug=slugOf(c.name);
   try {
-    const url=await sbGetSignedUrl(storagePath,300);
+    // The file is stored under the name the client had when it was uploaded: after a rename, look there too.
+    let url='', missing=null;
+    for(const s of new Set([c.name,...(c.formerNames||[])].map(slugOf))){
+      const { data, error }=await supabase.storage.from('client-documents').createSignedUrl('service-areas/'+s+'.kml',300);
+      if(data?.signedUrl){ url=data.signedUrl; break; }
+      missing=missing||error;
+    }
+    if(!url) throw missing||new Error('not found');
     const a=document.createElement('a');
     a.href=url;
     a.download=slug+'.kml';
@@ -1449,7 +1515,7 @@ export function updateClientCalendly(name, url){
 
 export async function saveSettingsToSheet(){
   captureClientInputs();
-  applySettings(settingsDraft);
+  applyDraft();
   render();
   const btn=document.querySelector('.settings-footer .btn-primary');
   if(btn){ btn.textContent='Saving...'; btn.disabled=true; }
@@ -1641,9 +1707,11 @@ function renderAISettings(){
   </div>`;
 }
 
+let _aiTemplateReadAt = null; // when the template shown was last saved: a save replaces only that version
 async function loadAISettings(){
   try {
-    const { data } = await supabase.from('crm_settings').select('value').eq('key','passoff_template').single();
+    const { data } = await supabase.from('crm_settings').select('value,updated_at').eq('key','passoff_template').maybeSingle();
+    _aiTemplateReadAt = data ? data.updated_at : null;
     if(data && data.value) _aiPassoffTemplate = data.value;
     else _aiPassoffTemplate = DEFAULT_PASSOFF_TEMPLATE;
     const el = document.getElementById('ai-passoff-template');
@@ -1658,8 +1726,9 @@ async function saveAIPassoffTemplate(){
   const status = document.getElementById('ai-save-status');
   if(status) status.textContent = 'Saving...';
   try {
-    const { error } = await checked(supabase.from('crm_settings').upsert({ key: 'passoff_template', value: val, updated_at: new Date().toISOString() }), 'key');
-    if(error) throw error;
+    const savedAt = await replaceText(supabase, 'passoff_template', val, _aiTemplateReadAt);
+    if(!savedAt) throw new Error('someone else changed it while it was open here. Copy your text, reopen Settings and make the change again');
+    _aiTemplateReadAt = savedAt;
     _aiPassoffTemplate = val;
     window._aiPassoffDirty = false;
     if(status) status.textContent = '✓ Saved';
@@ -1967,7 +2036,7 @@ window.restoreClient = async function(clientId) {
   }
   showToast(`${c.name} restored — rebuilding their Smartlead portal…`, 'success');
   try {
-    const { createSmartleadPortal } = await import('./smartlead-portal.js?v=20270101141106');
+    const { createSmartleadPortal } = await import('./smartlead-portal.js?v=20270101150000');
     const r = await createSmartleadPortal(c);
     render();
     // crm-smartlead-client writes the id onto the clients row itself, with a
@@ -1995,7 +2064,7 @@ window.restoreClient = async function(clientId) {
 window.createClientPortal = async function(clientId) {
   const c = state.clients.find(x => str(x.id) === str(clientId));
   if (!c) return;
-  const { portalEmail, createSmartleadPortal } = await import('./smartlead-portal.js?v=20270101141106');
+  const { portalEmail, createSmartleadPortal } = await import('./smartlead-portal.js?v=20270101150000');
   const email = portalEmail(c);
   if (!email) { showToast('Add a contact email for this client first', 'error'); return; }
   if (!confirm(`Create a Smartlead portal for ${c.name}?\n\nLogin: ${email}\n\nSmartlead has no way to delete a client portal, so this cannot be undone.`)) return;
@@ -2035,7 +2104,7 @@ window.orderColdCallInbox = async function(clientId, btn) {
   if (!confirm(`Buy a contact@ .info cold-calling inbox for ${c.name}?\n\n~$4 domain + $3/month mailbox. It goes live in Zapmail and SmartLead on its own over the next hour or two.`)) return;
   if (btn) { btn.disabled = true; btn.textContent = 'Ordering…'; }
   try {
-    const { createColdCallInbox } = await import('./cold-call-inbox.js?v=20270101141106');
+    const { createColdCallInbox } = await import('./cold-call-inbox.js?v=20270101150000');
     const r = await createColdCallInbox(c);
     render();
     showToast(`${r.existed ? 'Already ordered' : 'Ordered'}: ${r.email} — live in ~1–3h, then warming up`, 'success');

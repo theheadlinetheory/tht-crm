@@ -2,15 +2,16 @@
 // PASSOFF — Passoff instructions generator + transcript polling
 // ═══════════════════════════════════════════════════════════
 
-import { state, pendingWrites } from './app.js?v=20270101141106';
-import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20270101141106';
-import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20270101141106';
-import { refreshModal } from './render.js?v=20270101141106';
-import { isAdmin, isStaff, isSdr } from './auth.js?v=20270101141106';
-import { renderCallPoints } from './call-points.js?v=20270101141106';
-import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20270101141106'; // brief 7 B
-import { chooseCalls, callsBody, rememberCalls, renderCallsUsed } from './passoff-calls.js?v=20270101141106'; // several conversations, 2026-12-16
-import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS, bookingPhrases, fillAppointmentTime, passoffCardStatus, passoffRunning, noteStoppedPassoff } from './passoff-core.js?v=20270101141106';
+import { clientIdOf } from './client-info.js?v=20270101150000';
+import { state, pendingWrites } from './app.js?v=20270101150000';
+import { invokeEdgeFunction, sbUpdateDeal, camelToSnake, supabase } from './api.js?v=20270101150000';
+import { esc, jsArg, str, confirmNoPlaceholders } from './utils.js?v=20270101150000';
+import { refreshModal } from './render.js?v=20270101150000';
+import { isAdmin, isStaff, isSdr } from './auth.js?v=20270101150000';
+import { renderCallPoints } from './call-points.js?v=20270101150000';
+import { isClientEmailLead, prepareBookingCall, sourceBody, rememberSource, renderPassoffSource } from './passoff-source.js?v=20270101150000'; // brief 7 B
+import { chooseCalls, callsBody, rememberCalls, renderCallsUsed } from './passoff-calls.js?v=20270101150000'; // several conversations, 2026-12-16
+import { passoffInFlight, buttonState, textLocked, onScreenText, reviseBody, checkDraft, mayHaveFinished, recoveredDrafts, sendOnce, leadInfoBlock, calNotesAfterEdit, calNotesUntouched, relabelInfoLine, prefillAfterCardEdit, CARD_FIELD_LABELS, bookingPhrases, fillAppointmentTime, passoffCardStatus, passoffRunning, noteStoppedPassoff } from './passoff-core.js?v=20270101150000';
 
 // passoffInFlight (passoff-core.js): what is running per deal + action (generate / revise / send /
 // gmail-draft). Renders draw the buttons from it, so a re-render mid-request can no longer bring them
@@ -189,7 +190,7 @@ async function generatePassoff(dealId, clientName) {
       if (transcript) setLocal(dealId, 'callTranscript', transcript);
     }
     const { live, resp } = await callGeneratePassoff(dealId,
-      { dealId, clientName, ...(emailLead ? sourceBody(dealId) : {}), ...(pick.keys ? { calls: pick.keys } : {}) }, before);
+      { dealId, clientId: clientIdOf(clientName), clientName, ...(emailLead ? sourceBody(dealId) : {}), ...(pick.keys ? { calls: pick.keys } : {}) }, before);
     applyDrafts(dealId, resp);
     if (live) rememberCalls(dealId, resp);
     if (live && emailLead) rememberSource(dealId, resp);
@@ -367,7 +368,7 @@ async function reviseWithClaude(dealId, clientName) {
   let ok = false;
   try {
     await flushPassoffSaves(dealId);
-    const body = { ...reviseBody(dealId, clientName, instruction, log, clientText, leadText), ...callsBody(dealId) };
+    const body = { clientId: clientIdOf(clientName), ...reviseBody(dealId, clientName, instruction, log, clientText, leadText), ...callsBody(dealId) };
     const sent = clientText ?? currentCopy(dealId, 'passoffInstructions');
     const { resp } = await callGeneratePassoff(dealId, body, sent);
     log.push({ role: 'user', content: instruction });
@@ -405,7 +406,7 @@ async function sendPassoffToClient(dealId, clientName) {
   paintPassoffButtons(dealId);
   const sentBefore = str((row && row.passoffSentAt) || (open && open.passoffSentAt));
   try {
-    const body = { action: 'send_to_client_thread', dealId, clientName, messageBody: text };
+    const body = { action: 'send_to_client_thread', dealId, clientId: clientIdOf(clientName), clientName, messageBody: text };
     // "Resend" is an explicit resend; "Send" on a pass-off someone already sent gets asked first (C2).
     if (sentBefore) body.resend = true;
     const resp = await sendOnce(b => invokeEdgeFunction('send-email', b), body, {

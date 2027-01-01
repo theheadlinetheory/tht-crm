@@ -1,11 +1,12 @@
 // ═══════════════════════════════════════════════════════════
 // CLIENT-INFO — Client data, thread IDs, lookup functions
 // ═══════════════════════════════════════════════════════════
-import { state, store, pendingWrites } from './app.js?v=20270101141106';
-import { CLIENT_PALETTE } from './config.js?v=20270101141106';
-import { str, uid } from './utils.js?v=20270101141106';
-import { sbCreateClient, sbUpdateClient, camelToSnake } from './api.js?v=20270101141106';
-import { answeredQuestions } from './client-acquisition.js?v=20270101141106';
+import { state, store, pendingWrites } from './app.js?v=20270101150000';
+import { CLIENT_PALETTE } from './config.js?v=20270101150000';
+import { str, uid } from './utils.js?v=20270101150000';
+import { sbCreateClient, sbUpdateClient, camelToSnake } from './api.js?v=20270101150000';
+import { clientByName, clientOfCampaign, clientOfCard } from './client-identity.js?v=20270101150000';
+import { answeredQuestions } from './client-acquisition.js?v=20270101150000';
 
 // ─── Derive campaign keyword from client name ───
 const SKIP_PREFIXES = /^(the|a|an)\s+/i;
@@ -25,11 +26,12 @@ function deriveKeyword(name) {
 
 // ─── Client lookup (single source of truth: state.clients) ───
 
-function findClientByName(name){
-  if(!name) return null;
-  const n = name.toLowerCase().replace(/[^a-z0-9]/g,'');
-  return state.clients.find(c => { const cn=str(c.name).toLowerCase().replace(/[^a-z0-9]/g,''); return cn===n || cn.includes(n) || n.includes(cn); }) || null;
-}
+// The whole name (now, or before a rename), never a part of it: a part once answered with another client's phone and email.
+const findClientByName = (name) => clientByName(state.clients, name);
+
+/** The client called this (now or before a rename), and its id: what a request to the server names the client by. */
+export const clientNamed = findClientByName;
+export const clientIdOf = (name) => str(findClientByName(name)?.id);
 
 export function getClientThreadId(name){ return findClientByName(name)?.gmailThreadId || ''; }
 export const CLIENT_THREAD_IDS = new Proxy({}, { get: (_, p) => typeof p==='string' ? getClientThreadId(p) : undefined });
@@ -56,7 +58,7 @@ export function lookupClientInfo(name){
 
 export function isRetainerClient(deal){
   if(!deal) return false;
-  const mc = findClientForDeal(deal) || state.clients.find(c=>c.name===deal.stage);
+  const mc = findClientForDeal(deal);
   return !!mc && str(mc.billingModel) === 'retainer';
 }
 
@@ -81,13 +83,12 @@ function keywordHitsCampaign(campaign, kw){
   return false;
 }
 
+const tiesSeen=new Set();
 export function findClientForDeal(deal){
-  if(deal.pipeline==='Client' && deal.stage){
-    const stageClient=state.clients.find(c=>c.name===deal.stage);
-    if(stageClient) return stageClient;
-    // A cold-call callback card sits in the Callbacks column; the client it was called for is on the card.
-    const ccClient=deal.coldCallClient&&state.clients.find(c=>c.name===deal.coldCallClient);
-    if(ccClient) return ccClient;
+  if(!deal) return null;
+  if(!deal.pipeline || deal.pipeline==='Client'){
+    const own = clientOfCard(state.clients, deal);
+    if(own) return own;
   }
   // The campaign keyword only decides WHICH client a client lead belongs to. It must
   // never turn an acquisition lead into a client lead: a one-word client keyword
@@ -97,17 +98,24 @@ export function findClientForDeal(deal){
   // Switching Pipeline on the deal card could not undo it, because the card saved the
   // field while every derived behaviour kept reading the campaign name. Pipeline wins.
   if(deal.pipeline && deal.pipeline!=='Client') return null;
+  const linked=clientOfCampaign(state.clients, deal.slCampaignId);
+  if(linked) return linked;
   const cn=str(deal.campaignName).toLowerCase();
   if(!cn) return null;
-  // Longest matching keyword wins — NOT whichever client comes first. state.clients
-  // is loaded with a plain select('*') and has no stable order, so first-match-wins
-  // made an ambiguous campaign resolve to a different client run to run.
-  let best=null, bestLen=0;
+  // Longest matching keyword wins. Two clients that fit equally well: nobody is guessed, the lead stays without a
+  // client and the server raises the alert that asks for a campaign link.
+  let best=null, bestLen=0, tied=null;
   for(const c of state.clients){
     const keywords=(str(c.campaignKeywords)+','+str(c.campaignName)).toLowerCase().split(',').map(k=>k.trim()).filter(k=>k);
     for(const kw of keywords){
-      if(kw.length>bestLen && keywordHitsCampaign(cn,kw)){ best=c; bestLen=kw.length; }
+      if(kw.length<bestLen || !keywordHitsCampaign(cn,kw)) continue;
+      if(kw.length>bestLen){ best=c; bestLen=kw.length; tied=null; }
+      else if(c!==best) tied=c;
     }
+  }
+  if(tied){
+    if(!tiesSeen.has(cn)){ tiesSeen.add(cn); console.warn('[campaign] fits two clients equally well, so neither is taken: link the campaign to its client'); }
+    return null;
   }
   return best;
 }
