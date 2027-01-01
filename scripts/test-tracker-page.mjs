@@ -63,7 +63,7 @@ assert.deepEqual(total(h), [String(good.length), '$' + money]);
 
 // filters, sort and the sub-tabs start at the first page again; edits and redraws do not
 const back = {
-  trackerFilterClient: '', trackerFilterSetter: '', trackerFilterSource: '', trackerFilterPaid: '', trackerFilterQuality: '', trackerFilterDateFrom: '',
+  trackerSearch: '', trackerFilterClient: '', trackerFilterSetter: '', trackerFilterSource: '', trackerFilterPaid: '', trackerFilterQuality: '', trackerFilterDateFrom: '',
   trackerFilterDateTo: '', trackerClearDates: '', trackerSetDateBasis: 'appt', trackerSort: 'createdAt', switchTrackerView: 'entries', switchClientLeadsTab: 'lead_tracker',
 };
 for (const [name, v] of Object.entries(back)) { state.trackerShown = 500; globalThis[name](v); assert.equal(state.trackerShown, 0, name); }
@@ -83,6 +83,31 @@ assert.match(h, /class="tracker-cell-input"/);
 assert.ok(drawn(h).includes('e99'));
 trackerSaveCell('e99', 'notes', 'x');
 assert.ok(drawn(draw()).includes('e99'));
+
+// a saved value that sorts the row past the page: it stays drawn
+fresh();
+state.trackerSort = { field: 'dateAdded', dir: 'desc' };
+const first = drawn(draw())[0];
+trackerEditCell(first, 'dateAdded'); trackerSaveCell(first, 'dateAdded', '1/2/20');
+assert.ok(drawn(draw()).includes(first));
+await settle();
+assert.ok(drawn(draw()).includes(first));
+fresh();
+state.trackerSort = { field: 'paidStatus', dir: 'asc' };
+trackerMarkPaid('e3');
+assert.ok(drawn(draw()).includes('e3'));
+
+// the search covers rows that are not drawn, and is a filter like the others
+fresh();
+trackerSearch(' client b  LEAD 1199 ');
+assert.deepEqual(drawn(draw()), ['e1199']);
+assert.match(draw(), /1 PPM meetings booked/);
+trackerSearch('<b>"x');
+assert.ok(!draw().includes('value="<b>"'));
+trackerSearch('lead 1199');
+await trackerAddRow();
+assert.deepEqual([state.trackerFilters.search, state.trackerEntries.some(e => e.id === 'new')], ['', true], 'adding a row ends the search');
+state.trackerFilters.search = '';
 
 // a row added by hand is drawn, wherever the sort puts it
 fresh();

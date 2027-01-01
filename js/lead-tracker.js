@@ -151,6 +151,12 @@ function getFilteredEntries() {
     entries = entries.filter(e => basisDate(e) <= to);
   }
 
+  const words = str(f.search).toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length) {
+    const cols = getVisibleColumns().map(c => c.key);
+    entries = entries.filter(e => { const text = cols.map(k => k === 'setter' ? setterOf(e) : k === 'leadSource' ? dealChannel(e) : str(e[k])).join(' ').toLowerCase(); return words.every(w => text.includes(w)); });
+  }
+
   const { field, dir } = state.trackerSort;
   const isDateField = field === 'dateAdded' || field === 'apptDate' || field === 'datePaid';
   entries.sort((a, b) => {
@@ -181,6 +187,9 @@ function drawRow(entries, id) {
   if (at > Math.max(ARCHIVE_PAGE, state.trackerShown)) state.trackerShown = at;
 }
 
+/** Redraw after this row changed: its new value can sort it past the page, and a row that seems gone gets added twice. */
+function renderWith(id) { drawRow(getFilteredEntries(), id); render(); }
+
 // ─── Save status flash ───
 function flashSaveStatus(ok) {
   const el = document.getElementById('tracker-save-status');
@@ -203,7 +212,7 @@ async function saveTrackerCell(entryId, field, value) {
   entry[field] = value;
   if (field === 'clientName') entry.clientId = clientByName(state.clients, value)?.id || null; // the database does the same
   state.trackerEditingCell = null;
-  render();
+  renderWith(entryId);
 
   pendingWrites.value++;
   try {
@@ -214,7 +223,7 @@ async function saveTrackerCell(entryId, field, value) {
   } catch (e) {
     entry[field] = oldValue;
     if (field === 'clientName') entry.clientId = oldId;
-    render();
+    renderWith(entryId);
     flashSaveStatus(false);
     console.error('Tracker update failed:', e);
   } finally {
@@ -234,13 +243,13 @@ function markPaid(entryId) {
 
   entry.paidStatus = newStatus;
   entry.datePaid = newDate;
-  render();
+  renderWith(entryId);
 
   pendingWrites.value++;
   const snakeFields = camelToSnake({ paidStatus: newStatus, datePaid: newDate });
   sbUpdateTrackerEntry(entryId, snakeFields)
     .then(() => { flashSaveStatus(true); invokeEdgeFunction('sync-lead-tracker', { action: 'sync-row', entryId }).catch(() => {}); })
-    .catch(e => { if (entry.paidStatus === newStatus) Object.assign(entry, before); render(); flashSaveStatus(false); console.error('Mark paid failed:', e); })
+    .catch(e => { if (entry.paidStatus === newStatus) Object.assign(entry, before); renderWith(entryId); flashSaveStatus(false); console.error('Mark paid failed:', e); })
     .finally(() => { pendingWrites.value--; });
 }
 
@@ -251,13 +260,13 @@ function toggleCallback(entryId) {
   const newStatus = str(entry.callbackStatus).toLowerCase() === 'called back' ? '' : 'Called Back';
   const before = entry.callbackStatus;
   entry.callbackStatus = newStatus;
-  render();
+  renderWith(entryId);
 
   pendingWrites.value++;
   const snakeFields = camelToSnake({ callbackStatus: newStatus });
   sbUpdateTrackerEntry(entryId, snakeFields)
     .then(() => { flashSaveStatus(true); invokeEdgeFunction('sync-lead-tracker', { action: 'sync-row', entryId }).catch(() => {}); })
-    .catch(e => { if (entry.callbackStatus === newStatus) entry.callbackStatus = before; render(); flashSaveStatus(false); console.error('Toggle callback failed:', e); })
+    .catch(e => { if (entry.callbackStatus === newStatus) entry.callbackStatus = before; renderWith(entryId); flashSaveStatus(false); console.error('Toggle callback failed:', e); })
     .finally(() => { pendingWrites.value--; });
 }
 
@@ -354,6 +363,7 @@ export function renderLeadTracker() {
 
   // Filter bar
   html += `<div class="tracker-filters">
+    <input type="text" id="tracker-search" placeholder="Search leads..." value="${esc(f.search)}" oninput="trackerSearch(this.value)" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;width:150px;font-family:var(--font)">
     <select onchange="trackerFilterClient(this.value)" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--font)">
       <option value="">All Clients</option>
       ${clients.map(c => `<option value="${esc(c)}" ${f.client === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
@@ -526,6 +536,7 @@ export function renderLeadTracker() {
 
 // ─── Window Handlers ───
 const firstPage = () => { state.trackerShown = 0; render(); };
+window.trackerSearch = (v) => { state.trackerFilters.search = v; firstPage(); };
 window.trackerFilterClient = (v) => { state.trackerFilters.client = v; firstPage(); };
 window.trackerFilterSetter = (v) => { state.trackerFilters.setter = v; firstPage(); };
 window.trackerFilterSource = (v) => { state.trackerFilters.source = v; firstPage(); };
@@ -589,8 +600,8 @@ window.trackerAddRow = async () => {
     const created = await sbCreateTrackerEntry(snakeFields);
     if (created) {
       state.trackerEntries.push(normalizeRow(created));
-      drawRow(getFilteredEntries(), created.id);
-      render();
+      state.trackerFilters.search = ''; // an empty row matches no search
+      renderWith(created.id);
     }
   } catch (e) {
     console.error('Failed to add tracker row:', e);

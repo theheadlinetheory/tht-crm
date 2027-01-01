@@ -91,7 +91,7 @@ export const state = {
   trackerEntries: [],
   analysisPeriod: 'meetings', // Analysis tab opens on the live Meetings view ('week' / 'month' = the Smartlead passes)
   trackerLoaded: false,
-  trackerFilters: { client: '', setter: '', source: '', paidStatus: '', leadQuality: '', dateFrom: '', dateTo: '', dateBasis: 'appt' },
+  trackerFilters: { search: '', client: '', setter: '', source: '', paidStatus: '', leadQuality: '', dateFrom: '', dateTo: '', dateBasis: 'appt' },
   trackerSort: { field: 'dateAdded', dir: 'desc' }, // newest lead first
   trackerShown: 0, // how many rows the Lead Tracker draws (archive-page.js)
   trackerEditingCell: null,
