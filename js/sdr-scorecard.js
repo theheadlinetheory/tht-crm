@@ -8,18 +8,18 @@
 // their daily dial minimum (150; no hours target). Bookings come from the Lead Tracker
 // (cold-call rows, by setter; blank setter = Ioannis). Math: sdr-metrics.js.
 // ═══════════════════════════════════════════════════════════
-import { sameClientName } from './client-identity.js?v=20261231100600';
-import { state } from './app.js?v=20261231100600';
-import { render } from './render.js?v=20261231100600';
-import { esc } from './utils.js?v=20261231100600';
-import { registerActions } from './delegate.js?v=20261231100600';
-import { supabase } from './supabase-client.js?v=20261231100600';
-import { selectAllPages } from './paging.js?v=20261231100600';
-import { scorecard, etDay, GAP_MIN, sessionsOf } from './sdr-metrics.js?v=20261231100600';
-import { timeForDay, timeTotals } from './sdr-time.js?v=20261231100600';
-import { renderTimeline } from './sdr-timeline.js?v=20261231100600';
-import { renderTeamView, teamOf } from './sdr-team-view.js?v=20261231100600';
-import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, mondayOf, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20261231100600';
+import { sameClientName } from './client-identity.js?v=20270101154757';
+import { state } from './app.js?v=20270101154757';
+import { render } from './render.js?v=20270101154757';
+import { esc } from './utils.js?v=20270101154757';
+import { registerActions } from './delegate.js?v=20270101154757';
+import { supabase } from './supabase-client.js?v=20270101154757';
+import { selectAllPages } from './paging.js?v=20270101154757';
+import { scorecard, etDay, GAP_MIN, sessionsOf } from './sdr-metrics.js?v=20270101154757';
+import { timeForDay, timeTotals } from './sdr-time.js?v=20270101154757';
+import { renderTimeline } from './sdr-timeline.js?v=20270101154757';
+import { renderTeamView, teamOf } from './sdr-team-view.js?v=20270101154757';
+import { TREND_WEEKS, rangeOf, shiftAnchor, addDays, mondayOf, trendMondays, neededFrom, loadAction } from './sdr-periods.js?v=20270101154757';
 
 const PERIODS = [{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }];
 const DEFAULT_SETTER = 'Ioannis';

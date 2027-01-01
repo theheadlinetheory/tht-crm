@@ -16,12 +16,12 @@
 // The overlay is appended to <body>, NOT inside the deal modal, so a render()
 // while it is open cannot wipe it.
 
-import { state } from './app.js?v=20261231100600';
-import { esc, escAttr, str } from './utils.js?v=20261231100600';
-import { isAdmin, isStaff } from './auth.js?v=20261231100600';
-import { sbUpdateClient } from './api.js?v=20261231100600';
-import { registerActions } from './delegate.js?v=20261231100600';
-import { findClientForDeal } from './client-info.js?v=20261231100600';
+import { state } from './app.js?v=20270101154757';
+import { esc, escAttr, str } from './utils.js?v=20270101154757';
+import { isAdmin, isStaff } from './auth.js?v=20270101154757';
+import { sbUpdateClient } from './api.js?v=20270101154757';
+import { registerActions } from './delegate.js?v=20270101154757';
+import { findClientForDeal } from './client-info.js?v=20270101154757';
 
 const OVERLAY_ID = 'client-props-overlay';
 const HEADER_RE = /^(?!.*\d)(?=.*\b(property|name|site|building)\b)(?=.*\b(address|street|city)\b)/i;
