@@ -179,6 +179,13 @@ function saveMove(id, from, to){
   })).then(() => done);
 }
 
+/** The stage list on an open card: the same move as a drag (only from the column shown, put back when refused). */
+export async function moveCardStage(id, from, to){
+  pendingWrites.value++;
+  try { return await saveMove(id, from, to); }
+  finally { pendingWrites.value--; }
+}
+
 export async function moveDeal(dealId,newStage){
   const d=state.deals.find(x=>x.id===dealId);
   const shownStage=d?d.stage:null;
