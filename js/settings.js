@@ -1,39 +1,39 @@
 // ═══════════════════════════════════════════════════════════
 // SETTINGS — Settings panel, auto-save, apply settings
 // ═══════════════════════════════════════════════════════════
-import { state, pendingWrites, settingsOpen, setSettingsOpen, settingsTab, setSettingsTab, settingsDraft, setSettingsDraft } from './app.js?v=20270101150000';
-import { ACQUISITION_STAGES, NURTURE_STAGES, SOP_DAYS, CLIENT_SOP_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, CLIENT_INFO_SHEET_ID, SEQUENCE_TEMPLATES } from './config.js?v=20270101150000';
-import { render } from './render.js?v=20270101150000';
-import { sbBatchUpdateClients, sbUpdateClient, camelToSnake, supabase, invokeEdgeFunction, showToast, renamedClient } from './api.js?v=20270101150000';
-import { renderRoutingRules } from './routing-rules.js?v=20270101150000';
-import { renderCcSmsSwitches } from './cc-sms-switches.js?v=20270101150000';
-import { esc, jsArg, str, svgIcon } from './utils.js?v=20270101150000';
-import { isAdmin, isStaff } from './auth.js?v=20270101150000';
-import { lookupClientInfo } from './client-info.js?v=20270101150000';
-import { findPolygonForClient } from './maps.js?v=20270101150000';
-import { renderDocumentsSection, initDocumentHandlers } from './documents.js?v=20270101150000';
-import { DEFAULT_BOOKING_SMS_TEMPLATE } from './booking-sms.js?v=20270101150000';
-import { renderRetainerBilling } from './retainer-billing.js?v=20270101150000';
-import { renderCalendarShareField } from './calendar-share-setting.js?v=20270101150000';
-import { renderGhlKeyField } from './ghl-key-setting.js?v=20270101150000';
-import { snapshotRows, diffRows, commitRows, snapshotSettings, diffSettings, commitSettings } from './settings-diff.js?v=20270101150000';
-import { renameFieldHtml, renameClientTo, campaignsHtml, moveCampaignTo, releaseName } from './client-rename.js?v=20270101150000';
-import { stripeCustomerFieldHtml, saveStripeCustomerId } from './stripe-customer.js?v=20270101150000';
-import { renderAutoChargeToggle } from './auto-charge.js?v=20270101150000';
-import { showClientEndPicker, clearClientEnd } from './client-end.js?v=20270101150000';
-import { setupBadge, setupBanner } from './client-setup-status.js?v=20270101150000';
+import { state, pendingWrites, settingsOpen, setSettingsOpen, settingsTab, setSettingsTab, settingsDraft, setSettingsDraft } from './app.js?v=20270101210000';
+import { ACQUISITION_STAGES, NURTURE_STAGES, SOP_DAYS, CLIENT_SOP_DAYS, ACTIVITY_TYPES, ACTIVITY_ICONS, CLIENT_INFO_SHEET_ID, SEQUENCE_TEMPLATES } from './config.js?v=20270101210000';
+import { render } from './render.js?v=20270101210000';
+import { sbBatchUpdateClients, sbUpdateClient, camelToSnake, supabase, invokeEdgeFunction, showToast, renamedClient } from './api.js?v=20270101210000';
+import { renderRoutingRules } from './routing-rules.js?v=20270101210000';
+import { renderCcSmsSwitches } from './cc-sms-switches.js?v=20270101210000';
+import { esc, jsArg, str, svgIcon } from './utils.js?v=20270101210000';
+import { isAdmin, isStaff } from './auth.js?v=20270101210000';
+import { lookupClientInfo } from './client-info.js?v=20270101210000';
+import { findPolygonForClient } from './maps.js?v=20270101210000';
+import { renderDocumentsSection, initDocumentHandlers } from './documents.js?v=20270101210000';
+import { DEFAULT_BOOKING_SMS_TEMPLATE } from './booking-sms.js?v=20270101210000';
+import { renderRetainerBilling } from './retainer-billing.js?v=20270101210000';
+import { renderCalendarShareField } from './calendar-share-setting.js?v=20270101210000';
+import { renderGhlKeyField } from './ghl-key-setting.js?v=20270101210000';
+import { snapshotRows, diffRows, commitRows, snapshotSettings, diffSettings, commitSettings } from './settings-diff.js?v=20270101210000';
+import { renameFieldHtml, renameClientTo, campaignsHtml, moveCampaignTo, releaseName } from './client-rename.js?v=20270101210000';
+import { stripeCustomerFieldHtml, saveStripeCustomerId } from './stripe-customer.js?v=20270101210000';
+import { renderAutoChargeToggle } from './auto-charge.js?v=20270101210000';
+import { showClientEndPicker, clearClientEnd } from './client-end.js?v=20270101210000';
+import { setupBadge, setupBanner } from './client-setup-status.js?v=20270101210000';
 
-import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20270101150000';
-import { replaceSetting, replaceText } from './settings-merge.js?v=20270101150000';
-import { checked } from './write-safety.js?v=20270101150000';
-import { notSaved } from './not-saved.js?v=20270101150000';
-import { writeKept } from './kept-data.js?v=20270101150000';
-import { renderStaffSettings, loadStaffPanel, redraw } from './staff-settings-panel.js?v=20270101150000';
+import { renderCallSheetSettings, renderCallSheetOnboardingFields, callSheetOnboardingUpdates } from './call-sheet.js?v=20270101210000';
+import { replaceSetting, replaceText } from './settings-merge.js?v=20270101210000';
+import { checked } from './write-safety.js?v=20270101210000';
+import { notSaved } from './not-saved.js?v=20270101210000';
+import { writeKept } from './kept-data.js?v=20270101210000';
+import { renderStaffSettings, loadStaffPanel, redraw } from './staff-settings-panel.js?v=20270101210000';
 
-import { renderUsersSettings, loadUsersIntoPanel } from './settings-users.js?v=20270101150000';
-import { renderCampaignAssignSettings, fetchAcquisitionCampaigns } from './settings-campaigns.js?v=20270101150000';
-import { renderPipelineConfigSettings, addSettingsStage, addSettingsActivityType, addSopSequence, addSopActivity } from './settings-pipeline.js?v=20270101150000';
-import { uploadKml, downloadKml } from './settings-maps.js?v=20270101150000';
+import { renderUsersSettings, loadUsersIntoPanel } from './settings-users.js?v=20270101210000';
+import { renderCampaignAssignSettings, fetchAcquisitionCampaigns } from './settings-campaigns.js?v=20270101210000';
+import { renderPipelineConfigSettings, addSettingsStage, addSettingsActivityType, addSopSequence, addSopActivity } from './settings-pipeline.js?v=20270101210000';
+import { uploadKml, downloadKml } from './settings-maps.js?v=20270101210000';
 export { addSettingsStage, addSettingsActivityType, addSopSequence, addSopActivity, uploadKml, downloadKml };
 
 export function getDefaultSettings(){
@@ -359,7 +359,7 @@ export function refreshSettingsBody(){
   else if(settingsTab==='dialer') {
     if (!window._dialerFieldsLoaded) {
       window._dialerFieldsLoaded = true;
-      import('./number-health.js?v=20270101200000').then(m => m.loadNumberHealth().then(() => refreshSettingsBody())).catch(() => {});
+      import('./number-health.js?v=20270101210000').then(m => m.loadNumberHealth().then(() => refreshSettingsBody())).catch(() => {});
     }
     h=renderDialerSettings();
     h+=renderCcSmsSwitches();
@@ -1499,7 +1499,7 @@ window.restoreClient = async function(clientId) {
   }
   showToast(`${c.name} restored — rebuilding their Smartlead portal…`, 'success');
   try {
-    const { createSmartleadPortal } = await import('./smartlead-portal.js?v=20270101200000');
+    const { createSmartleadPortal } = await import('./smartlead-portal.js?v=20270101210000');
     const r = await createSmartleadPortal(c);
     render();
     // crm-smartlead-client writes the id onto the clients row itself, with a
@@ -1527,7 +1527,7 @@ window.restoreClient = async function(clientId) {
 window.createClientPortal = async function(clientId) {
   const c = state.clients.find(x => str(x.id) === str(clientId));
   if (!c) return;
-  const { portalEmail, createSmartleadPortal } = await import('./smartlead-portal.js?v=20270101200000');
+  const { portalEmail, createSmartleadPortal } = await import('./smartlead-portal.js?v=20270101210000');
   const email = portalEmail(c);
   if (!email) { showToast('Add a contact email for this client first', 'error'); return; }
   if (!confirm(`Create a Smartlead portal for ${c.name}?\n\nLogin: ${email}\n\nSmartlead has no way to delete a client portal, so this cannot be undone.`)) return;
@@ -1567,7 +1567,7 @@ window.orderColdCallInbox = async function(clientId, btn) {
   if (!confirm(`Buy a contact@ .info cold-calling inbox for ${c.name}?\n\n~$4 domain + $3/month mailbox. It goes live in Zapmail and SmartLead on its own over the next hour or two.`)) return;
   if (btn) { btn.disabled = true; btn.textContent = 'Ordering…'; }
   try {
-    const { createColdCallInbox } = await import('./cold-call-inbox.js?v=20270101200000');
+    const { createColdCallInbox } = await import('./cold-call-inbox.js?v=20270101210000');
     const r = await createColdCallInbox(c);
     render();
     showToast(`${r.existed ? 'Already ordered' : 'Ordered'}: ${r.email} — live in ~1–3h, then warming up`, 'success');
