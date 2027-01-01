@@ -61,7 +61,7 @@ const note = old => {
 // token it rewrites. (Yes, that happened while writing this.)
 const PATTERNS = [
   // module imports + <script src>
-  [/(\?v=)[0-9A-Za-z]+/g, (m, pre) => { note(m.slice(pre.length)); return pre + NEXT; }],
+  [/(\.(?:js|css)\?v=)[0-9A-Za-z]+/g, (m, pre) => { note(m.slice(pre.length)); return pre + NEXT; }],
   // index.html auto-reload constant
   [/(__APP_V\s*=\s*['"])[0-9A-Za-z]+(['"])/g,
     (m, pre, post) => { note(m.slice(pre.length, m.length - post.length)); return pre + NEXT + post; }],
@@ -86,7 +86,7 @@ for (const rel of files) {
 for (const rel of files) {
   let src;
   try { src = readFileSync(join(ROOT, rel), 'utf8'); } catch { continue; }
-  for (const [, tok] of src.matchAll(/\?v=([0-9A-Za-z]+)/g)) {
+  for (const [, tok] of src.matchAll(/\.(?:js|css)\?v=([0-9A-Za-z]+)/g)) {
     if (tok !== NEXT) {
       console.error(`✗ ${rel} still carries ?v=${tok} after the bump — aborting before ci-check.`);
       process.exit(1);

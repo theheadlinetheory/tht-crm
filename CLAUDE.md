@@ -1,79 +1,58 @@
-# THT CRM — Frontend (this repo)
+# THT CRM — site
 
-This repo (`theheadlinetheory/tht-crm`) is the **live client-facing CRM frontend**.
-Pushing to `main` auto-deploys to GitHub Pages via the "Verify & Deploy" Action.
-Treat every change as going straight to production.
+The browser half of the CRM, published with GitHub Pages. Merging to `main` publishes, so treat every merge as going
+straight to production. This repository is public: no keys, no customer data, no names or amounts in files, commit
+messages or pull requests. Last checked against the code: 1 January 2027.
 
-## Golden rule: deploy with `./deploy.sh`, never a bare `git push`
+## Release
 
 ```bash
-./deploy.sh "short description of the change"
+git switch -c my-change        # work, commit
+git push -u origin my-change
+./deploy.sh "what changed"     # runs the checks and opens the pull request
 ```
 
-It bumps the cache token everywhere, runs the guardrail, commits, and pushes. Do
-NOT hand-edit version tokens or `git push` manually — you'll almost certainly
-forget the cache-token bump and clients will keep running the old code.
+Merge when the check is green. The publish job builds a folder with only what a browser needs and stamps this
+commit's time as the cache token, so nobody bumps tokens by hand; `version.json` makes open tabs reload.
+`deploy.sh` never commits, resets, merges or pushes to `main`; it refuses when work is uncommitted or unpushed.
+Roll back with a pull request that reverts the change.
 
-**Why:** GitHub Pages ignores `?v=` query strings for caching. The `?v=` token on
-every module import is how we force browsers to refetch. `deploy.sh` bumps them all
-uniformly (plus `version.json`, which drives the auto-reload so nobody has to
-hard-refresh). If the tokens don't all match, `scripts/ci-check.mjs` fails the
-deploy — good, that's the guardrail catching it.
+## Layout
 
-## What lives here (and what does NOT)
+| Path | What |
+|---|---|
+| `index.html`, `css/` | the shell and styles |
+| `js/` | ES modules, no framework, no build step for development |
+| `data/geo/` | county outlines for the maps |
+| `scripts/` | checks, tests and the publish build (`verify.mjs` lists every check) |
 
-- **Here (you can fix):** everything visual/behavioral in the browser — the board,
-  tables, modals, settings, Lead Tracker, dialer UI, styling. All in `js/*.js`,
-  `index.html`, `css/`. Raw ES modules, no build step, no framework.
-- **NOT here (escalate to Aidan):** anything server-side. Webhooks (SmartLead reply
-  highlights, lead push), the reconcile cron, client-sheet creation, invoices,
-  database schema, Supabase, API keys. Those are **edge functions + database** in a
-  separate repo and deploy via the Supabase CLI — not by pushing here. If a bug is
-  "leads aren't coming in", "highlights not working", "sheet not created", "invoice
-  wrong" → that's backend → **Aidan**, not this repo.
+Starting points in `js/`: `render.js` (screen), `deals.js` (board actions), `deal-modal.js` (card),
+`cold-calling-tab.js`, `lead-tracker.js`, `settings.js`, `api.js` (database calls), `app.js` and `state.js`
+(state), `auth.js` (sign-in and roles).
 
-## Adding a Supabase table
+Only what `PUBLISH` in `scripts/build-site.mjs` covers is published. Every file in git is in `PUBLISH` or in
+`NOT_PUBLISHED`; `scripts/check-site.mjs` fails on any other, so a new folder or kind of file is decided once.
 
-Schema does not live in this repo (see above) — but the rule bites here, because this
-is the app that goes blank when it is missed.
+## Server side is elsewhere
 
-Since **2026-10-30** Supabase no longer grants a newly created `public` table to the
-Data API. `js/api.js` holds the anon key and reads 25 tables through PostgREST
-directly; a new table created without a `GRANT` returns `42501 permission denied for
-table <name>` to every one of those calls.
+Database, permissions, scheduled jobs and functions are in the private backend repository. Nothing here can change
+them, and a change to a table or a permission starts there.
 
-In the Supabase SQL editor, straight after the `CREATE TABLE`:
+## Rules
 
-```sql
-select public.grant_data_api('your_new_table');
+- Sign-in is Google through Supabase Auth. Roles: `admin`, `employee`, `sdr`; there is no client role. Check every
+  change for all three. The database decides what each may read and write; the screen only follows.
+- Keep the `?v=` token on every module import. The same module imported with and without it is loaded twice.
+- Anything from the database or a lead is escaped before it goes into HTML (`esc`, `jsArg`).
+- A read that can exceed 1,000 rows is read in pages (`selectAllPages` in `paging.js`).
+- A failed save is shown to the person; a failed read is not "nothing there".
+- Buttons that send or bill stay disabled while the request runs; the server refuses a repeat.
+- Functions set on `window` are called from `onclick` text: renaming one breaks the button without any import error.
+
+## Checks
+
+```bash
+node scripts/verify.mjs        # the same list CI runs
 ```
 
-Full note and the reasoning: `tht-crm-backend/CLAUDE.md` → "Creating a new table".
-
-## How to work a frontend bug
-
-1. **Reproduce / locate.** Find the file + function. Module map: `render.js` (board
-   + main render loop), `lead-tracker.js` (Lead Tracker table), `deal-modal.js`
-   (deal detail), `settings.js` (settings panel), `deals.js`, `activities.js`,
-   `dashboard.js`, `client-info.js`, `auth.js` (roles/owner colors), `api.js`
-   (Supabase client + CRUD), `app.js`/`state.js` (state).
-2. **Make a surgical edit.** Match the surrounding style. Don't rewrite whole files.
-3. **Every change must work for all three roles:** admin, employee, client.
-   Anything cost/money/setup-fee/lead-cost is **admin-only** — gate with `isAdmin()`.
-4. **Deploy:** `./deploy.sh "…"`, then confirm the GitHub Action goes green, then
-   open the live CRM (it auto-reloads) and verify the fix.
-
-## Guardrails already in place
-
-- `scripts/ci-check.mjs`: blocks a deploy if any file fails to parse, a critical
-  feature anchor is missing, or cache tokens drift. Runs in `deploy.sh` AND in CI.
-- `version.json` + the `<head>` version-check in `index.html`: clients auto-reload
-  to a new deploy (no manual hard-refresh).
-- Roll back a bad deploy: `git revert HEAD && ./deploy.sh "revert: …"`.
-
-## Git identity
-
-Commit as yourself (your `@theheadlinetheory.com` email) — the deploy triggers on
-the push, not the author, so your own identity is correct and expected.
-Set once: `git config user.email "you@theheadlinetheory.com"` and
-`git config user.name "Your Name"`.
+End-to-end tests against a local database live in the backend repository (`e2e/`).

@@ -22,6 +22,7 @@ const CHECKS = [
   { name: 'CDN pins',         why: 'no library is loaded from a CDN at a floating version',          run: ['scripts/check-cdn-pins.mjs'] },
   { name: 'Lint',             why: 'real-defect rules; only new findings fail',                      run: ['scripts/lint.mjs', '--install'] },
   { name: 'Secrets',          why: 'no tracked file holds something that looks like a key',           cmd: ['python3', 'scripts/check_secrets.py'] },
+  { name: 'Published files', why: 'everything the site loads is published, and nothing else',        run: ['scripts/check-site.mjs'] },
   { name: 'Tests',            why: 'every test file in the repo',                                    run: ['scripts/run-tests.mjs'] },
 ];
 
