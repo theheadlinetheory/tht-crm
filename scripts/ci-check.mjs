@@ -244,7 +244,7 @@ if (untokenized.length) {
   console.log('   every local module import carries a cache token');
 }
 
-const TOKEN_RE = /([\w./-]+)\?v=([0-9A-Za-z]+)/g;
+const TOKEN_RE = /([\w./-]+\.(?:js|css))\?v=([0-9A-Za-z]+)/g;
 const tokens = new Map(); // token -> [ "file: importedThing", ... ]
 const scan = ['index.html', ...jsFiles.map(f => join('js', f))];
 for (const rel of scan) {
