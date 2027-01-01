@@ -154,7 +154,7 @@ function getFilteredEntries() {
   const words = str(f.search).toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length) {
     const cols = getVisibleColumns().map(c => c.key);
-    entries = entries.filter(e => { const text = cols.map(k => k === 'setter' ? setterOf(e) : k === 'leadSource' ? dealChannel(e) : str(e[k])).join(' ').toLowerCase(); return words.every(w => text.includes(w)); });
+    entries = entries.filter(e => { const text = cols.map(k => k === 'setter' ? setterOf(e) : k === 'leadSource' ? dealChannel(e) : DATE_COLUMNS.has(k) ? str(e[k]) + ' ' + fmtExactDate(e[k]) : str(e[k])).join(' ').toLowerCase(); return words.every(w => text.includes(w)); });
   }
 
   const { field, dir } = state.trackerSort;
@@ -601,6 +601,8 @@ window.trackerAddRow = async () => {
     if (created) {
       state.trackerEntries.push(normalizeRow(created));
       state.trackerFilters.search = ''; // an empty row matches no search
+      const box = document.getElementById('tracker-search');
+      if (box) box.value = ''; // or the redraw puts the typed text back into a box that no longer filters
       renderWith(created.id);
     }
   } catch (e) {

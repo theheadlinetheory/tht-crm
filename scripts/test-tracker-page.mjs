@@ -104,8 +104,12 @@ assert.deepEqual(drawn(draw()), ['e1199']);
 assert.match(draw(), /1 PPM meetings booked/);
 trackerSearch('<b>"x');
 assert.ok(!draw().includes('value="<b>"'));
+trackerSearch('lead 5 5/6/2026'); // as the screen shows it
+assert.ok(drawn(draw()).includes('e5'));
 trackerSearch('lead 1199');
+const searchBox = place('tracker-search', { value: 'lead 1199' });
 await trackerAddRow();
+assert.equal(searchBox.value, '');
 assert.deepEqual([state.trackerFilters.search, state.trackerEntries.some(e => e.id === 'new')], ['', true], 'adding a row ends the search');
 state.trackerFilters.search = '';
 
